@@ -12,7 +12,7 @@ import {
 import { AppShell, labHref } from "../../shell/app-shell";
 import { TopBar } from "../../shell/top-bar";
 import { Badge, Empty, IconButton, PageHead, Section, Status } from "../../components/ui";
-import { api, usePoll, type WebEvent, type WebOverview, type WebStatus, type WebWindowState } from "../../lib/api";
+import { api, usePoll, type WebEvent, type WebOverview, type WebProfile, type WebStatus, type WebWindowState } from "../../lib/api";
 
 const VIEWPORTS = ["responsive", "mobile", "tablet", "desktop"] as const;
 type Viewport = (typeof VIEWPORTS)[number];
@@ -28,6 +28,8 @@ export default function WebLabPage() {
   const [profile, setProfile] = useState("default");
   const [viewport, setViewport] = useState<Viewport>("responsive");
   const [userAgent, setUserAgent] = useState("");
+  const [captureBodies, setCaptureBodies] = useState(false);
+  const [devtools, setDevtools] = useState(false);
   const [injectionName, setInjectionName] = useState("");
   const [injectionCode, setInjectionCode] = useState("");
   const [evalTarget, setEvalTarget] = useState("");
@@ -137,10 +139,19 @@ export default function WebLabPage() {
                     <input type="text" dir="ltr" className="iux-input mt-1 w-full" value={userAgent} spellCheck={false}
                       aria-label="User agent override, empty for the browser default" onChange={(event) => setUserAgent(event.target.value)} />
                   </label>
+                  <label className="mt-2 flex items-center gap-2">
+                    <input type="checkbox" checked={captureBodies} onChange={(event) => setCaptureBodies(event.target.checked)} />
+                    <span>Record request and response bodies</span>
+                  </label>
+                  <label className="mt-2 flex items-center gap-2">
+                    <input type="checkbox" checked={devtools} onChange={(event) => setDevtools(event.target.checked)} />
+                    <span>Enable web inspector</span>
+                  </label>
                 </details>
               </div>
               <button type="button" className="iux-btn mt-4" data-variant="primary" disabled={busy || !url.trim()}
-                onClick={() => void run(() => api.webOpenWindow({ url, profile, viewport, user_agent: userAgent || null }))}>Open window</button>
+                onClick={() => void run(() => api.webOpenWindow({ url, profile, viewport, user_agent: userAgent || null,
+                  ...(captureBodies ? { capture_bodies: true } : {}), ...(devtools ? { devtools: true } : {}) }))}>Open window</button>
             </Section>
             <Section title="Windows" description="Every window shares the engine; closing it ends that session.">
               {windows.length ? <ul className="flex flex-col gap-2">
@@ -153,13 +164,15 @@ export default function WebLabPage() {
                   onPreview={() => { setPanelTarget(String(item.id)); setPanelOpen(true); }} />)}
               </ul> : <Empty>No windows are open.</Empty>}
             </Section>
-            <Section title="Injections" description="Registered scripts run before page scripts on every navigation in windows opened afterwards.">
+            <Section title="Injections" description="Registered scripts run at once in open windows, and before page scripts in windows opened afterwards.">
               {injections.length ? <ul className="flex flex-col gap-2">
                 {injections.map((item) => <li key={item.id} className="rounded-md border border-(--iux-border) p-3 text-sm">
                   <div className="flex items-center gap-2">
                     <span className="font-medium" translate="no">{item.name}</span>
                     <Badge>{item.enabled ? "enabled" : "disabled"}</Badge>
                     <button type="button" className="iux-btn ms-auto" data-variant="ghost" disabled={busy}
+                      onClick={() => void run(() => api.webToggleInjection(item.id, !item.enabled))}>{item.enabled ? "Disable" : "Enable"}</button>
+                    <button type="button" className="iux-btn" data-variant="ghost" disabled={busy}
                       onClick={() => void run(() => api.webDeleteInjection(item.id))}>Delete</button>
                   </div>
                   <pre className="iux-scroll mt-2 max-h-32 overflow-auto rounded bg-(--iux-muted) p-2 text-xs" translate="no">{item.code}</pre>
@@ -183,6 +196,8 @@ export default function WebLabPage() {
                   })}>Register injection</button>
               </div>
             </Section>
+            <ProfilesSection profiles={profiles} busy={busy} run={run} />
+            <CookieImportSection windows={windows} busy={busy} run={run} />
             <Section title="Run JavaScript" description="The code runs in the selected window; its result arrives in the event log.">
               {windows.length ? <div className="grid gap-3">
                 <div className="block text-sm">
@@ -270,11 +285,80 @@ function WindowRow({ id, url, profile, viewport, busy, onClose, onReload, onNavi
   </li>;
 }
 
+type Run = (action: () => Promise<unknown>) => Promise<void>;
+const PROFILE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const BUILT_IN_PROFILES = ["default", "ephemeral"];
+
+function ProfilesSection({ profiles, busy, run }: { profiles: WebProfile[]; busy: boolean; run: Run }) {
+  const [id, setId] = useState("");
+  const [name, setName] = useState("");
+  const [ephemeral, setEphemeral] = useState(false);
+  const valid = PROFILE_ID.test(id) && !BUILT_IN_PROFILES.includes(id) && Boolean(name.trim());
+  return <Section title="Profiles" description="Named profiles keep separate web data on Linux, Windows and macOS 14 or later.">
+    <ul className="flex flex-col gap-2">
+      {profiles.map((item) => <li key={item.id} className="flex items-center gap-2 text-sm">
+        <span className="font-medium" translate="no">{item.id}</span>
+        <span className="min-w-0 flex-1 break-all">{item.name}</span>
+        {BUILT_IN_PROFILES.includes(item.id) ? null : <button type="button" className="iux-btn" data-variant="ghost" disabled={busy}
+          onClick={() => void run(() => api.webDeleteProfile(item.id))}>Remove profile</button>}
+      </li>)}
+    </ul>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <label className="block text-sm">
+        <span className="font-medium">Profile ID</span>
+        <input type="text" dir="ltr" className="iux-input mt-1 w-full" value={id} spellCheck={false} maxLength={64} onChange={(event) => setId(event.target.value)} />
+      </label>
+      <label className="block text-sm">
+        <span className="font-medium">Profile name</span>
+        <input type="text" className="iux-input mt-1 w-full" value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" checked={ephemeral} onChange={(event) => setEphemeral(event.target.checked)} />
+        <span>Private profile, nothing is saved</span>
+      </label>
+    </div>
+    <button type="button" className="iux-btn mt-4" disabled={busy || !valid}
+      onClick={() => void run(async () => {
+        await api.webSaveProfile({ id, name: name.trim(), ephemeral });
+        setId("");
+        setName("");
+      })}>Save profile</button>
+  </Section>;
+}
+
+/** Loads a cookie file the user exported themselves into one window. */
+function CookieImportSection({ windows, busy, run }: { windows: WebWindowState[]; busy: boolean; run: Run }) {
+  const [target, setTarget] = useState("");
+  const [text, setText] = useState("");
+  return <Section title="Import cookies" description="Load a JSON array of cookies that you exported, to reuse your own session. Each cookie needs a name, value and domain.">
+    {windows.length ? <div className="grid gap-3">
+      <label className="block text-sm">
+        <span className="font-medium">Target window</span>
+        <select className="iux-input mt-1 w-full" value={target} onChange={(event) => setTarget(event.target.value)}>
+          <option value="">Choose a window</option>
+          {windows.map((item) => <option key={item.id} value={String(item.id)}>#{item.id} — {item.url}</option>)}
+        </select>
+      </label>
+      <label className="block text-sm">
+        <span className="font-medium">Cookie JSON</span>
+        <textarea className="iux-input mt-1 w-full font-mono text-xs" rows={4} spellCheck={false} dir="ltr" value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <button type="button" className="iux-btn" disabled={busy || !target || !text.trim()}
+        onClick={() => void run(async () => {
+          const cookies: unknown = JSON.parse(text);
+          if (!Array.isArray(cookies)) throw new Error("The cookie file must be a JSON array.");
+          await api.webImportCookies(Number(target), cookies);
+          setText("");
+        })}>Import cookies</button>
+    </div> : <Empty>Open a window to import cookies into it.</Empty>}
+  </Section>;
+}
+
 const SNAPSHOT_WIDTH_CAP = 1440;
 
 /**
  * The live preview: a docked right pane polling JPEG snapshots of one engine
- * window (view-only — interactions happen in the real window). The device
+ * window. A click on the snapshot is forwarded to the page. The device
  * toggle resizes the actual engine window, so captured pages reflow to the
  * chosen size; "Fit to window" scales the image, turning it off shows the
  * pixels 1:1 with scrolling.
@@ -528,6 +612,13 @@ function PreviewPanel({ windows, targetId, onTarget, busy, run, onClose, expande
             alt={`Live snapshot of window ${id}`}
             className={fit ? "mx-auto max-w-full" : ""}
             style={fit ? undefined : { width: Math.min(size?.[0] ?? SNAPSHOT_WIDTH_CAP, SNAPSHOT_WIDTH_CAP) }}
+            title="Click to click this point in the page"
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              if (!box.width || !box.height) return;
+              const fraction = (value: number) => Math.min(1, Math.max(0, value));
+              void run(() => api.webClick(id, fraction((event.clientX - box.left) / box.width), fraction((event.clientY - box.top) / box.height)));
+            }}
           />
         ) : null}
         {target && !shotUrl && !shotError ? <p role="status" className="text-xs text-(--iux-muted-foreground)">Capturing…</p> : null}

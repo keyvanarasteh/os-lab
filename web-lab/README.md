@@ -43,23 +43,34 @@ console refuses an engine that does not require the token.
 
 | Ability | Mechanism | Notes |
 |:--|:--|:--|
-| Init scripts (before page JS, every navigation) | wry initialization scripts | Registered injections apply to windows opened afterwards; already-open windows are re-injected by eval |
+| Init scripts (before page JS, every navigation) | wry initialization scripts | New windows get registered injections before page scripts; open windows run them once by eval. Injections can be disabled and are saved |
 | On-demand JavaScript | `evaluate_script` | Result comes back asynchronously as an `eval-result` event |
 | Console capture | bootstrap init script wraps `console.*` | levels log/info/warn/error/debug |
 | Error capture | `window.onerror`, `unhandledrejection` | |
-| Network observation | bootstrap wraps `fetch` and `XMLHttpRequest` | URL, method, status, duration; no request/response bodies in v1 |
+| Network observation | bootstrap wraps `fetch` and `XMLHttpRequest` | URL, method, status, duration. Bodies (clipped to 8 KiB) only when the window was opened with body capture |
 | Bridge | `window.ipc.postMessage` IPC handler | Page→engine messages become events; 8 KiB capture cap |
-| Cookies (JS-visible) | eval of `document.cookie` | **HttpOnly cookies are out of reach of this layer** — documented limitation |
+| Cookies | the webview's native cookie store | Includes HttpOnly cookies |
+| Cookie import | `POST /api/web/windows/{id}/cookies/import` | A JSON array you exported yourself; the lab never reads another browser's stores |
 | Storage snapshot | eval over `localStorage`/`sessionStorage` | |
 | User-agent override | per-window `with_user_agent` | |
 | Viewport presets | window size presets (mobile/tablet/desktop) | Real emulation (DPR, meta viewport quirks) is not claimed |
-| Isolated profiles | per-profile web-context data directories; `ephemeral` runs incognito | Directory isolation is honoured on Linux/WebKitGTK and Windows/WebView2; on macOS persistent data lives in the shared `WKWebsiteDataStore` — use `ephemeral` for clean sessions |
+| Isolated profiles | per-profile web-context folders (Linux, Windows) or WebKit data stores (macOS 14+) | Private profiles run incognito. On older macOS, named profiles share the default store |
 | Navigation log | navigation + page-load handlers | Every attempted navigation is recorded |
-| Live preview + device toggle | `GET /api/web/windows/{id}/screenshot` (JPEG, base64) and `POST /api/web/windows/{id}/viewport` | macOS capture via WebKit snapshots (no Screen Recording permission); view-only — interactions happen in the real window |
+| Live preview + device toggle | `GET /api/web/windows/{id}/screenshot` (JPEG, base64) and `POST /api/web/windows/{id}/viewport` | WKWebView, WebKitGTK and WebView2 snapshots; no screen recording permission |
+| Preview clicks | `POST /api/web/windows/{id}/click` | A synthetic DOM click (`isTrusted` is false); typing happens in the real window |
+| Popups | new-window handler | `http(s)` and `about:` popups open with their opener; other schemes are refused; each is logged |
+| Downloads | download handlers | Saved under `storage/downloads/` with a timestamped, cleaned name; treat them as untrusted |
+| Web inspector | per-window `devtools` flag | The platform inspector, for protocol-level inspection by hand |
 
-Deliberately out of scope for v1 (tracked in the lab TODO): Chrome session
-import, request/response body capture, protocol-level interception (a CDP
-attach mode), non-macOS window capture, click-forwarding into the preview.
+Not built: a CDP attach mode and typing into the preview. See
+[the TODO](../docs/TODO-web-lab-complete.md).
+
+## MCP tools
+
+`console/mcp_web.py` offers status and list tools, `web_events` and
+`web_screenshot` read-only, and `web_open_window`, `web_close_window`,
+`web_navigate`, `web_click`, `web_eval`, `web_cookies` and `web_storage`, which
+need `confirm: true`. Cookie values are redacted unless requested.
 
 ## Authorization and scope
 
@@ -80,9 +91,11 @@ no remote interface, and keeps all evidence under `storage/`.
 ## Platform notes
 
 - **macOS** (primary): WKWebView is a system framework; `cargo` + Xcode CLT.
-- **Windows**: WebView2 runtime ships with Windows 10/11.
+- **Windows**: WebView2 runtime ships with Windows 10/11. The console sets up
+  and controls the lab with PowerShell and Python; `make` and `bash` are not needed.
 - **Linux**: WebKitGTK 4.1 development packages are required
-  (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`); `make doctor` checks for them.
+  (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`); setup installs them with apt, and
+  `make doctor` checks for them.
 
 ## Checks
 

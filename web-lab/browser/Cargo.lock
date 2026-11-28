@@ -2325,7 +2325,9 @@ name = "weblab"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "gdk",
  "getrandom",
+ "gtk",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -2334,6 +2336,9 @@ dependencies = [
  "serde_json",
  "tao",
  "tiny_http",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
  "wry",
 ]
 

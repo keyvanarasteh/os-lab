@@ -83,6 +83,9 @@ hedef
 
 # Web Lab engine build artifacts (web-lab/browser)
 web-lab/browser/target/
+# Web Lab runtime data: the API token, saved state, profiles and downloads
+web-lab/storage/*
+!web-lab/storage/.gitkeep
 
 # Windows Apps Lab agent policy (local choice of which apps agents may see)
 win-lab/winapps-policy.json

@@ -46,6 +46,12 @@ pub struct OpenWindowRequest {
     pub user_agent: Option<String>,
     #[serde(default)]
     pub viewport: Viewport,
+    /// Record fetch/XHR request and response bodies (clipped) in this window.
+    #[serde(default)]
+    pub capture_bodies: bool,
+    /// Enable the platform web inspector for this window.
+    #[serde(default)]
+    pub devtools: bool,
 }
 
 fn default_profile() -> String {
@@ -74,6 +80,82 @@ pub struct ProfileRequest {
     pub name: String,
     #[serde(default)]
     pub ephemeral: bool,
+}
+
+/// A click forwarded from the preview, as fractions of the page's viewport.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct ClickRequest {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl ClickRequest {
+    pub fn validate(self) -> Result<Self, String> {
+        let inside = |value: f64| (0.0..=1.0).contains(&value);
+        if inside(self.x) && inside(self.y) {
+            Ok(self)
+        } else {
+            Err("click x and y must be between 0 and 1".to_string())
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ToggleRequest {
+    pub enabled: bool,
+}
+
+/// Upper bound on cookies accepted by one import.
+pub const MAX_IMPORT_COOKIES: usize = 500;
+
+/// One cookie from a user-exported file. Both `httpOnly` and `http_only` are read.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CookieSpec {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    #[serde(default = "default_cookie_path")]
+    pub path: String,
+    #[serde(default)]
+    pub secure: bool,
+    #[serde(default, alias = "httpOnly")]
+    pub http_only: bool,
+    /// Expiry in seconds since the epoch; absent means a session cookie.
+    #[serde(default, alias = "expirationDate")]
+    pub expires: Option<f64>,
+}
+
+fn default_cookie_path() -> String {
+    "/".to_string()
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CookieImportRequest {
+    pub cookies: Vec<CookieSpec>,
+}
+
+impl CookieImportRequest {
+    pub fn validate(self) -> Result<Vec<CookieSpec>, String> {
+        if self.cookies.is_empty() || self.cookies.len() > MAX_IMPORT_COOKIES {
+            return Err(format!("import between 1 and {MAX_IMPORT_COOKIES} cookies"));
+        }
+        if self
+            .cookies
+            .iter()
+            .any(|cookie| cookie.name.is_empty() || cookie.domain.is_empty())
+        {
+            return Err("every cookie needs a name and a domain".to_string());
+        }
+        Ok(self.cookies)
+    }
+}
+
+/// Profile ids name a folder on disk, so only a safe alphabet is accepted.
+pub fn valid_profile_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Logical viewport bounds: tiny windows break pages, huge ones break the host.
@@ -122,8 +204,10 @@ pub enum Route {
     WindowDelete { id: u64 },
     Injections,
     InjectionDelete { id: String },
+    InjectionToggle { id: String },
     Events,
     Profiles,
+    ProfileDelete { id: String },
     EngineStop,
     Unknown,
 }
@@ -132,7 +216,9 @@ pub enum Route {
 pub enum WindowAction {
     Navigate,
     Eval,
+    Click,
     Cookies,
+    ImportCookies,
     Storage,
     Reload,
     Back,
@@ -161,6 +247,13 @@ pub fn parse_route(method: &str, path: &str) -> Route {
             .ok()
             .map(|id| Route::WindowScreenshot { id })
             .unwrap_or(Route::Unknown),
+        ("POST", ["api", "web", "windows", id, "cookies", "import"]) => id
+            .parse()
+            .map(|id| Route::WindowAction {
+                id,
+                action: WindowAction::ImportCookies,
+            })
+            .unwrap_or(Route::Unknown),
         ("POST", ["api", "web", "windows", id, action]) => {
             let Some(id) = id.parse().ok() else {
                 return Route::Unknown;
@@ -168,6 +261,7 @@ pub fn parse_route(method: &str, path: &str) -> Route {
             let action = match *action {
                 "navigate" => WindowAction::Navigate,
                 "eval" => WindowAction::Eval,
+                "click" => WindowAction::Click,
                 "cookies" => WindowAction::Cookies,
                 "storage" => WindowAction::Storage,
                 "reload" => WindowAction::Reload,
@@ -181,6 +275,12 @@ pub fn parse_route(method: &str, path: &str) -> Route {
             Route::Injections
         }
         ("DELETE", ["api", "web", "injections", id]) => Route::InjectionDelete {
+            id: (*id).to_string(),
+        },
+        ("POST", ["api", "web", "injections", id, "toggle"]) => Route::InjectionToggle {
+            id: (*id).to_string(),
+        },
+        ("DELETE", ["api", "web", "profiles", id]) => Route::ProfileDelete {
             id: (*id).to_string(),
         },
         ("GET", ["api", "web", "events"]) => Route::Events,
@@ -212,6 +312,53 @@ pub fn normalize_url(input: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_routes_parse() {
+        assert_eq!(
+            parse_route("POST", "/api/web/windows/2/cookies/import"),
+            Route::WindowAction {
+                id: 2,
+                action: WindowAction::ImportCookies
+            }
+        );
+        assert_eq!(
+            parse_route("POST", "/api/web/windows/2/click"),
+            Route::WindowAction {
+                id: 2,
+                action: WindowAction::Click
+            }
+        );
+        assert_eq!(
+            parse_route("POST", "/api/web/injections/inj-1/toggle"),
+            Route::InjectionToggle { id: "inj-1".into() }
+        );
+        assert_eq!(
+            parse_route("DELETE", "/api/web/profiles/work"),
+            Route::ProfileDelete { id: "work".into() }
+        );
+    }
+
+    #[test]
+    fn clicks_profiles_and_imports_are_validated() {
+        assert!(ClickRequest { x: 0.0, y: 1.0 }.validate().is_ok());
+        for (x, y) in [(-0.1, 0.5), (0.5, 1.1), (f64::NAN, 0.5)] {
+            assert!(ClickRequest { x, y }.validate().is_err());
+        }
+        assert!(valid_profile_id("work-2_a"));
+        for id in ["", "a.b", "../x", "a b", &"a".repeat(65)] {
+            assert!(!valid_profile_id(id), "{id}");
+        }
+        let request: CookieImportRequest = serde_json::from_str(
+            r#"{"cookies":[{"name":"s","value":"1","domain":"a.lab","httpOnly":true,"expirationDate":10.5}]}"#,
+        )
+        .unwrap();
+        let cookies = request.validate().unwrap();
+        assert!(cookies[0].http_only);
+        assert_eq!(cookies[0].path, "/");
+        assert_eq!(cookies[0].expires, Some(10.5));
+        assert!(CookieImportRequest { cookies: vec![] }.validate().is_err());
+    }
 
     #[test]
     fn routes_map_to_actions() {
