@@ -3650,5 +3650,18 @@
   "Version not proven": "Versione non provata",
   "Vulnerabilities": "Vulnerabilità",
   "advisories stored": "avvisi archiviati",
-  "stack components": "componenti dello stack"
+  "stack components": "componenti dello stack",
+  "Administrator items skip the Trash and cannot be restored.": "Gli elementi da amministratore saltano il Cestino e non possono essere ripristinati.",
+  "High-risk and administrator items are ticked one by one.": "Gli elementi ad alto rischio e da amministratore si selezionano uno alla volta.",
+  "I understand what can break and want to remove these items.": "Capisco cosa può smettere di funzionare e voglio rimuovere questi elementi.",
+  "Items owned by the system need your administrator password and are deleted permanently.": "Gli elementi di sistema richiedono la password di amministratore e vengono eliminati definitivamente.",
+  "Needs your administrator password and is deleted permanently.": "Richiede la password di amministratore e viene eliminato definitivamente.",
+  "Nothing is selected. Tick at least one item.": "Nessuna selezione. Spunta almeno un elemento.",
+  "Remove high-risk items?": "Rimuovere gli elementi ad alto rischio?",
+  "Remove selected": "Rimuovi selezionati",
+  "Removing these can break installed tools, lose settings or disrupt running apps.": "Rimuoverli può compromettere strumenti installati, far perdere impostazioni o disturbare app in esecuzione.",
+  "Select all": "Seleziona tutto",
+  "Select none": "Deseleziona tutto",
+  "Size unknown": "Dimensione sconosciuta",
+  "removed. Items moved to Trash are not yet freed.": "rimossi. Gli elementi spostati nel Cestino non liberano ancora spazio."
 }

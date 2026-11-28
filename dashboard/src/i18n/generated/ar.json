@@ -3650,5 +3650,18 @@
   "Version not proven": "الإصدار غير مثبت",
   "Vulnerabilities": "الثغرات",
   "advisories stored": "نشرة مخزنة",
-  "stack components": "مكونات الحزمة"
+  "stack components": "مكونات الحزمة",
+  "Administrator items skip the Trash and cannot be restored.": "عناصر المسؤول تتجاوز سلة المهملات ولا يمكن استعادتها.",
+  "High-risk and administrator items are ticked one by one.": "يتم تحديد العناصر عالية الخطورة وعناصر المسؤول واحدًا تلو الآخر.",
+  "I understand what can break and want to remove these items.": "أفهم ما قد يتعطل وأريد إزالة هذه العناصر.",
+  "Items owned by the system need your administrator password and are deleted permanently.": "تحتاج العناصر المملوكة للنظام إلى كلمة مرور المسؤول وتُحذف نهائيًا.",
+  "Needs your administrator password and is deleted permanently.": "يحتاج إلى كلمة مرور المسؤول ويُحذف نهائيًا.",
+  "Nothing is selected. Tick at least one item.": "لم يتم تحديد أي شيء. حدد عنصرًا واحدًا على الأقل.",
+  "Remove high-risk items?": "هل تريد إزالة العناصر عالية الخطورة؟",
+  "Remove selected": "إزالة المحدد",
+  "Removing these can break installed tools, lose settings or disrupt running apps.": "قد تؤدي إزالتها إلى تعطيل الأدوات المثبتة أو فقدان الإعدادات أو إرباك التطبيقات قيد التشغيل.",
+  "Select all": "تحديد الكل",
+  "Select none": "إلغاء تحديد الكل",
+  "Size unknown": "الحجم غير معروف",
+  "removed. Items moved to Trash are not yet freed.": "تمت إزالتها. العناصر المنقولة إلى سلة المهملات لم تحرر مساحة بعد."
 }

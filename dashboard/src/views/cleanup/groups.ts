@@ -22,6 +22,14 @@ export const CATALOG_GROUPS: CatalogGroup[] = [
   { id: "other", label: "Other", hint: "Everything else", match: /./ }
 ];
 
+type Selectable = { risk: string; cleanable?: boolean; needsPrivilege?: boolean };
+
+/** Report-only and never removable here. High-risk entries are the exception: see isProtected. */
+export const isLocked = (entry: Selectable) => entry.cleanable === false && entry.risk !== "high";
+
+/** High-risk and administrator entries: chosen one by one, run only after a second confirmation. */
+export const isProtected = (entry: Selectable) => !isLocked(entry) && (entry.risk === "high" || !!entry.needsPrivilege);
+
 export function groupIdOf(entryId: string): string {
   return (CATALOG_GROUPS.find((group) => group.match.test(entryId)) ?? CATALOG_GROUPS[CATALOG_GROUPS.length - 1]!).id;
 }

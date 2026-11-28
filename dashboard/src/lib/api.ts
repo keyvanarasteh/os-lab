@@ -536,9 +536,12 @@ export interface CleanupScan {
 }
 export interface CleanupPlan {
   planId: string; mode: "trash" | "delete"; expiresAt: number;
-  items: { entryId: string; entryName: string; path: string | null; status: string; code: string; reason: string; source?: string; sizeBytes: number; files: number; folders: number; liveContent?: boolean }[];
+  /** id, risk, protected, admin and sizeUnknown are absent on older consoles. */
+  items: { id?: string; entryId: string; entryName: string; risk?: string; path: string | null; status: string; code: string; reason: string; source?: string; sizeBytes: number; files: number; folders: number; liveContent?: boolean; protected?: boolean; admin?: boolean; sizeUnknown?: boolean }[];
   totals: { ready: number; skipped: number; bytes: number };
 }
+/** What a run takes from a plan: omitted ids mean every ready item. */
+export interface CleanupSelection { itemIds?: string[]; confirmProtected?: boolean }
 export interface CleanupResult {
   planId: string; mode: "trash" | "delete"; cancelled: boolean;
   results: { entryId: string; entryName: string; path: string | null; status: string; code: string; reason: string; source?: string; error: string | null; bytes: number; trashPath: string | null }[];
@@ -546,7 +549,7 @@ export interface CleanupResult {
 }
 export interface CleanupJob {
   id: string; kind: "scan" | "plan" | "clean" | "relocation-plan" | "relocation-run"; state: "running" | "done" | "cancelled" | "failed";
-  request: { entryIds?: string[]; mode?: "trash" | "delete"; planId?: string; action?: string; entryId?: string; destination?: string; previewId?: string };
+  request: { entryIds?: string[]; mode?: "trash" | "delete"; includeProtected?: boolean; planId?: string; action?: string; entryId?: string; destination?: string; previewId?: string };
   progress: Record<string, string | number> | null;
   result: CleanupScan | CleanupPlan | CleanupResult | CleanupRelocationPlan | CleanupRelocationRun | null;
   error: string | null;
@@ -1079,8 +1082,9 @@ export const api = {
   cleanupHistory: () => call<CleanupHistory>("/api/cleanup/history"),
   cleanupJobs: () => call<{ jobs: CleanupJob[] }>("/api/cleanup/jobs"),
   cleanupScan: (entryIds: string[]) => post<CleanupJob>("/api/cleanup/scan", { entryIds }),
-  cleanupPlan: (entryIds: string[], mode: "trash" | "delete") => post<CleanupJob>("/api/cleanup/plan", { entryIds, mode }),
-  cleanupClean: (planId: string) => post<CleanupJob>("/api/cleanup/clean", { planId }),
+  cleanupPlan: (entryIds: string[], mode: "trash" | "delete", includeProtected = false) =>
+    post<CleanupJob>("/api/cleanup/plan", includeProtected ? { entryIds, mode, includeProtected } : { entryIds, mode }),
+  cleanupClean: (planId: string, selection: CleanupSelection = {}) => post<CleanupJob>("/api/cleanup/clean", { planId, ...selection }),
   cleanupJob: (id: string) => call<CleanupJob>(`/api/cleanup/jobs/${encodeURIComponent(id)}`),
   cleanupCancel: (id: string) => post<CleanupJob>(`/api/cleanup/jobs/${encodeURIComponent(id)}/cancel`),
   cleanupContainers: () => call<CleanupContainerCapabilities>("/api/cleanup/containers"),

@@ -46,8 +46,9 @@ import time
 import urllib.parse
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from . import privilege
 from . import safety
 from . import scan
 from .catalog import credential_reason, load, resolve as catalog_resolve
@@ -74,7 +75,8 @@ class PlanError(ValueError):
 
     Codes: ``plan-invalid`` (bad request), ``unknown-plan``, ``expired`` (past
     :data:`PLAN_TTL`), ``stale`` (an item changed since the plan was made),
-    ``used`` (the plan was already run), ``cancelled``.
+    ``used`` (the plan was already run), ``cancelled``, ``confirm-required`` (a
+    selection with high-risk items arrived without ``confirmProtected``).
     """
 
     def __init__(self, message, code="plan-invalid"):
@@ -342,12 +344,68 @@ def _plan_item(entry, template, path, status, *, mode, code="", reason="", sourc
         "reason": reason,
         "privileged": bool(entry.get("needsPrivilege")),
         "liveContent": bool(entry.get("liveContent")),
+        "protected": False,
+        "admin": False,
+        "sizeUnknown": False,
         "mode": mode,
         "sizeBytes": 0,
         "sizeOnDiskBytes": None,
         "files": 0,
         "folders": 0,
     }
+
+
+def _is_protected(entry):
+    """High-risk and administrator entries: planned only on request, run only on confirm."""
+    return entry.get("risk") == "high" or bool(entry.get("needsPrivilege"))
+
+
+#: macOS keeps every account's live temporary and cache folders here.
+_NEVER_AS_ADMIN = ("/private/var/folders",)
+
+
+def _admin_refusal(path, platform):
+    if any(path == root or path.startswith(root + "/") for root in _NEVER_AS_ADMIN):
+        return "macOS manages these per-account folders; removing them breaks running apps."
+    if platform not in privilege.ADMIN_DELETE:
+        return "Administrator removal is not supported on this system."
+    return "This item is not on the list of paths an administrator removal may touch."
+
+
+def _privileged_item(entry, template, path, verdict, *, mode, source, platform, names, runner):
+    """The plan row for a requested administrator entry.
+
+    A folder the system owns as a whole is emptied as root. A temporary item is
+    moved like any other when the user owns it, and removed as root only when
+    someone else does.
+    """
+    resolved_path = verdict.path or path
+
+    def skipped(code, reason):
+        return _plan_item(entry, template, resolved_path, "skipped", mode=mode,
+                          code=code, reason=reason, source=source)
+
+    if not verdict.ok and verdict.code != "foreign-owner":
+        return skipped(verdict.code, verdict.reason)
+    if any(resolved_path == root or resolved_path.startswith(root + "/") for root in _NEVER_AS_ADMIN):
+        return skipped("admin-unsupported", _admin_refusal(resolved_path, platform))
+    kind = privilege.admin_target(entry["id"], resolved_path, platform)
+    needs_root = not verdict.ok or kind == "contents"
+    if needs_root:
+        if kind is None:
+            return skipped("admin-unsupported", _admin_refusal(resolved_path, platform))
+        # check_target stops at the owner, so the running-app lock is asked here.
+        busy = safety.running_processes(
+            entry.get("owningProcesses", ()), names=names, platform=platform, runner=runner
+        )
+        if busy:
+            return skipped("app-running",
+                           "The owning application is running: {0}.".format(", ".join(sorted(busy))))
+    item = _plan_item(entry, template, resolved_path, "ready", mode=mode, source=source)
+    if needs_root:
+        item["admin"] = True
+        item["mode"] = "delete"
+    return item
 
 
 def _trash_relation(path, trash_target):
@@ -386,6 +444,7 @@ def build_plan(
     names=None,
     runner=None,
     clock=None,
+    include_protected=False,
 ):
     """Plan the cleaning of catalog entries: guard, measure, fingerprint — read-only.
 
@@ -393,6 +452,10 @@ def build_plan(
     accepts a path list). Every resolved path goes through ``safety.check_target``;
     every ready item is measured and fingerprinted in one read-only walk. Returns
     a :class:`Plan`; its ``payload`` is ``None`` when the build was cancelled.
+
+    ``include_protected`` admits high-risk and administrator entries as items
+    marked ``protected``. It lifts ``cleanable: false`` for high-risk entries
+    only; credential and configuration paths stay refused.
     """
     clock = time.time if clock is None else clock
     env = os.environ if env is None else env
@@ -429,7 +492,8 @@ def build_plan(
             break
         entry = by_id[entry_id]
         privileged = bool(entry.get("needsPrivilege"))
-        if not entry.get("cleanable", True):
+        unlocked = include_protected and _is_protected(entry)
+        if not entry.get("cleanable", True) and not (unlocked and entry.get("risk") == "high"):
             items.append(_plan_item(entry, "", None, "skipped", mode=mode,
                                     code="not-cleanable", reason="This is toolchain or configuration data; cleaning is disabled."))
             continue
@@ -456,43 +520,47 @@ def build_plan(
                 items.append(_plan_item(entry, template, path, "skipped", mode=mode,
                                         code="credentials", reason=protected, source=resolved["source"]))
                 continue
-            if privileged:
+            if privileged and not unlocked:
                 items.append(
                     _plan_item(
                         entry, template, path, "skipped", mode=mode,
                         code="privileged", source=resolved["source"],
-                        reason="This entry needs administrator rights; a privileged plan arrives in a later task.",
+                        reason="This entry needs administrator rights; select it on its own page to review it.",
                     )
                 )
                 continue
             verdict = safety.check_target(
                 path, entry, env=env, platform=target, uid=uid, lstat=lstat, names=names, runner=runner
             )
-            if not verdict.ok:
-                items.append(
-                    _plan_item(
-                        entry, template, verdict.path or path, "skipped", mode=mode,
-                        code=verdict.code, reason=verdict.reason, source=resolved["source"],
-                    )
+            if privileged:
+                item = _privileged_item(
+                    entry, template, path, verdict, mode=mode, source=resolved["source"],
+                    platform=target, names=names, runner=runner,
                 )
-                continue
-            if verdict.path in seen_paths:
-                items.append(
-                    _plan_item(
-                        entry, template, verdict.path, "skipped", mode=mode,
-                        code="duplicate", reason="This path is already in the plan.", source=resolved["source"],
-                    )
+            elif not verdict.ok:
+                item = _plan_item(
+                    entry, template, verdict.path or path, "skipped", mode=mode,
+                    code=verdict.code, reason=verdict.reason, source=resolved["source"],
                 )
-                continue
-            seen_paths.add(verdict.path)
-            item = _plan_item(entry, template, verdict.path, "ready", mode=mode,
-                              source=resolved["source"])
+            else:
+                item = _plan_item(entry, template, verdict.path, "ready", mode=mode,
+                                  source=resolved["source"])
+            item["protected"] = unlocked
+            if item["status"] == "ready" and item["path"] in seen_paths:
+                item = _plan_item(
+                    entry, template, item["path"], "skipped", mode=mode,
+                    code="duplicate", reason="This path is already in the plan.", source=resolved["source"],
+                )
             items.append(item)
-            pending.append(item)
+            if item["status"] == "ready":
+                seen_paths.add(item["path"])
+                pending.append(item)
 
     trash_target = trash_dir(env, target)
     if mode == "trash" and trash_target is not None:
         for item in pending:
+            if item["admin"]:
+                continue
             relation = _trash_relation(item["path"], trash_target)
             if relation is not None:
                 item["status"] = "skipped"
@@ -540,12 +608,16 @@ def build_plan(
         item["sizeOnDiskBytes"] = measure["onDiskBytes"]
         item["files"] = measure["files"]
         item["folders"] = measure["folders"]
-        fingerprints[item["path"]] = _fingerprint_key(measure, live=item["liveContent"])
+        # A system folder may be only partly listable by this account.
+        item["sizeUnknown"] = item["admin"] and bool(measure.get("unreadable"))
+        fingerprints[item["path"]] = _fingerprint_key(measure, live=_identity_only(item))
 
     _skip_nested([item for item in items if item["status"] == "ready"], fingerprints, cancel=cancel)
     if _cancelled(cancel):
         return cancelled_plan()
 
+    for index, item in enumerate(items):
+        item["id"] = str(index)
     ready = [item for item in items if item["status"] == "ready"]
     built_at = clock()
     payload = {
@@ -563,6 +635,8 @@ def build_plan(
             "bytes": sum(item["sizeBytes"] for item in ready),
             "files": sum(item["files"] for item in ready),
             "folders": sum(item["folders"] for item in ready),
+            "protected": sum(1 for item in ready if item["protected"]),
+            "admin": sum(1 for item in ready if item["admin"]),
         },
     }
     return Plan(
@@ -574,6 +648,49 @@ def build_plan(
         fingerprints=fingerprints,
         progress=progress.final(),
     )
+
+
+def _identity_only(item):
+    """Folders that apps or the system write all the time are compared by identity."""
+    return bool(item.get("liveContent") or item.get("admin"))
+
+
+def select_items(plan, item_ids=None, *, confirm_protected=False):
+    """The plan narrowed to ``item_ids``; everything else reports ``deselected``.
+
+    A caller can only leave items out: ids name rows of this plan, never paths. A
+    selection holding a protected item needs ``confirm_protected``. ``None`` means
+    every ready item.
+    """
+    ready = [item for item in plan.payload["items"] if item["status"] == "ready"]
+    if item_ids is None:
+        chosen = ready
+    else:
+        if (
+            not isinstance(item_ids, (list, tuple))
+            or not item_ids
+            or any(not isinstance(item, str) for item in item_ids)
+            or len(set(item_ids)) != len(item_ids)
+        ):
+            raise PlanError("itemIds must be a non-empty list of distinct plan item ids")
+        wanted = set(item_ids)
+        chosen = [item for item in ready if item.get("id") in wanted]
+        if len(chosen) != len(wanted):
+            raise PlanError("itemIds names an item that is not ready in this plan")
+    if confirm_protected is not True and any(item.get("protected") for item in chosen):
+        raise PlanError(
+            "This selection holds high-risk items; confirm them with confirmProtected.",
+            "confirm-required",
+        )
+    if item_ids is None:
+        return plan
+    keep = {item["id"] for item in chosen}
+    items = [
+        item if item["status"] != "ready" or item["id"] in keep
+        else dict(item, status="skipped", code="deselected", reason="Left out of this run.")
+        for item in plan.payload["items"]
+    ]
+    return replace(plan, payload=dict(plan.payload, items=items))
 
 
 def _skip_nested(ready, fingerprints, *, cancel=None):
@@ -666,7 +783,7 @@ def verify_plan(plan, *, cancel=None, clock=None, progress_callback=None):
                 "The plan expired: {0} cannot be read anymore. Build a new plan.".format(path),
                 "stale",
             )
-        if _fingerprint_key(fresh, live=item.get("liveContent", False)) != plan.fingerprints.get(path):
+        if _fingerprint_key(fresh, live=_identity_only(item)) != plan.fingerprints.get(path):
             raise PlanError(
                 "The plan expired: {0} changed since it was confirmed. Build a new plan.".format(path),
                 "stale",
@@ -927,6 +1044,58 @@ def _result_item(item, status, *, code="", reason="", error=None, measure=None, 
     }
 
 
+def _removed_as_root(item, measure, platform, lstat):
+    """Whether the path now looks the way a finished administrator removal leaves it."""
+    empties = privilege.admin_target(item["entryId"], item["path"], platform) == "contents"
+    try:
+        info = lstat(item["path"])
+    except FileNotFoundError:
+        return not empties
+    except OSError:
+        return False
+    # An emptied folder stays, as the same folder. The system may already be
+    # writing new files into it, so its contents are not compared.
+    return (empties and stat_mod.S_ISDIR(info.st_mode)
+            and (info.st_dev, info.st_ino) == (measure["dev"], measure["ino"]))
+
+
+def _run_admin(items, measures, *, cancelled, run, env, platform, lstat):
+    """One result per administrator item, from a single elevated batch."""
+    if cancelled:
+        return [_result_item(item, "skipped", code="cancelled",
+                             reason="The clean was cancelled before this item.") for item in items]
+
+    def failed(item, message):
+        return _result_item(item, "failed", error=message)
+
+    ready = []
+    for item in items:
+        path = item["path"]
+        if measures.get(path) is not None and os.path.realpath(path) == path:
+            ready.append(item)
+    error, statuses = "", []
+    if ready:
+        try:
+            statuses = run([(item["entryId"], item["path"]) for item in ready],
+                           platform=platform, env=env)
+        except privilege.PrivilegeError as exc:
+            error = "PrivilegeError: {0}".format(exc)
+    done = {item["path"]: ok for item, ok in zip(ready, statuses)}
+    results = []
+    for item in items:
+        path = item["path"]
+        if item not in ready:
+            results.append(failed(item, "CleanError: The path changed before the administrator run."))
+        elif error:
+            results.append(failed(item, error))
+        elif done.get(path) and _removed_as_root(item, measures[path], platform, lstat):
+            results.append(_result_item(item, "deleted", measure=measures[path]))
+        else:
+            results.append(failed(item, "CleanError: The administrator removal did not finish; "
+                                        "the system may protect some of these files."))
+    return results
+
+
 def execute_plan(
     plan,
     measures,
@@ -944,6 +1113,7 @@ def execute_plan(
     sleep=time.sleep,
     copy_tree=shutil.copytree,
     clock=time.time,
+    admin_delete=None,
 ):
     """Run a verified plan; every item reports ``trashed``/``deleted``/``skipped``/``failed``.
 
@@ -951,6 +1121,9 @@ def execute_plan(
     after that item is really gone from its original path. A cancel stops before
     the next item; everything still waiting is skipped with that reason. The mode
     is whatever the plan named — a trash failure never becomes a delete.
+
+    ``admin`` items run last, together, behind one password prompt
+    (:func:`privilege.admin_delete`); they are permanent in either plan mode.
     """
     clock = time.time if clock is None else clock
     target = platform or platform_id()
@@ -976,9 +1149,14 @@ def execute_plan(
     totals = {"bytes": 0, "files": 0, "folders": 0}
     cancelled = False
     now = clock()
+    elevated = []
     for item in items:
         if not cancelled and _cancelled(cancel):
             cancelled = True
+        if item["status"] == "ready" and item.get("admin") and not cancelled:
+            elevated.append((len(results), item))
+            results.append(None)  # filled after the one administrator run below
+            continue
         if item["status"] != "ready":
             results.append(_result_item(item, "skipped", code=item["code"], reason=item["reason"]))
             counts["skipped"] += 1
@@ -1022,6 +1200,26 @@ def execute_plan(
                 )
                 counts["failed"] += 1
         progress["itemsDone"] += 1
+        progress["bytesRemoved"] = totals["bytes"]
+        emit()
+
+    if elevated:
+        if not cancelled and _cancelled(cancel):
+            cancelled = True
+        if not cancelled:
+            progress["currentPath"] = elevated[0][1]["path"]
+            emit()
+        outcomes = _run_admin(
+            [item for _, item in elevated], measures, cancelled=cancelled,
+            run=admin_delete or privilege.admin_delete, env=env, platform=target, lstat=lstat,
+        )
+        for (index, item), outcome in zip(elevated, outcomes):
+            results[index] = outcome
+            counts[outcome["status"]] += 1
+            if outcome["status"] == "deleted":
+                for key in totals:
+                    totals[key] += outcome[key]
+            progress["itemsDone"] += 1
         progress["bytesRemoved"] = totals["bytes"]
         emit()
 

@@ -3650,5 +3650,18 @@
   "Version not proven": "Sürüm doğrulanmadı",
   "Vulnerabilities": "Güvenlik açıkları",
   "advisories stored": "duyuru kayıtlı",
-  "stack components": "yığın bileşeni"
+  "stack components": "yığın bileşeni",
+  "Administrator items skip the Trash and cannot be restored.": "Yönetici öğeleri Çöp'e gitmez ve geri getirilemez.",
+  "High-risk and administrator items are ticked one by one.": "Yüksek riskli ve yönetici öğeleri tek tek işaretlenir.",
+  "I understand what can break and want to remove these items.": "Neyin bozulabileceğini anlıyorum ve bu öğeleri kaldırmak istiyorum.",
+  "Items owned by the system need your administrator password and are deleted permanently.": "Sisteme ait öğeler yönetici parolanızı gerektirir ve kalıcı olarak silinir.",
+  "Needs your administrator password and is deleted permanently.": "Yönetici parolanızı gerektirir ve kalıcı olarak silinir.",
+  "Nothing is selected. Tick at least one item.": "Hiçbir şey seçilmedi. En az bir öğe işaretleyin.",
+  "Remove high-risk items?": "Yüksek riskli öğeler kaldırılsın mı?",
+  "Remove selected": "Seçilenleri kaldır",
+  "Removing these can break installed tools, lose settings or disrupt running apps.": "Bunları kaldırmak kurulu araçları bozabilir, ayarları kaybettirebilir veya çalışan uygulamaları aksatabilir.",
+  "Select all": "Tümünü seç",
+  "Select none": "Hiçbirini seçme",
+  "Size unknown": "Boyut bilinmiyor",
+  "removed. Items moved to Trash are not yet freed.": "kaldırıldı. Çöp'e taşınan öğelerin yeri henüz boşalmadı."
 }

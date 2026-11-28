@@ -3650,5 +3650,18 @@
   "Version not proven": "نسخه اثبات نشده",
   "Vulnerabilities": "آسیب‌پذیری‌ها",
   "advisories stored": "هشدار ذخیره‌شده",
-  "stack components": "جزء پشته"
+  "stack components": "جزء پشته",
+  "Administrator items skip the Trash and cannot be restored.": "موارد مدیر از سطل زباله رد نمی‌شوند و قابل بازیابی نیستند.",
+  "High-risk and administrator items are ticked one by one.": "موارد پرخطر و موارد مدیر تک‌تک انتخاب می‌شوند.",
+  "I understand what can break and want to remove these items.": "می‌دانم چه چیزی ممکن است خراب شود و می‌خواهم این موارد را حذف کنم.",
+  "Items owned by the system need your administrator password and are deleted permanently.": "موارد متعلق به سیستم به گذرواژه مدیر نیاز دارند و برای همیشه حذف می‌شوند.",
+  "Needs your administrator password and is deleted permanently.": "به گذرواژه مدیر نیاز دارد و برای همیشه حذف می‌شود.",
+  "Nothing is selected. Tick at least one item.": "چیزی انتخاب نشده است. دست‌کم یک مورد را علامت بزنید.",
+  "Remove high-risk items?": "موارد پرخطر حذف شوند؟",
+  "Remove selected": "حذف موارد انتخاب‌شده",
+  "Removing these can break installed tools, lose settings or disrupt running apps.": "حذف این‌ها ممکن است ابزارهای نصب‌شده را خراب کند، تنظیمات را از بین ببرد یا برنامه‌های در حال اجرا را مختل کند.",
+  "Select all": "انتخاب همه",
+  "Select none": "لغو انتخاب همه",
+  "Size unknown": "اندازه نامشخص",
+  "removed. Items moved to Trash are not yet freed.": "حذف شد. موارد منتقل‌شده به سطل زباله هنوز فضا آزاد نکرده‌اند."
 }

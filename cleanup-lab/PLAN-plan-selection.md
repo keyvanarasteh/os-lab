@@ -69,14 +69,15 @@ Made by the maintainer on 2026-11-29.
 
 ## Todo
 
-- [ ] Engine: opt-in protected plan items, item ids
-- [ ] Engine: selection narrowing with confirmation check
-- [ ] Engine: administrator delete with the fixed allowlist
-- [ ] Engine: fix the macOS AppleScript quoting (privileged actions never compiled)
-- [ ] Console: new request keys and validation
-- [ ] Dashboard: checkboxes in the confirm dialog
-- [ ] Dashboard: protected confirmation dialog
-- [ ] Dashboard: selectable high-risk and administrator rows
-- [ ] Translations for the seven locales
-- [ ] Engine, console and e2e tests
-- [ ] `lat.md` nodes and `lat check`
+- [x] Engine: opt-in protected plan items, item ids
+- [x] Engine: selection narrowing with confirmation check
+- [x] Engine: administrator delete with the fixed allowlist
+- [x] Engine: fix the macOS AppleScript quoting (privileged actions never compiled)
+- [x] Console: new request keys and validation
+- [x] Dashboard: checkboxes in the confirm dialog
+- [x] Dashboard: protected confirmation dialog
+- [x] Dashboard: selectable high-risk and administrator rows
+- [x] Translations for the seven locales
+- [x] Engine and console tests
+- [ ] e2e specs for the new dialog flows (skipped for the first merge)
+- [x] `lat.md` nodes and `lat check`

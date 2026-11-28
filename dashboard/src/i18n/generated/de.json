@@ -3650,5 +3650,18 @@
   "Version not proven": "Version nicht belegt",
   "Vulnerabilities": "Schwachstellen",
   "advisories stored": "Hinweise gespeichert",
-  "stack components": "Stack-Komponenten"
+  "stack components": "Stack-Komponenten",
+  "Administrator items skip the Trash and cannot be restored.": "Administrator-Objekte umgehen den Papierkorb und können nicht wiederhergestellt werden.",
+  "High-risk and administrator items are ticked one by one.": "Objekte mit hohem Risiko und Administrator-Objekte werden einzeln angehakt.",
+  "I understand what can break and want to remove these items.": "Ich weiß, was dadurch ausfallen kann, und möchte diese Objekte entfernen.",
+  "Items owned by the system need your administrator password and are deleted permanently.": "Systemeigene Objekte benötigen Ihr Administratorpasswort und werden endgültig gelöscht.",
+  "Needs your administrator password and is deleted permanently.": "Benötigt Ihr Administratorpasswort und wird endgültig gelöscht.",
+  "Nothing is selected. Tick at least one item.": "Nichts ausgewählt. Haken Sie mindestens ein Objekt an.",
+  "Remove high-risk items?": "Objekte mit hohem Risiko entfernen?",
+  "Remove selected": "Ausgewählte entfernen",
+  "Removing these can break installed tools, lose settings or disrupt running apps.": "Das Entfernen kann installierte Werkzeuge beschädigen, Einstellungen löschen oder laufende Apps stören.",
+  "Select all": "Alle auswählen",
+  "Select none": "Nichts auswählen",
+  "Size unknown": "Größe unbekannt",
+  "removed. Items moved to Trash are not yet freed.": "entfernt. In den Papierkorb verschobene Objekte geben noch keinen Platz frei."
 }

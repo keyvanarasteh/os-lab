@@ -27,9 +27,9 @@ import { ScanCard } from "./scan-card";
 import { PermissionGuide } from "./permission-guide";
 import { CatalogPage } from "./catalog-page";
 import { ConfirmDialog, PathSource } from "./confirm-dialog";
-import { CATALOG_GROUPS, groupIdOf } from "./groups";
+import { CATALOG_GROUPS, groupIdOf, isLocked, isProtected } from "./groups";
 import { publishGroupBytes } from "./group-icon";
-import type { BookmarksPayload, CleanupEmulatorResult, CleanupSimulatorResult, CleanupVolume, CleanupWidgetSnapshot } from "../../lib/api";
+import type { BookmarksPayload, CleanupSelection, CleanupEmulatorResult, CleanupSimulatorResult, CleanupVolume, CleanupWidgetSnapshot } from "../../lib/api";
 
 /**
  * CLW-03: overview sections the desktop app's deep links may target, and the
@@ -253,6 +253,8 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
   const [entryMenu, setEntryMenu] = useState<EntryMenuState | null>(null);
   const [preset, setPreset] = useState<"recommended" | "extended">("recommended");
   const [confirm, setConfirm] = useState(false);
+  // Set when the plan came from Advanced scan, where "All" ticks everything at once.
+  const [untickProtected, setUntickProtected] = useState(false);
   const [bookmarkConfirm, setBookmarkConfirm] = useState(false);
   const [quickRefusals, setQuickRefusals] = useState("");
   /** CUX-01: set by "Scan & review"; the finished scan then builds the recommended Trash plan by itself. */
@@ -620,8 +622,11 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
 
   const defaults = entries.filter((item) => item.defaultSelected && item.risk !== "credentials" && item.risk !== "privacy").map((item) => item.id);
   const planEntryIds = planJob?.request.entryIds ?? [];
+  const wantsProtected = (ids: string[]) => entries.some((item) => ids.includes(item.id) && isProtected(item));
+  const impacts = useMemo(() => new Map(entries.map((item) => [item.id, item.impact])), [entries]);
   const planCurrent = !!latestPlan && !planUsed && latestPlan.expiresAt > now
     && latestPlan.mode === mode
+    && !!planJob?.request.includeProtected === wantsProtected(selected)
     && [...planEntryIds].sort().join("\u0000") === [...selected].sort().join("\u0000");
 
   async function start(action: () => Promise<CleanupJob>, opts?: { keepConfirm?: boolean }) {
@@ -630,14 +635,19 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
     catch (error) { setActionError(errorText(error)); }
     finally { setSubmitting(false); }
   }
-  function runConfirmedPlan(planId: string) {
-    void start(() => api.cleanupClean(planId), { keepConfirm: true });
+  function runConfirmedPlan(planId: string, selection: CleanupSelection) {
+    void start(() => api.cleanupClean(planId, selection), { keepConfirm: true });
+  }
+  /** A plan for entries the user picked; high-risk ones are asked for explicitly. */
+  function planPicked(ids: string[], next: "trash" | "delete", fromBulk = false) {
+    setUntickProtected(fromBulk);
+    void start(() => api.cleanupPlan(ids, next, wantsProtected(ids)));
   }
   function rebuildPlan(next: "trash" | "delete") {
     setMode(next);
     const ids = [...new Set(planJob?.request.entryIds ?? latestPlan?.items.map((item) => item.entryId) ?? [])];
     if (!ids.length) return;
-    void start(() => api.cleanupPlan(ids, next), { keepConfirm: true });
+    void start(() => api.cleanupPlan(ids, next, planJob?.request.includeProtected), { keepConfirm: true });
   }
   async function cancel() {
     if (!active) return;
@@ -648,11 +658,11 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
   function entryMenuItems(item: CleanupEntry): EntryMenuItem[] {
     const on = selected.includes(item.id);
     const notReady = status?.state !== "ready" ? "The cleanup engine is not ready." : busy ? "Another job is running." : undefined;
-    const cleanBlock = notReady ?? (item.cleanable === false ? "Measured only: this entry is never cleaned." : item.needsPrivilege ? "Needs administrator rights, so a plan skips it." : undefined);
+    const cleanBlock = notReady ?? (isLocked(item) ? "Measured only: this entry is never cleaned." : undefined);
     return [
       { id: "scan", label: "Scan this entry", disabledReason: notReady, onSelect: () => void start(() => api.cleanupScan([item.id])) },
       { id: "clean", label: mode === "delete" ? "Review & delete permanently…" : "Review & clean…", disabledReason: cleanBlock, tone: mode === "delete" ? "danger" : undefined,
-        onSelect: () => { setSelected((old) => old.includes(item.id) ? old : [...old, item.id]); void start(() => api.cleanupPlan([item.id], mode)); } },
+        onSelect: () => { setSelected((old) => old.includes(item.id) ? old : [...old, item.id]); planPicked([item.id], mode); } },
       ...(!PUBLIC ? [
         { id: "reveal", label: "Reveal in file manager", separatorBefore: true, disabledReason: item.paths.some((path) => path.path) ? undefined : "This entry has no folder on this computer.",
           onSelect: () => void api.cleanupRevealEntry(item.id).catch((error) => setActionError(errorText(error))) },
@@ -666,8 +676,8 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
   }
   function reviewAndClean() {
     setActionError("");
-    if (planCurrent) setConfirm(true);
-    else void start(() => api.cleanupPlan(selected, mode));
+    if (planCurrent) { setUntickProtected(true); setConfirm(true); }
+    else planPicked(selected, mode, true);
   }
 
   const tabs: { id: CleanupPageId; label: string; path: string }[] = [
@@ -737,7 +747,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
                 <Badge>{itemStatusLabel("skipped")} {latestClean.totals.skipped}</Badge>
                 <Badge tone={latestClean.totals.failed ? "danger" : undefined}>{itemStatusLabel("failed")} {latestClean.totals.failed}</Badge>
               </div>
-              <p className="mt-3 text-sm"><span dir="ltr" className="tabular-nums">{bytes(latestClean.totals.bytes)}</span> moved to Trash, not yet freed.</p>
+              <p className="mt-3 text-sm"><span dir="ltr" className="tabular-nums">{bytes(latestClean.totals.bytes)}</span>{latestClean.totals.deleted ? " removed. Items moved to Trash are not yet freed." : " moved to Trash, not yet freed."}</p>
               <div className="mt-3 flex gap-2"><a className="iux-btn" href={link("results/")}>View report</a><a className="iux-btn" href={link("leftovers/")}>View leftovers</a><a className="iux-btn" href={link("history/")}>History</a></div>
             </Section>}
           </>}
@@ -755,7 +765,8 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
           {!PUBLIC && bookmarkConfirm && latestPlan &&
             <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
               job={active} result={isClean(active) ? active.result : null}
-              onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
+              impacts={impacts} untickProtected={untickProtected}
+                onRun={(selection) => runConfirmedPlan(latestPlan.planId, selection)} onCancel={() => void cancel()}
               onChangeMode={rebuildPlan} onClose={() => { setBookmarkConfirm(false); }} />}
           {page === "scan" && <>
             <Section id="scan-entries" title="Scan" description="Choose catalog entries. Scanning only measures files; it does not remove them.">
@@ -867,10 +878,11 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <div className="mt-3"><button type="button" className="iux-btn" data-variant="primary" disabled={!canWork || !selected.length} onClick={reviewAndClean}>Review & clean</button></div>
               {confirm && !bookmarkConfirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
                 job={active} result={isClean(active) ? active.result : null}
-                onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
+                impacts={impacts} untickProtected={untickProtected}
+                onRun={(selection) => runConfirmedPlan(latestPlan.planId, selection)} onCancel={() => void cancel()}
                 onChangeMode={rebuildPlan} onClose={() => setConfirm(false)} />}
             </Section>
-            {latestClean && <Section title="Clean result" description={<span dir="ltr">{`${bytes(latestClean.totals.bytes)} ${latestClean.mode === "trash" ? "moved to Trash, not yet freed." : "deleted permanently."}`}</span>}>
+            {latestClean && <Section title="Clean result" description={<span dir="ltr">{`${bytes(latestClean.totals.bytes)} ${latestClean.mode !== "trash" ? "deleted permanently." : latestClean.totals.deleted ? "removed. Items moved to Trash are not yet freed." : "moved to Trash, not yet freed."}`}</span>}>
               <div className="flex flex-wrap gap-2">
                 <Badge tone={latestClean.totals.trashed ? "success" : undefined}>{itemStatusLabel("trashed")} {latestClean.totals.trashed}</Badge>
                 <Badge>{itemStatusLabel("deleted")} {latestClean.totals.deleted}</Badge>
@@ -887,10 +899,11 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
             selected={selected} setSelected={(ids) => { setSelected(ids); setConfirm(false); }} busy={!!busy} canWork={canWork} isPublic={PUBLIC}
             bookmarkedIds={bookmarkedIds} onBookmark={toggleBookmark}
             onScan={(ids) => void start(() => api.cleanupScan(ids))}
-            onReview={(ids) => { setSelected(ids); void start(() => api.cleanupPlan(ids, mode)); }} />}
+            onReview={(ids) => { setSelected(ids); planPicked(ids, mode); }} />}
           {(page === "" || page === "catalog") && !PUBLIC && confirm && !bookmarkConfirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
             job={active} result={isClean(active) ? active.result : null}
-            onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
+            impacts={impacts} untickProtected={untickProtected}
+                onRun={(selection) => runConfirmedPlan(latestPlan.planId, selection)} onCancel={() => void cancel()}
             onChangeMode={rebuildPlan} onClose={() => setConfirm(false)} />}
           {page === "results" && <>
             <Section id="results-categories" title="Results by category" description="Measurements from the latest scan in this console session.">
