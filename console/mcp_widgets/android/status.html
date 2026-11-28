@@ -9,24 +9,59 @@
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
 <!-- MCP_BRIDGE -->
+<!-- MCP_KIT -->
 <script>
+var k = window.__oslabKit;
+function refreshHtml() { return '<p><button id="refresh">Refresh</button></p>'; }
+function wireRefresh() {
+  setTimeout(function () {
+    var b = document.getElementById("refresh");
+    if (b) b.onclick = function () { k.callTool(TOOL, ARGS); };
+  }, 0);
+}
+function stateTone(state) {
+  return state === "ready" ? "ok" : (state === "needs-setup" || state === "stopped" || state === "partial") ? "warn" : state ? "bad" : "";
+}
+function bulletList(items, emptyMessage) {
+  var rows = (Array.isArray(items) ? items : []).map(function (item) {
+    if (typeof item === "string") return item;
+    var name = item && (item.label || item.name || item.id || item.summary);
+    if (!name) return "";
+    var extra = item.found === true ? " — found" : item.found === false ? " — missing"
+      : item.required === false ? " — optional" : item.description ? " — " + item.description : "";
+    return name + extra;
+  }).filter(Boolean);
+  if (!rows.length) return k.empty(emptyMessage);
+  return "<ul>" + rows.map(function (row) { return "<li>" + k.esc(row) + "</li>"; }).join("") + "</ul>";
+}
+function when(value) {
+  if (!value) return "never";
+  var d = new Date(typeof value === "number" ? value < 100000000000 ? value * 1000 : value : value);
+  return isNaN(d.getTime()) ? k.esc(String(value)) : d.toLocaleString();
+}
+function rows(tableHtml, emptyMessage) { return tableHtml || k.empty(emptyMessage); }
 
-window.__oslabUi.onUpdate(function (s) {
-  var d = s.output || {};
-  var status = d.status || d.lab || d;
-  var ready = status.readiness || status.state || status.status || "unknown";
-  var cls = ready === "ready" ? "ok" : (ready === "needs-setup" || ready === "stopped") ? "warn" : "bad";
-  var actions = status.actions || d.actions || [];
-  var list = (Array.isArray(actions)?actions:[]).slice(0,12).map(function(a){
-    var id = typeof a === "string" ? a : (a.id||a.action||JSON.stringify(a));
-    return "<li>"+id+"</li>";
-  }).join("") || "<li class=\"muted\">No actions</li>";
-  document.getElementById("root").innerHTML = "<div class=\"hero\"><div class=\"muted\">Android Lab</div>"
-    + "<div class=\"title\">"+ready+"</div><span class=\"chip "+cls+"\">"+ready+"</span></div>"
-    + "<div class=\"card\"><h2>Actions</h2><ul>"+list+"</ul>"
-    + "<button class=\"primary\" id=\"refresh\">Refresh</button></div>"
-    + "<pre class=\"muted\">"+JSON.stringify({provider:status.provider,reasons:status.reasons,summary:status.summary},null,2)+"</pre>";
-  document.getElementById("refresh").onclick = function(){ window.__oslabUi.callTool("android_status", {}); };
+var TOOL = "android_status", ARGS = {};
+function detailRow(label, value) {
+  return '<div class="row"><span class="muted">' + k.esc(label) + '</span><span class="value">' + k.esc(value) + "</span></div>";
+}
+k.mount(function (out) {
+  wireRefresh();
+  if (k.stateOf(out) === "error") return k.failure(out) + refreshHtml();
+  var state = out.state || "";
+  if (!state) return k.empty("No lab status was returned.") + refreshHtml();
+  var html = "<h1>" + k.esc(out.label || "Lab") + " " + k.chip(state, stateTone(state)) + "</h1>"
+    + (out.summary ? '<p class="muted">' + k.esc(out.summary) + "</p>" : "")
+    + '<div class="card"><h2>Details</h2>'
+    + (out.provider ? detailRow("Provider", out.provider) : "")
+    + detailRow("Installed", out.installed === true ? "yes" : "no")
+    + (out.capabilities ? detailRow("Engines", (Array.isArray(out.capabilities) ? out.capabilities.length : Object.keys(out.capabilities).length) + " reported") : "")
+    + "</div>"
+    + '<div class="card"><h2>Reasons</h2>' + bulletList(out.reasons, "Nothing blocks this lab.") + "</div>"
+    + '<div class="card"><h2>Requirements</h2>' + bulletList(out.requirements, "No requirements reported.") + "</div>"
+    + '<div class="card"><h2>Notes</h2>' + bulletList(out.notes, "No notes.") + "</div>"
+    + '<div class="card"><h2>Actions</h2>' + bulletList(out.actions, "No actions are available on this host.") + refreshHtml() + "</div>";
+  return html;
 });
 
 </script>
