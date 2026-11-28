@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Linux doctor</title>
-<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}</style>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;word-break:break-all}.value{text-align:right;min-width:0;overflow-wrap:anywhere}</style>
 </head>
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
@@ -13,11 +13,67 @@
 
 window.__oslabUi.onUpdate(function (s) {
   var d = s.output || {};
-  var payload = d;
-  document.getElementById("root").innerHTML = "<h1>Linux doctor depth</h1>"
-    + "<button class=\"primary\" id=\"refresh\">Refresh</button>"
-    + "<pre class=\"muted\">"+JSON.stringify(payload,null,2)+"</pre>";
-  document.getElementById("refresh").onclick = function(){ window.__oslabUi.callTool("linux_doctor", {}); };
+  function esc(value) {
+    return String(value === null || value === undefined ? "" : value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function yes(value) {
+    return value === true ? "yes" : value === false ? "no" : value === null || value === undefined ? "unknown" : String(value);
+  }
+  function row(name, value) {
+    if (value === null || value === undefined || value === "") return "";
+    return "<div class=\"row\"><span class=\"muted\">" + esc(name) + "</span><span class=\"value\">" + esc(value) + "</span></div>";
+  }
+  function bytes(value) {
+    return typeof value === "number" ? window.__oslabUi.bytes(value) : null;
+  }
+  var root = document.getElementById("root");
+  var host = d.host || {};
+  var status = d.status || {};
+  var plan = d.doctorPlan || {};
+  if (d.error) {
+    root.innerHTML = "<h1>Linux doctor depth</h1><div class=\"card\"><span class=\"chip bad\">Refused</span><p>" + esc(d.error) + "</p></div>"
+      + "<button class=\"primary\" id=\"refresh\">Try again</button>";
+    document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("linux_doctor", {}); };
+    return;
+  }
+  if (!d.host && !d.status) {
+    root.innerHTML = "<h1>Linux doctor depth</h1><p class=\"empty\">No doctor report was returned.</p>"
+      + "<button class=\"primary\" id=\"refresh\">Refresh</button>";
+    document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("linux_doctor", {}); };
+    return;
+  }
+  var kvm = host.kvm || {};
+  var wsl = host.wsl || {};
+  var disk = host.disk || {};
+  var state = String(status.state || "unknown");
+  var cls = state === "ready" ? "ok" : (state === "needs-setup" || state === "stopped") ? "warn" : "bad";
+  var reasons = (Array.isArray(status.reasons) ? status.reasons : []).filter(function (item) { return typeof item === "string" && item; });
+  var command = plan.display || plan.error || "";
+  root.innerHTML = "<div class=\"hero\"><div class=\"muted\">Linux Lab</div><div class=\"title\">Doctor depth</div>"
+    + "<span class=\"chip " + cls + "\">" + esc(state) + "</span></div>"
+    + "<div class=\"card\"><h2>Host</h2>"
+    + row("System", [host.os, host.arch].filter(Boolean).join(" · "))
+    + row("Virtualization", host.virt)
+    + row("KVM present", yes(kvm.present))
+    + row("KVM usable", yes(kvm.usable))
+    + row("WSL", wsl.guest === true ? "in WSL" : (Array.isArray(wsl.distributions) && wsl.distributions.length ? "distributions: " + wsl.distributions.join(", ") : "not in WSL"))
+    + row("Docker", yes(host.docker))
+    + row("Disk free", disk.free === undefined ? "" : bytes(disk.free))
+    + row("Disk total", disk.total === undefined ? "" : bytes(disk.total))
+    + "</div>"
+    + "<div class=\"card\"><h2>Lab status</h2>"
+    + (status.summary ? "<p class=\"muted\">" + esc(status.summary) + "</p>" : "")
+    + (reasons.length ? "<ul>" + reasons.map(function (item) { return "<li>" + esc(item) + "</li>"; }).join("") + "</ul>" : "<p class=\"muted\">Nothing blocks this lab.</p>")
+    + "</div>"
+    + "<div class=\"card\"><h2>Doctor command</h2>"
+    + (command ? "<code>" + esc(command) + "</code>" : "<p class=\"muted\">No doctor command was planned.</p>")
+    + (plan.error && plan.display ? "<p class=\"muted\">" + esc(plan.error) + "</p>" : "")
+    + "</div>"
+    + (d.note ? "<p class=\"muted\">" + esc(d.note) + "</p>" : "")
+    + "<button class=\"primary\" id=\"refresh\">Refresh</button>";
+  document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("linux_doctor", {}); };
 });
 
 </script>

@@ -625,479 +625,3667 @@
         "label": "cleanup workspace unless --keep-workspace · exit 0 / 1 (failures) / 130 (interrupted)"
       }
     ],
-    "graph": {
-      "meta": {
-        "project": "extension-hunter / ext_repo_analyzer.py",
-        "analyzedAt": "2026-11-09T00:00:00.000Z",
-        "nodeCount": 15,
-        "edgeCount": 14
-      },
+    "engineMap": {
+      "kind": "source-engine-map",
+      "package": "source_lab",
+      "moduleCount": 78,
+      "symbolCount": 345,
       "nodes": [
         {
-          "id": "load-targets",
-          "type": "entry_point",
-          "label": "1. Load & dedupe targets",
+          "id": "source_lab",
+          "type": "module",
+          "label": "source_lab",
           "data": {
-            "file": "input",
-            "description": "Reads positional slugs/URLs, CSV/XLSX datasets, or --scan-dir directories. GitHub URLs are normalised to owner/name, invalid slugs are rejected, and duplicates are dropped before any network work starts.",
-            "reads": [
-              "sources/*.csv",
-              "sources/*.xlsx",
-              "CLI arguments",
-              "--scan-dir"
-            ],
-            "writes": [
-              "in-memory Target[]"
-            ],
-            "network": [],
-            "failure": "AnalyzerError -> exit 2 before any clone",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/__init__.py",
+            "summary": "Source Lab analysis engine; isolated from the Android lab packages.",
+            "lines": 1,
+            "symbols": []
           }
         },
         {
-          "id": "resolve-token",
-          "type": "entry_point",
-          "label": "2. Resolve GitHub token",
+          "id": "source_lab.analyzers",
+          "type": "module",
+          "label": "analyzers",
           "data": {
-            "file": "input",
-            "description": "Looks for --token, GITHUB_TOKEN, GH_TOKEN, then falls back to `gh auth token`. Without a token the metadata stage is limited to 60 requests/hour; the run still proceeds.",
-            "reads": [
-              "CLI --token",
-              "GITHUB_TOKEN",
-              "GH_TOKEN",
-              "gh auth token"
-            ],
-            "writes": [
-              "GitHubClient token"
-            ],
-            "network": [
-              "gh CLI (local subprocess)"
-            ],
-            "failure": "No token is non-fatal; a warning is logged",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/__init__.py",
+            "summary": "Platform static analyzers for browser extensions, Windows, macOS, Android, and iOS.",
+            "lines": 15,
+            "symbols": []
           }
         },
         {
-          "id": "clone",
-          "type": "job",
-          "label": "3. Shallow clone repository",
+          "id": "source_lab.analyzers._common",
+          "type": "module",
+          "label": "_common",
           "data": {
-            "file": "acquire",
-            "description": "Runs `git clone --quiet --depth N --single-branch https://github.com/{slug}.git` into the workspace. The subprocess is polled so a stop request terminates an in-flight clone immediately; timeout and retries are configurable.",
-            "reads": [
-              "github.com/{owner}/{repo}"
-            ],
-            "writes": [
-              "workspace/{owner__repo}/"
-            ],
-            "network": [
-              "git smart HTTP"
-            ],
-            "failure": "CLONE_FAILED -> repository skipped, loop continues",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/_common.py",
+            "summary": "Shared building blocks for the analyzers: a declarative rule type and a line scanner.",
+            "lines": 115,
+            "symbols": [
+              {
+                "name": "Rule",
+                "kind": "class",
+                "line": 21
+              },
+              {
+                "name": "scan_text",
+                "kind": "function",
+                "line": 40
+              },
+              {
+                "name": "make_finding",
+                "kind": "function",
+                "line": 84
+              }
+            ]
           }
         },
         {
-          "id": "locate-manifest",
-          "type": "service",
-          "label": "4. Locate manifest.json",
+          "id": "source_lab.analyzers.android",
+          "type": "module",
+          "label": "android",
           "data": {
-            "file": "analyze",
-            "description": "Tries ten known manifest locations (root, src/, extension/, webextension/, packages/extension/, q_extension/, ...) before a pruned recursive walk. .git, node_modules, dist, build, vendor, .venv and __pycache__ are skipped.",
-            "reads": [
-              "MANIFEST_CANDIDATES",
-              "repository tree"
-            ],
-            "writes": [
-              "manifest_path"
-            ],
-            "network": [],
-            "failure": "No manifest -> NOT_EXTENSION",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/android.py",
+            "summary": "Android static analyzer for APKs, packages, and project sources.",
+            "lines": 516,
+            "symbols": [
+              {
+                "name": "AndroidAppAnalyzer",
+                "kind": "class",
+                "line": 130
+              }
+            ]
           }
         },
         {
-          "id": "signatures",
-          "type": "service",
-          "label": "5. Manifest + H1-H5 signatures",
+          "id": "source_lab.analyzers.android_rules",
+          "type": "module",
+          "label": "android_rules",
           "data": {
-            "file": "analyze",
-            "description": "Parses the manifest, buckets permissions by risk, extracts content-script matches and LLM targets, checks architecture directories next to manifest.json, then applies the five weighted H1-H5 rules and assigns LOW / MEDIUM / HIGH / VERY_HIGH.",
-            "reads": [
-              "manifest.json",
-              "sibling background/, popup/, modules/, assets/, _locales/"
-            ],
-            "writes": [
-              "manifest-analysis.json payload (in memory)"
-            ],
-            "network": [],
-            "failure": "Unexpected errors are captured per stage, not fatal",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/android_rules.py",
+            "summary": "Android rules from the research: signing, injected native libraries, accessibility, startup providers, WebView origins.",
+            "lines": 153,
+            "symbols": [
+              {
+                "name": "analyze_manifest_xml",
+                "kind": "function",
+                "line": 60
+              },
+              {
+                "name": "analyze_binary_manifest",
+                "kind": "function",
+                "line": 99
+              },
+              {
+                "name": "analyze_injected_lib_name",
+                "kind": "function",
+                "line": 111
+              },
+              {
+                "name": "analyze_apk_signing",
+                "kind": "function",
+                "line": 123
+              },
+              {
+                "name": "analyze_js_enabled_bridge",
+                "kind": "function",
+                "line": 143
+              }
+            ]
           }
         },
         {
-          "id": "threat-scan",
-          "type": "service",
-          "label": "6. Threat signature scan",
+          "id": "source_lab.analyzers.binfmt",
+          "type": "module",
+          "label": "binfmt",
           "data": {
-            "file": "analyze",
-            "description": "Walks up to 400 JS/TS/HTML files under 512 KB each, skips minified bundles, and counts nine regex indicators grouped into APT, FINANCIAL and PRIVACY models. Up to five evidence files are retained per indicator.",
-            "reads": [
-              "*.js",
-              "*.mjs",
-              "*.cjs",
-              "*.jsx",
-              "*.ts",
-              "*.tsx",
-              "*.html"
-            ],
-            "writes": [
-              "threat_indicators",
-              "threat_scan counters",
-              "target_priority"
-            ],
-            "network": [],
-            "failure": "Stage failure leaves threat data empty; analysis continues",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/binfmt/__init__.py",
+            "summary": "Stdlib parsers for the binary formats the analyzers read: PE, Mach-O, ASAR and the APK signing block.",
+            "lines": 22,
+            "symbols": []
           }
         },
         {
-          "id": "dependencies",
-          "type": "service",
-          "label": "7. Dependency manifest scan",
+          "id": "source_lab.analyzers.binfmt.apk",
+          "type": "module",
+          "label": "apk",
           "data": {
-            "file": "analyze",
-            "description": "Checks the repo root plus src/, extension/ and webextension/ for eleven ecosystems (npm, pip, Go, Cargo, Maven, Gradle, Composer, Bundler, pub). package.json production/dev/peer/optional sections are preserved.",
-            "reads": [
-              "package.json",
-              "requirements.txt",
-              "pyproject.toml",
-              "Pipfile",
-              "go.mod",
-              "Cargo.toml",
-              "pom.xml",
-              "build.gradle",
-              "composer.json",
-              "Gemfile",
-              "pubspec.yaml"
-            ],
-            "writes": [
-              "dependencies.json"
-            ],
-            "network": [],
-            "failure": "A bad manifest is recorded as {error} and does not break the scan",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/binfmt/apk.py",
+            "summary": "APK signing block reader: which signature schemes are present and the SHA-256 of the signing certificate.",
+            "lines": 81,
+            "symbols": [
+              {
+                "name": "ApkSigningInfo",
+                "kind": "class",
+                "line": 15
+              },
+              {
+                "name": "_u32",
+                "kind": "function",
+                "line": 22
+              },
+              {
+                "name": "_first_certificate",
+                "kind": "function",
+                "line": 26
+              },
+              {
+                "name": "parse_apk_signing",
+                "kind": "function",
+                "line": 48
+              }
+            ]
           }
         },
         {
-          "id": "file-tree",
-          "type": "service",
-          "label": "8. Pruned file tree",
+          "id": "source_lab.analyzers.binfmt.asar",
+          "type": "module",
+          "label": "asar",
           "data": {
-            "file": "analyze",
-            "description": "Iterative traversal of the clone, pruning VCS/build/dependency directories, capped at --max-tree-entries (50,000). Produces blob entries with path, size and type.",
-            "reads": [
-              "repository tree"
-            ],
-            "writes": [
-              "file-tree.json",
-              "file/dir counters"
-            ],
-            "network": [],
-            "failure": "Stage failure leaves counters at zero",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/binfmt/asar.py",
+            "summary": "Electron ASAR archive reader: the JSON header and the byte range of every file.",
+            "lines": 76,
+            "symbols": [
+              {
+                "name": "AsarEntry",
+                "kind": "class",
+                "line": 15
+              },
+              {
+                "name": "AsarArchive",
+                "kind": "class",
+                "line": 23
+              },
+              {
+                "name": "_walk",
+                "kind": "function",
+                "line": 29
+              },
+              {
+                "name": "parse_asar",
+                "kind": "function",
+                "line": 42
+              },
+              {
+                "name": "read_entry",
+                "kind": "function",
+                "line": 62
+              },
+              {
+                "name": "iter_text_entries",
+                "kind": "function",
+                "line": 69
+              }
+            ]
           }
         },
         {
-          "id": "metadata",
-          "type": "action",
-          "label": "9. GitHub REST metadata",
+          "id": "source_lab.analyzers.binfmt.macho",
+          "type": "module",
+          "label": "macho",
           "data": {
-            "file": "enrich",
-            "description": "Calls GET https://api.github.com/repos/{owner}/{repo} with a 20s timeout. 404 is permanent; 403/429 with X-RateLimit-Remaining: 0 waits once for the reset when it is inside --api-max-wait (90s) and otherwise fails fast; 5xx/network errors use bounded exponential backoff + jitter.",
-            "reads": [
-              "api.github.com/repos/{owner}/{repo}"
-            ],
-            "writes": [
-              "metadata.json"
-            ],
-            "network": [
-              "GitHub REST API"
-            ],
-            "failure": "A failed call writes {\"error\": ...} to metadata.json",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/binfmt/macho.py",
+            "summary": "Mach-O parser: load commands, sections, undefined symbols and the embedded code signature with its entitlements.",
+            "lines": 194,
+            "symbols": [
+              {
+                "name": "CodeSignatureInfo",
+                "kind": "class",
+                "line": 38
+              },
+              {
+                "name": "MachOInfo",
+                "kind": "class",
+                "line": 54
+              },
+              {
+                "name": "_name",
+                "kind": "function",
+                "line": 71
+              },
+              {
+                "name": "_parse_signature",
+                "kind": "function",
+                "line": 75
+              },
+              {
+                "name": "_parse_slice",
+                "kind": "function",
+                "line": 111
+              },
+              {
+                "name": "parse_macho",
+                "kind": "function",
+                "line": 167
+              }
+            ]
           }
         },
         {
-          "id": "ast",
-          "type": "action",
-          "label": "10. AST index",
+          "id": "source_lab.analyzers.binfmt.pe",
+          "type": "module",
+          "label": "pe",
           "data": {
-            "file": "enrich",
-            "description": "Builds a per-file AST for up to --max-ast-files (200) JS/TS/JSX/Python files. Uses tree-sitter when installed, otherwise a regex fallback. Node counts are iterative, never recursive.",
-            "reads": [
-              "SOURCE_EXTENSIONS files"
-            ],
-            "writes": [
-              "ast/*.json",
-              "ast-index.json"
-            ],
-            "network": [],
-            "failure": "Individual AST write failures are logged and skipped",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/binfmt/pe.py",
+            "summary": "Portable Executable parser: sections, import table, export table with forwarders, security and CLR directories.",
+            "lines": 155,
+            "symbols": [
+              {
+                "name": "PEInfo",
+                "kind": "class",
+                "line": 16
+              },
+              {
+                "name": "_cstr",
+                "kind": "function",
+                "line": 41
+              },
+              {
+                "name": "parse_pe",
+                "kind": "function",
+                "line": 48
+              }
+            ]
           }
         },
         {
-          "id": "persist",
-          "type": "event",
-          "label": "11. Persist analysis bundle",
+          "id": "source_lab.analyzers.browser",
+          "type": "module",
+          "label": "browser",
           "data": {
-            "file": "persist",
-            "description": "Appends repo and bundle_dir to the manifest payload and atomically writes manifest-analysis.json next to the dependency, tree, metadata and AST artefacts.",
-            "reads": [
-              "in-memory analysis payloads"
-            ],
-            "writes": [
-              "manifest-analysis.json",
-              "dependencies.json",
-              "file-tree.json",
-              "metadata.json",
-              "ast-index.json",
-              "ast/"
-            ],
-            "network": [],
-            "failure": "Atomic write errors raise and are captured per stage",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/browser.py",
+            "summary": "Browser extension static analyzer.",
+            "lines": 325,
+            "symbols": [
+              {
+                "name": "BrowserExtensionAnalyzer",
+                "kind": "class",
+                "line": 38
+              }
+            ]
           }
         },
         {
-          "id": "report",
-          "type": "schedule",
-          "label": "12. Summary, report & cleanup",
+          "id": "source_lab.analyzers.browser_rules",
+          "type": "module",
+          "label": "browser_rules",
           "data": {
-            "file": "report",
-            "description": "Writes checkpoint state, summary.csv and report.json, marks unfinished targets STOPPED on shutdown, prints the final table and removes the temporary workspace unless --keep-workspace was set.",
-            "reads": [
-              "RepoResult[]",
-              ".state.json"
-            ],
-            "writes": [
-              "summary.csv",
-              "report.json",
-              "analyzer.log",
-              ".state.json"
-            ],
-            "network": [],
-            "failure": "Exit 0 (clean), 1 (failures), 2 (setup/targets), 130 (interrupted)",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/browser_rules.py",
+            "summary": "Browser extension rules from the research beyond the basic injection call sites.",
+            "lines": 435,
+            "symbols": [
+              {
+                "name": "analyze_manifest",
+                "kind": "function",
+                "line": 212
+              },
+              {
+                "name": "analyze_shim_path",
+                "kind": "function",
+                "line": 343
+              },
+              {
+                "name": "parse_userscript_header",
+                "kind": "function",
+                "line": 368
+              },
+              {
+                "name": "analyze_userscript",
+                "kind": "function",
+                "line": 379
+              }
+            ]
           }
         },
         {
-          "id": "gh-clone",
-          "type": "unreached_class",
-          "label": "git clone",
+          "id": "source_lab.analyzers.inapp",
+          "type": "module",
+          "label": "inapp",
           "data": {
-            "file": "github.com",
-            "description": "Shallow single-branch clone over Git smart HTTP.",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/inapp.py",
+            "summary": "Scripts that native apps inject into embedded web views and what they listen for.",
+            "lines": 42,
+            "symbols": []
           }
         },
         {
-          "id": "gh-metadata",
-          "type": "unreached_class",
-          "label": "GET /repos/{owner}/{repo}",
+          "id": "source_lab.analyzers.ios",
+          "type": "module",
+          "label": "ios",
           "data": {
-            "file": "api.github.com",
-            "description": "REST enrichment with bounded rate-limit handling.",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/ios.py",
+            "summary": "iOS static analyzer for IPAs, app bundles, and source projects.",
+            "lines": 516,
+            "symbols": [
+              {
+                "name": "IOSAppAnalyzer",
+                "kind": "class",
+                "line": 119
+              }
+            ]
           }
         },
         {
-          "id": "gh-token",
-          "type": "unreached_class",
-          "label": "gh auth token",
+          "id": "source_lab.analyzers.ios_rules",
+          "type": "module",
+          "label": "ios_rules",
           "data": {
-            "file": "local CLI",
-            "description": "Optional local token discovery — no analyzer network call.",
-            "metrics": {
-              "lineCount": 0,
-              "cyclomaticComplexity": 0,
-              "statementCount": 0,
-              "paramCount": 0
-            }
+            "path": "source-lab/engine/source_lab/analyzers/ios_rules.py",
+            "summary": "iOS rules from the research: provisioning identity, injected frameworks, hook symbols, entitlements, user-script worlds.",
+            "lines": 126,
+            "symbols": [
+              {
+                "name": "analyze_mobileprovision",
+                "kind": "function",
+                "line": 50
+              },
+              {
+                "name": "analyze_framework_name",
+                "kind": "function",
+                "line": 83
+              },
+              {
+                "name": "analyze_macho_bytes",
+                "kind": "function",
+                "line": 96
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.analyzers.macos",
+          "type": "module",
+          "label": "macos",
+          "data": {
+            "path": "source-lab/engine/source_lab/analyzers/macos.py",
+            "summary": "macOS desktop static analyzer.",
+            "lines": 221,
+            "symbols": [
+              {
+                "name": "MacOSAppAnalyzer",
+                "kind": "class",
+                "line": 81
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.analyzers.macos_rules",
+          "type": "module",
+          "label": "macos_rules",
+          "data": {
+            "path": "source-lab/engine/source_lab/analyzers/macos_rules.py",
+            "summary": "macOS rules from the research: code-signature entitlements, load commands, rpaths, interposition, injection symbols.",
+            "lines": 180,
+            "symbols": [
+              {
+                "name": "_span",
+                "kind": "function",
+                "line": 54
+              },
+              {
+                "name": "_bundle_exec_dir",
+                "kind": "function",
+                "line": 58
+              },
+              {
+                "name": "_resolve_rpath",
+                "kind": "function",
+                "line": 65
+              },
+              {
+                "name": "analyze_macho_file",
+                "kind": "function",
+                "line": 73
+              },
+              {
+                "name": "analyze_info_plist_environment",
+                "kind": "function",
+                "line": 151
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.analyzers.windows",
+          "type": "module",
+          "label": "windows",
+          "data": {
+            "path": "source-lab/engine/source_lab/analyzers/windows.py",
+            "summary": "Windows desktop static analyzer.",
+            "lines": 232,
+            "symbols": [
+              {
+                "name": "WindowsAppAnalyzer",
+                "kind": "class",
+                "line": 60
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.analyzers.windows_rules",
+          "type": "module",
+          "label": "windows_rules",
+          "data": {
+            "path": "source-lab/engine/source_lab/analyzers/windows_rules.py",
+            "summary": "Windows rules from the research: PE structure, injection chains, hook engines, CLR weaving, DLL proxies, WebView2, Electron.",
+            "lines": 235,
+            "symbols": [
+              {
+                "name": "_contains",
+                "kind": "function",
+                "line": 69
+              },
+              {
+                "name": "_offset",
+                "kind": "function",
+                "line": 73
+              },
+              {
+                "name": "_binary_span",
+                "kind": "function",
+                "line": 78
+              },
+              {
+                "name": "analyze_pe",
+                "kind": "function",
+                "line": 82
+              },
+              {
+                "name": "analyze_electron_fuses",
+                "kind": "function",
+                "line": 210
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.cli",
+          "type": "module",
+          "label": "cli",
+          "data": {
+            "path": "source-lab/engine/source_lab/cli/__init__.py",
+            "summary": "",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.cli.run_detection",
+          "type": "module",
+          "label": "run_detection",
+          "data": {
+            "path": "source-lab/engine/source_lab/cli/run_detection.py",
+            "summary": "Unified CLI runner for multi-platform injection detection and forensic correlation.",
+            "lines": 289,
+            "symbols": [
+              {
+                "name": "_is_electron_project",
+                "kind": "function",
+                "line": 47
+              },
+              {
+                "name": "detect_platform",
+                "kind": "function",
+                "line": 64
+              },
+              {
+                "name": "_session_integrity_problems",
+                "kind": "function",
+                "line": 107
+              },
+              {
+                "name": "_verified_events",
+                "kind": "function",
+                "line": 120
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 136
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.collectors",
+          "type": "module",
+          "label": "collectors",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/__init__.py",
+            "summary": "",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.collectors.android",
+          "type": "module",
+          "label": "android",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/android/__init__.py",
+            "summary": "",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.collectors.android.importer",
+          "type": "module",
+          "label": "importer",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/android/importer.py",
+            "summary": "Android telemetry importer and session bundle builder.",
+            "lines": 120,
+            "symbols": [
+              {
+                "name": "AndroidTelemetryImporter",
+                "kind": "class",
+                "line": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.collectors.browser.runner",
+          "type": "module",
+          "label": "runner",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/browser/runner.py",
+            "summary": "Controlled browser test runner for clean-profile vs target-profile execution.",
+            "lines": 165,
+            "symbols": [
+              {
+                "name": "BrowserCanaryRunner",
+                "kind": "class",
+                "line": 26
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 150
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.collectors.ios",
+          "type": "module",
+          "label": "ios",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/ios/__init__.py",
+            "summary": "",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.collectors.ios.importer",
+          "type": "module",
+          "label": "importer",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/ios/importer.py",
+            "summary": "iOS telemetry importer and session bundle builder.",
+            "lines": 106,
+            "symbols": [
+              {
+                "name": "IOSTelemetryImporter",
+                "kind": "class",
+                "line": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.collectors.macos",
+          "type": "module",
+          "label": "macos",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/macos/__init__.py",
+            "summary": "",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.collectors.macos.importer",
+          "type": "module",
+          "label": "importer",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/macos/importer.py",
+            "summary": "macOS telemetry importer and session bundle builder.",
+            "lines": 106,
+            "symbols": [
+              {
+                "name": "MacOSTelemetryImporter",
+                "kind": "class",
+                "line": 26
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.collectors.windows",
+          "type": "module",
+          "label": "windows",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/windows/__init__.py",
+            "summary": "",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.collectors.windows.importer",
+          "type": "module",
+          "label": "importer",
+          "data": {
+            "path": "source-lab/engine/source_lab/collectors/windows/importer.py",
+            "summary": "Windows telemetry importer and session bundle builder.",
+            "lines": 127,
+            "symbols": [
+              {
+                "name": "WindowsTelemetryImporter",
+                "kind": "class",
+                "line": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.contracts",
+          "type": "module",
+          "label": "contracts",
+          "data": {
+            "path": "source-lab/engine/source_lab/contracts.py",
+            "summary": "Export JSON Schema and TypeScript from the engine's Python data models.",
+            "lines": 193,
+            "symbols": [
+              {
+                "name": "_type",
+                "kind": "function",
+                "line": 26
+              },
+              {
+                "name": "_object",
+                "kind": "function",
+                "line": 45
+              },
+              {
+                "name": "schema_document",
+                "kind": "function",
+                "line": 49
+              },
+              {
+                "name": "validate",
+                "kind": "function",
+                "line": 100
+              },
+              {
+                "name": "_ts",
+                "kind": "function",
+                "line": 145
+              },
+              {
+                "name": "typescript",
+                "kind": "function",
+                "line": 167
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 172
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.electron",
+          "type": "module",
+          "label": "electron",
+          "data": {
+            "path": "source-lab/engine/source_lab/electron/__init__.py",
+            "summary": "PENT-10 - Electron app unpacker and injection-point mapper.",
+            "lines": 16,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.electron.__main__",
+          "type": "module",
+          "label": "__main__",
+          "data": {
+            "path": "source-lab/engine/source_lab/electron/__main__.py",
+            "summary": "``python3 -m source_lab.electron <app_dir | app.asar>`` entry point (PENT-10).",
+            "lines": 8,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.electron.inject_map",
+          "type": "module",
+          "label": "inject_map",
+          "data": {
+            "path": "source-lab/engine/source_lab/electron/inject_map.py",
+            "summary": "PENT-10 - Electron app unpacker and injection-point mapper (static, offline).",
+            "lines": 873,
+            "symbols": [
+              {
+                "name": "Finding",
+                "kind": "class",
+                "line": 153
+              },
+              {
+                "name": "SourceFile",
+                "kind": "class",
+                "line": 169
+              },
+              {
+                "name": "_clean",
+                "kind": "function",
+                "line": 183
+              },
+              {
+                "name": "_line_starts",
+                "kind": "function",
+                "line": 188
+              },
+              {
+                "name": "_lineno",
+                "kind": "function",
+                "line": 195
+              },
+              {
+                "name": "_snippet",
+                "kind": "function",
+                "line": 201
+              },
+              {
+                "name": "_is_probably_text",
+                "kind": "function",
+                "line": 213
+              },
+              {
+                "name": "_within",
+                "kind": "function",
+                "line": 219
+              },
+              {
+                "name": "_in_skipped_dir",
+                "kind": "function",
+                "line": 232
+              },
+              {
+                "name": "_read_asar_sources",
+                "kind": "function",
+                "line": 236
+              },
+              {
+                "name": "_walk_disk_sources",
+                "kind": "function",
+                "line": 288
+              },
+              {
+                "name": "_load_sources",
+                "kind": "function",
+                "line": 330
+              },
+              {
+                "name": "_resolve_entrypoints",
+                "kind": "function",
+                "line": 412
+              },
+              {
+                "name": "_assign_roles",
+                "kind": "function",
+                "line": 475
+              },
+              {
+                "name": "_scan_webpreferences",
+                "kind": "function",
+                "line": 492
+              },
+              {
+                "name": "_scan_navigation",
+                "kind": "function",
+                "line": 539
+              },
+              {
+                "name": "_scan_preload",
+                "kind": "function",
+                "line": 567
+              },
+              {
+                "name": "_scan_ipc_shell",
+                "kind": "function",
+                "line": 599
+              },
+              {
+                "name": "_scan_dynamic_and_shell",
+                "kind": "function",
+                "line": 613
+              },
+              {
+                "name": "_scan_csp",
+                "kind": "function",
+                "line": 634
+              },
+              {
+                "name": "analyze_app",
+                "kind": "function",
+                "line": 673
+              },
+              {
+                "name": "has_failing",
+                "kind": "function",
+                "line": 737
+              },
+              {
+                "name": "should_fail",
+                "kind": "function",
+                "line": 742
+              },
+              {
+                "name": "format_report",
+                "kind": "function",
+                "line": 754
+              },
+              {
+                "name": "_format_text",
+                "kind": "function",
+                "line": 762
+              },
+              {
+                "name": "_md_cell",
+                "kind": "function",
+                "line": 796
+              },
+              {
+                "name": "_format_md",
+                "kind": "function",
+                "line": 800
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 841
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.evidence",
+          "type": "module",
+          "label": "evidence",
+          "data": {
+            "path": "source-lab/engine/source_lab/evidence/__init__.py",
+            "summary": "Evidence contract, validation, correlation and reporting for injection detection.",
+            "lines": 34,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.evidence.correlate",
+          "type": "module",
+          "label": "correlate",
+          "data": {
+            "path": "source-lab/engine/source_lab/evidence/correlate.py",
+            "summary": "Correlation engine for static findings and runtime observation streams.",
+            "lines": 285,
+            "symbols": [
+              {
+                "name": "Correlator",
+                "kind": "class",
+                "line": 28
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.evidence.heuristics",
+          "type": "module",
+          "label": "heuristics",
+          "data": {
+            "path": "source-lab/engine/source_lab/evidence/heuristics.py",
+            "summary": "Research H1-H5 scoring matrix and the benign-versus-malicious decision matrix.",
+            "lines": 236,
+            "symbols": [
+              {
+                "name": "dimension_of",
+                "kind": "function",
+                "line": 88
+              },
+              {
+                "name": "_band",
+                "kind": "function",
+                "line": 108
+              },
+              {
+                "name": "scorecard",
+                "kind": "function",
+                "line": 118
+              },
+              {
+                "name": "decision_for",
+                "kind": "function",
+                "line": 216
+              },
+              {
+                "name": "enrich_findings",
+                "kind": "function",
+                "line": 224
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.evidence.report",
+          "type": "module",
+          "label": "report",
+          "data": {
+            "path": "source-lab/engine/source_lab/evidence/report.py",
+            "summary": "Report generator for evidence findings and coverage.",
+            "lines": 300,
+            "symbols": [
+              {
+                "name": "EvidenceReportWriter",
+                "kind": "class",
+                "line": 22
+              },
+              {
+                "name": "ReportExporter",
+                "kind": "class",
+                "line": 256
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.evidence.schema",
+          "type": "module",
+          "label": "schema",
+          "data": {
+            "path": "source-lab/engine/source_lab/evidence/schema.py",
+            "summary": "Evidence schema and validation for cross-platform injection detection.",
+            "lines": 295,
+            "symbols": [
+              {
+                "name": "PlatformType",
+                "kind": "class",
+                "line": 21
+              },
+              {
+                "name": "FindingState",
+                "kind": "class",
+                "line": 30
+              },
+              {
+                "name": "SeverityLevel",
+                "kind": "class",
+                "line": 38
+              },
+              {
+                "name": "utcnow_iso",
+                "kind": "function",
+                "line": 47
+              },
+              {
+                "name": "EvidenceSpan",
+                "kind": "class",
+                "line": 52
+              },
+              {
+                "name": "FindingScope",
+                "kind": "class",
+                "line": 77
+              },
+              {
+                "name": "TargetIdentity",
+                "kind": "class",
+                "line": 93
+              },
+              {
+                "name": "Finding",
+                "kind": "class",
+                "line": 113
+              },
+              {
+                "name": "Coverage",
+                "kind": "class",
+                "line": 184
+              },
+              {
+                "name": "validate_finding",
+                "kind": "function",
+                "line": 234
+              },
+              {
+                "name": "validate_coverage",
+                "kind": "function",
+                "line": 278
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.evidence.session",
+          "type": "module",
+          "label": "session",
+          "data": {
+            "path": "source-lab/engine/source_lab/evidence/session.py",
+            "summary": "Runtime session bundle reader, writer, and cryptographic integrity validator.",
+            "lines": 313,
+            "symbols": [
+              {
+                "name": "SessionKeyError",
+                "kind": "class",
+                "line": 32
+              },
+              {
+                "name": "_validate_key",
+                "kind": "function",
+                "line": 36
+              },
+              {
+                "name": "load_hmac_key",
+                "kind": "function",
+                "line": 45
+              },
+              {
+                "name": "CollectorMetadata",
+                "kind": "class",
+                "line": 102
+              },
+              {
+                "name": "SessionScope",
+                "kind": "class",
+                "line": 119
+              },
+              {
+                "name": "SessionMetadata",
+                "kind": "class",
+                "line": 135
+              },
+              {
+                "name": "SessionBundleWriter",
+                "kind": "class",
+                "line": 171
+              },
+              {
+                "name": "SessionBundleReader",
+                "kind": "class",
+                "line": 235
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.import_legacy",
+          "type": "module",
+          "label": "import_legacy",
+          "data": {
+            "path": "source-lab/engine/source_lab/import_legacy.py",
+            "summary": "Opt-in, file-allowlisted legacy import with hashes, private backups and rollback.",
+            "lines": 307,
+            "symbols": [
+              {
+                "name": "digest",
+                "kind": "function",
+                "line": 27
+              },
+              {
+                "name": "read",
+                "kind": "function",
+                "line": 31
+              },
+              {
+                "name": "strict_json",
+                "kind": "function",
+                "line": 44
+              },
+              {
+                "name": "entries",
+                "kind": "function",
+                "line": 50
+              },
+              {
+                "name": "valid_destination",
+                "kind": "function",
+                "line": 60
+              },
+              {
+                "name": "plan",
+                "kind": "function",
+                "line": 77
+              },
+              {
+                "name": "write",
+                "kind": "function",
+                "line": 180
+              },
+              {
+                "name": "journal",
+                "kind": "function",
+                "line": 188
+              },
+              {
+                "name": "rollback",
+                "kind": "function",
+                "line": 194
+              },
+              {
+                "name": "copy",
+                "kind": "function",
+                "line": 231
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 274
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.paths",
+          "type": "module",
+          "label": "paths",
+          "data": {
+            "path": "source-lab/engine/source_lab/paths.py",
+            "summary": "Portable resource and mutable-state roots for Source Lab.",
+            "lines": 39,
+            "symbols": [
+              {
+                "name": "Paths",
+                "kind": "class",
+                "line": 13
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.pipeline",
+          "type": "module",
+          "label": "pipeline",
+          "data": {
+            "path": "source-lab/engine/source_lab/pipeline/__init__.py",
+            "summary": "",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.pipeline.ext_merger",
+          "type": "module",
+          "label": "ext_merger",
+          "data": {
+            "path": "source-lab/engine/source_lab/pipeline/ext_merger.py",
+            "summary": "ext_merger.py - merge many analyzed browser extensions into ONE MV3 extension.",
+            "lines": 918,
+            "symbols": [
+              {
+                "name": "now",
+                "kind": "function",
+                "line": 61
+              },
+              {
+                "name": "log",
+                "kind": "function",
+                "line": 65
+              },
+              {
+                "name": "safe_id",
+                "kind": "function",
+                "line": 69
+              },
+              {
+                "name": "rel",
+                "kind": "function",
+                "line": 73
+              },
+              {
+                "name": "is_host_pattern",
+                "kind": "function",
+                "line": 81
+              },
+              {
+                "name": "read_json",
+                "kind": "function",
+                "line": 85
+              },
+              {
+                "name": "load_candidates",
+                "kind": "function",
+                "line": 99
+              },
+              {
+                "name": "plan_extension",
+                "kind": "function",
+                "line": 114
+              },
+              {
+                "name": "acquire",
+                "kind": "function",
+                "line": 154
+              },
+              {
+                "name": "locate_extension_root",
+                "kind": "function",
+                "line": 175
+              },
+              {
+                "name": "Exclude",
+                "kind": "class",
+                "line": 200
+              },
+              {
+                "name": "node_check",
+                "kind": "function",
+                "line": 204
+              },
+              {
+                "name": "wrap_group",
+                "kind": "function",
+                "line": 212
+              },
+              {
+                "name": "write_group",
+                "kind": "function",
+                "line": 228
+              },
+              {
+                "name": "copy_tree",
+                "kind": "function",
+                "line": 250
+              },
+              {
+                "name": "merge_locales",
+                "kind": "function",
+                "line": 286
+              },
+              {
+                "name": "resolve_msg",
+                "kind": "function",
+                "line": 308
+              },
+              {
+                "name": "to_host_split",
+                "kind": "function",
+                "line": 324
+              },
+              {
+                "name": "Merged",
+                "kind": "class",
+                "line": 339
+              },
+              {
+                "name": "build_extension",
+                "kind": "function",
+                "line": 367
+              },
+              {
+                "name": "hub_html",
+                "kind": "function",
+                "line": 708
+              },
+              {
+                "name": "make_png",
+                "kind": "function",
+                "line": 718
+              },
+              {
+                "name": "finalize",
+                "kind": "function",
+                "line": 735
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 815
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.pipeline.ext_repo_analyzer",
+          "type": "module",
+          "label": "ext_repo_analyzer",
+          "data": {
+            "path": "source-lab/engine/source_lab/pipeline/ext_repo_analyzer.py",
+            "summary": "ext-repo-analyzer.py — clone, analyze, and store browser-extension repositories.",
+            "lines": 1980,
+            "symbols": [
+              {
+                "name": "StageInfo",
+                "kind": "class",
+                "line": 180
+              },
+              {
+                "name": "RepoResult",
+                "kind": "class",
+                "line": 187
+              },
+              {
+                "name": "Target",
+                "kind": "class",
+                "line": 226
+              },
+              {
+                "name": "AnalyzerError",
+                "kind": "class",
+                "line": 237
+              },
+              {
+                "name": "InvalidSlugError",
+                "kind": "class",
+                "line": 241
+              },
+              {
+                "name": "CloneError",
+                "kind": "class",
+                "line": 245
+              },
+              {
+                "name": "ManifestNotExtensionError",
+                "kind": "class",
+                "line": 249
+              },
+              {
+                "name": "MetadataError",
+                "kind": "class",
+                "line": 253
+              },
+              {
+                "name": "StopRequested",
+                "kind": "class",
+                "line": 257
+              },
+              {
+                "name": "utcnow_iso",
+                "kind": "function",
+                "line": 266
+              },
+              {
+                "name": "fmt_duration",
+                "kind": "function",
+                "line": 270
+              },
+              {
+                "name": "atomic_write_text",
+                "kind": "function",
+                "line": 277
+              },
+              {
+                "name": "atomic_write_json",
+                "kind": "function",
+                "line": 291
+              },
+              {
+                "name": "iter_repo_files",
+                "kind": "function",
+                "line": 295
+              },
+              {
+                "name": "ProgressReporter",
+                "kind": "class",
+                "line": 319
+              },
+              {
+                "name": "ProgressAwareLogHandler",
+                "kind": "class",
+                "line": 399
+              },
+              {
+                "name": "_Ansi",
+                "kind": "class",
+                "line": 423
+              },
+              {
+                "name": "color_status",
+                "kind": "function",
+                "line": 451
+              },
+              {
+                "name": "retry_call",
+                "kind": "function",
+                "line": 460
+              },
+              {
+                "name": "GitHubClient",
+                "kind": "class",
+                "line": 499
+              },
+              {
+                "name": "normalize_slug",
+                "kind": "function",
+                "line": 615
+              },
+              {
+                "name": "validate_slug",
+                "kind": "function",
+                "line": 624
+              },
+              {
+                "name": "clone_repo",
+                "kind": "function",
+                "line": 630
+              },
+              {
+                "name": "is_browser_extension",
+                "kind": "function",
+                "line": 693
+              },
+              {
+                "name": "_as_str_list",
+                "kind": "function",
+                "line": 701
+              },
+              {
+                "name": "_perm_bucket",
+                "kind": "function",
+                "line": 709
+              },
+              {
+                "name": "_llm_targets",
+                "kind": "function",
+                "line": 723
+              },
+              {
+                "name": "_background_desc",
+                "kind": "function",
+                "line": 732
+              },
+              {
+                "name": "analyze_manifest",
+                "kind": "function",
+                "line": 749
+              },
+              {
+                "name": "find_manifest",
+                "kind": "function",
+                "line": 874
+              },
+              {
+                "name": "scan_threats",
+                "kind": "function",
+                "line": 891
+              },
+              {
+                "name": "derive_target_priority",
+                "kind": "function",
+                "line": 924
+              },
+              {
+                "name": "parse_dependencies",
+                "kind": "function",
+                "line": 949
+              },
+              {
+                "name": "build_file_tree",
+                "kind": "function",
+                "line": 999
+              },
+              {
+                "name": "_try_tree_sitter",
+                "kind": "function",
+                "line": 1033
+              },
+              {
+                "name": "_ts_parser",
+                "kind": "function",
+                "line": 1045
+              },
+              {
+                "name": "_count_nodes_iterative",
+                "kind": "function",
+                "line": 1072
+              },
+              {
+                "name": "_regex_ast",
+                "kind": "function",
+                "line": 1081
+              },
+              {
+                "name": "build_ast_file",
+                "kind": "function",
+                "line": 1107
+              },
+              {
+                "name": "RepoProcessor",
+                "kind": "class",
+                "line": 1141
+              },
+              {
+                "name": "dedupe_targets",
+                "kind": "function",
+                "line": 1407
+              },
+              {
+                "name": "read_xlsx_records",
+                "kind": "function",
+                "line": 1424
+              },
+              {
+                "name": "safe_expand_path",
+                "kind": "function",
+                "line": 1474
+              },
+              {
+                "name": "is_local_dir",
+                "kind": "function",
+                "line": 1485
+              },
+              {
+                "name": "load_targets",
+                "kind": "function",
+                "line": 1495
+              },
+              {
+                "name": "load_state",
+                "kind": "function",
+                "line": 1584
+              },
+              {
+                "name": "save_state",
+                "kind": "function",
+                "line": 1593
+              },
+              {
+                "name": "Config",
+                "kind": "class",
+                "line": 1606
+              },
+              {
+                "name": "build_arg_parser",
+                "kind": "function",
+                "line": 1633
+              },
+              {
+                "name": "resolve_token",
+                "kind": "function",
+                "line": 1694
+              },
+              {
+                "name": "setup_logging",
+                "kind": "function",
+                "line": 1708
+              },
+              {
+                "name": "write_summary_csv",
+                "kind": "function",
+                "line": 1732
+              },
+              {
+                "name": "print_final_report",
+                "kind": "function",
+                "line": 1746
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 1770
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.pipeline.merge_csvs",
+          "type": "module",
+          "label": "merge_csvs",
+          "data": {
+            "path": "source-lab/engine/source_lab/pipeline/merge_csvs.py",
+            "summary": "merge_csvs.py - Merges all Extension CSV datasets into 1 unified master CSV file:",
+            "lines": 248,
+            "symbols": [
+              {
+                "name": "extract_slug",
+                "kind": "function",
+                "line": 28
+              },
+              {
+                "name": "load_analysis_metadata",
+                "kind": "function",
+                "line": 41
+              },
+              {
+                "name": "merge_extension_csvs",
+                "kind": "function",
+                "line": 90
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 238
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap",
+          "type": "module",
+          "label": "sourcemap",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/__init__.py",
+            "summary": "Structural repository map: symbols, resolved imports, roles and targets.",
+            "lines": 16,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.__main__",
+          "type": "module",
+          "label": "__main__",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/__main__.py",
+            "summary": "Standalone CLI for the repository map.",
+            "lines": 122,
+            "symbols": [
+              {
+                "name": "_csv",
+                "kind": "function",
+                "line": 21
+              },
+              {
+                "name": "_filter",
+                "kind": "function",
+                "line": 32
+              },
+              {
+                "name": "_add_generate_flags",
+                "kind": "function",
+                "line": 44
+              },
+              {
+                "name": "main",
+                "kind": "function",
+                "line": 67
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.archives",
+          "type": "module",
+          "label": "archives",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/archives/__init__.py",
+            "summary": "Archive adapters (currently asar only).",
+            "lines": 1,
+            "symbols": []
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.archives.asar",
+          "type": "module",
+          "label": "asar",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/archives/asar.py",
+            "summary": "Electron ``app.asar`` archive support.",
+            "lines": 122,
+            "symbols": [
+              {
+                "name": "AsarError",
+                "kind": "class",
+                "line": 35
+              },
+              {
+                "name": "read_header",
+                "kind": "function",
+                "line": 39
+              },
+              {
+                "name": "_reject",
+                "kind": "function",
+                "line": 59
+              },
+              {
+                "name": "read_directory",
+                "kind": "function",
+                "line": 70
+              },
+              {
+                "name": "load_asar",
+                "kind": "function",
+                "line": 116
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.engine",
+          "type": "module",
+          "label": "engine",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/engine.py",
+            "summary": "The structural repository map.",
+            "lines": 665,
+            "symbols": [
+              {
+                "name": "Caps",
+                "kind": "class",
+                "line": 52
+              },
+              {
+                "name": "_run_extractor",
+                "kind": "function",
+                "line": 73
+              },
+              {
+                "name": "_is_source_lang",
+                "kind": "function",
+                "line": 108
+              },
+              {
+                "name": "_contains",
+                "kind": "function",
+                "line": 112
+              },
+              {
+                "name": "RepoMap",
+                "kind": "class",
+                "line": 120
+              },
+              {
+                "name": "_read_json_fs",
+                "kind": "function",
+                "line": 655
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract",
+          "type": "module",
+          "label": "extract",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/__init__.py",
+            "summary": "Extractor dispatch for every supported language.",
+            "lines": 72,
+            "symbols": [
+              {
+                "name": "_text",
+                "kind": "function",
+                "line": 18
+              },
+              {
+                "name": "extract_structured",
+                "kind": "function",
+                "line": 24
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 69
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.android_xml",
+          "type": "module",
+          "label": "android_xml",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/android_xml.py",
+            "summary": "Android XML adapters: ``AndroidManifest.xml`` components and generic",
+            "lines": 107,
+            "symbols": [
+              {
+                "name": "_attr",
+                "kind": "function",
+                "line": 19
+              },
+              {
+                "name": "parse_manifest",
+                "kind": "function",
+                "line": 26
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 79
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.common",
+          "type": "module",
+          "label": "common",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/common.py",
+            "summary": "Shared helpers for line-aware extractors.",
+            "lines": 153,
+            "symbols": [
+              {
+                "name": "Extracted",
+                "kind": "class",
+                "line": 17
+              },
+              {
+                "name": "strip_comment",
+                "kind": "function",
+                "line": 25
+              },
+              {
+                "name": "find_block_end",
+                "kind": "function",
+                "line": 49
+              },
+              {
+                "name": "find_tag_end",
+                "kind": "function",
+                "line": 65
+              },
+              {
+                "name": "split_top_level",
+                "kind": "function",
+                "line": 73
+              },
+              {
+                "name": "param_list",
+                "kind": "function",
+                "line": 93
+              },
+              {
+                "name": "_partition_top",
+                "kind": "function",
+                "line": 123
+              },
+              {
+                "name": "infer_object_return",
+                "kind": "function",
+                "line": 136
+              },
+              {
+                "name": "merge_meta",
+                "kind": "function",
+                "line": 148
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.java",
+          "type": "module",
+          "label": "java",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/java.py",
+            "summary": "Java adapter (regex; ``tree-sitter-java`` optional extra).",
+            "lines": 162,
+            "symbols": [
+              {
+                "name": "_extract_members",
+                "kind": "function",
+                "line": 34
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 83
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.kotlin",
+          "type": "module",
+          "label": "kotlin",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/kotlin.py",
+            "summary": "Kotlin adapter (regex; ``tree-sitter-kotlin`` optional extra).",
+            "lines": 186,
+            "symbols": [
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 36
+              },
+              {
+                "name": "_extract_members",
+                "kind": "function",
+                "line": 134
+              },
+              {
+                "name": "stripped_comment",
+                "kind": "function",
+                "line": 185
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.markup",
+          "type": "module",
+          "label": "markup",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/markup.py",
+            "summary": "Markup adapters: Astro frontmatter, Svelte ``<script>`` blocks, HTML ids,",
+            "lines": 119,
+            "symbols": [
+              {
+                "name": "_HTML",
+                "kind": "class",
+                "line": 15
+              },
+              {
+                "name": "extract_html",
+                "kind": "function",
+                "line": 37
+              },
+              {
+                "name": "extract_css",
+                "kind": "function",
+                "line": 60
+              },
+              {
+                "name": "extract_astro",
+                "kind": "function",
+                "line": 83
+              },
+              {
+                "name": "extract_svelte",
+                "kind": "function",
+                "line": 101
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 112
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.objc",
+          "type": "module",
+          "label": "objc",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/objc.py",
+            "summary": "Objective-C adapter (``.m``, ``.mm`` and, for Apple targets or files with",
+            "lines": 171,
+            "symbols": [
+              {
+                "name": "looks_like_objc",
+                "kind": "function",
+                "line": 43
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 48
+              },
+              {
+                "name": "_extract_block",
+                "kind": "function",
+                "line": 135
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.php",
+          "type": "module",
+          "label": "php",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/php.py",
+            "summary": "PHP adapter (regex).  Namespace, ``use``, class/trait/interface/enum,",
+            "lines": 66,
+            "symbols": [
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 22
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.plist",
+          "type": "module",
+          "label": "plist",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/plist.py",
+            "summary": "Property list and JSON config adapters (``plistlib`` with size caps).",
+            "lines": 63,
+            "symbols": [
+              {
+                "name": "read_plist",
+                "kind": "function",
+                "line": 20
+              },
+              {
+                "name": "summarize_info_plist",
+                "kind": "function",
+                "line": 34
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 58
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.python_ast",
+          "type": "module",
+          "label": "python_ast",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/python_ast.py",
+            "summary": "Python adapter on the stdlib ``ast`` module.",
+            "lines": 158,
+            "symbols": [
+              {
+                "name": "_unparse",
+                "kind": "function",
+                "line": 19
+              },
+              {
+                "name": "_params",
+                "kind": "function",
+                "line": 26
+              },
+              {
+                "name": "_decorators",
+                "kind": "function",
+                "line": 41
+              },
+              {
+                "name": "_function_symbol",
+                "kind": "function",
+                "line": 49
+              },
+              {
+                "name": "_inferred_return",
+                "kind": "function",
+                "line": 70
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 83
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.rust",
+          "type": "module",
+          "label": "rust",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/rust.py",
+            "summary": "Rust adapter (regex).  ``fn``, ``struct``, ``enum``, ``trait``, ``impl``,",
+            "lines": 96,
+            "symbols": [
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.swift",
+          "type": "module",
+          "label": "swift",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/swift.py",
+            "summary": "Swift adapter.",
+            "lines": 227,
+            "symbols": [
+              {
+                "name": "looks_like_swift",
+                "kind": "function",
+                "line": 42
+              },
+              {
+                "name": "_extract_members",
+                "kind": "function",
+                "line": 46
+              },
+              {
+                "name": "_attributes",
+                "kind": "function",
+                "line": 115
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.treesitter",
+          "type": "module",
+          "label": "treesitter",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/treesitter.py",
+            "summary": "Optional tree-sitter extraction with the regex extractor as a fallback.",
+            "lines": 229,
+            "symbols": [
+              {
+                "name": "_module",
+                "kind": "function",
+                "line": 38
+              },
+              {
+                "name": "available",
+                "kind": "function",
+                "line": 46
+              },
+              {
+                "name": "version",
+                "kind": "function",
+                "line": 50
+              },
+              {
+                "name": "_parser",
+                "kind": "function",
+                "line": 55
+              },
+              {
+                "name": "_text",
+                "kind": "function",
+                "line": 68
+              },
+              {
+                "name": "_name",
+                "kind": "function",
+                "line": 72
+              },
+              {
+                "name": "_walk",
+                "kind": "function",
+                "line": 85
+              },
+              {
+                "name": "_lookup",
+                "kind": "function",
+                "line": 93
+              },
+              {
+                "name": "_exported",
+                "kind": "function",
+                "line": 100
+              },
+              {
+                "name": "_regex_symbols",
+                "kind": "function",
+                "line": 114
+              },
+              {
+                "name": "_regex_imports",
+                "kind": "function",
+                "line": 125
+              },
+              {
+                "name": "_imports",
+                "kind": "function",
+                "line": 136
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 170
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.extract.ts",
+          "type": "module",
+          "label": "ts",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/extract/ts.py",
+            "summary": "TypeScript / TSX / JS adapter (line-aware regex; tree-sitter optional and",
+            "lines": 240,
+            "symbols": [
+              {
+                "name": "_params_from_line",
+                "kind": "function",
+                "line": 32
+              },
+              {
+                "name": "_names",
+                "kind": "function",
+                "line": 48
+              },
+              {
+                "name": "_is_component",
+                "kind": "function",
+                "line": 67
+              },
+              {
+                "name": "extract",
+                "kind": "function",
+                "line": 71
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.filter",
+          "type": "module",
+          "label": "filter",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/filter.py",
+            "summary": "Map filtering.",
+            "lines": 110,
+            "symbols": [
+              {
+                "name": "MapFilter",
+                "kind": "class",
+                "line": 22
+              },
+              {
+                "name": "_targets_to_roots",
+                "kind": "function",
+                "line": 43
+              },
+              {
+                "name": "filter_map",
+                "kind": "function",
+                "line": 51
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.headers",
+          "type": "module",
+          "label": "headers",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/headers.py",
+            "summary": "Objective-C header/implementation pairing.",
+            "lines": 53,
+            "symbols": [
+              {
+                "name": "_declaration_files",
+                "kind": "function",
+                "line": 19
+              },
+              {
+                "name": "pair_implementation",
+                "kind": "function",
+                "line": 32
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.model",
+          "type": "module",
+          "label": "model",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/model.py",
+            "summary": "Data model for the structural repository map.",
+            "lines": 144,
+            "symbols": [
+              {
+                "name": "ReturnShape",
+                "kind": "class",
+                "line": 15
+              },
+              {
+                "name": "Param",
+                "kind": "class",
+                "line": 27
+              },
+              {
+                "name": "_param_dict",
+                "kind": "function",
+                "line": 35
+              },
+              {
+                "name": "Symbol",
+                "kind": "class",
+                "line": 45
+              },
+              {
+                "name": "ImportRef",
+                "kind": "class",
+                "line": 78
+              },
+              {
+                "name": "Role",
+                "kind": "class",
+                "line": 100
+              },
+              {
+                "name": "FileMap",
+                "kind": "class",
+                "line": 114
+              },
+              {
+                "name": "Resolved",
+                "kind": "class",
+                "line": 142
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.rank",
+          "type": "module",
+          "label": "rank",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/rank.py",
+            "summary": "Ranking: PageRank over the file graph, entrypoints and cycles.",
+            "lines": 131,
+            "symbols": [
+              {
+                "name": "_imports_of",
+                "kind": "function",
+                "line": 13
+              },
+              {
+                "name": "_edges",
+                "kind": "function",
+                "line": 19
+              },
+              {
+                "name": "pagerank",
+                "kind": "function",
+                "line": 32
+              },
+              {
+                "name": "entrypoints",
+                "kind": "function",
+                "line": 54
+              },
+              {
+                "name": "cycles",
+                "kind": "function",
+                "line": 78
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.registry",
+          "type": "module",
+          "label": "registry",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/registry.py",
+            "summary": "Language registry.",
+            "lines": 109,
+            "symbols": [
+              {
+                "name": "LanguageSpec",
+                "kind": "class",
+                "line": 20
+              },
+              {
+                "name": "detect",
+                "kind": "function",
+                "line": 94
+              },
+              {
+                "name": "is_binary_name",
+                "kind": "function",
+                "line": 103
+              },
+              {
+                "name": "is_lockfile",
+                "kind": "function",
+                "line": 108
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.report",
+          "type": "module",
+          "label": "report",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/report.py",
+            "summary": "JSON, markdown and dot writers for a repo map.",
+            "lines": 50,
+            "symbols": [
+              {
+                "name": "to_json",
+                "kind": "function",
+                "line": 10
+              },
+              {
+                "name": "to_markdown",
+                "kind": "function",
+                "line": 14
+              },
+              {
+                "name": "to_dot",
+                "kind": "function",
+                "line": 30
+              },
+              {
+                "name": "write",
+                "kind": "function",
+                "line": 40
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.resolve",
+          "type": "module",
+          "label": "resolve",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/resolve.py",
+            "summary": "Import resolution over a VFS.",
+            "lines": 445,
+            "symbols": [
+              {
+                "name": "Resolver",
+                "kind": "class",
+                "line": 44
+              },
+              {
+                "name": "load_tsconfig",
+                "kind": "function",
+                "line": 415
+              },
+              {
+                "name": "load_composer",
+                "kind": "function",
+                "line": 429
+              },
+              {
+                "name": "_strip_jsonc",
+                "kind": "function",
+                "line": 440
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.roles",
+          "type": "module",
+          "label": "roles",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/roles.py",
+            "summary": "Role classification.",
+            "lines": 154,
+            "symbols": [
+              {
+                "name": "RoleContext",
+                "kind": "class",
+                "line": 73
+              },
+              {
+                "name": "classify",
+                "kind": "function",
+                "line": 89
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.targets",
+          "type": "module",
+          "label": "targets",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/targets.py",
+            "summary": "Target detection for monorepos and platform targets.",
+            "lines": 359,
+            "symbols": [
+              {
+                "name": "Target",
+                "kind": "class",
+                "line": 50
+              },
+              {
+                "name": "_walk_dirs",
+                "kind": "function",
+                "line": 75
+              },
+              {
+                "name": "_read_json",
+                "kind": "function",
+                "line": 95
+              },
+              {
+                "name": "detect_targets",
+                "kind": "function",
+                "line": 109
+              },
+              {
+                "name": "_merge",
+                "kind": "function",
+                "line": 255
+              },
+              {
+                "name": "_contains",
+                "kind": "function",
+                "line": 302
+              },
+              {
+                "name": "_under_root",
+                "kind": "function",
+                "line": 310
+              },
+              {
+                "name": "_android_module_root",
+                "kind": "function",
+                "line": 314
+              },
+              {
+                "name": "_list_files",
+                "kind": "function",
+                "line": 325
+              },
+              {
+                "name": "_safe_text",
+                "kind": "function",
+                "line": 348
+              },
+              {
+                "name": "_safe_bytes",
+                "kind": "function",
+                "line": 355
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.types",
+          "type": "module",
+          "label": "types",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/types.py",
+            "summary": "Cross-language type-definition index and reference counting.",
+            "lines": 57,
+            "symbols": [
+              {
+                "name": "build_type_index",
+                "kind": "function",
+                "line": 21
+              },
+              {
+                "name": "_sorted",
+                "kind": "function",
+                "line": 53
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.vfs",
+          "type": "module",
+          "label": "vfs",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/vfs.py",
+            "summary": "Virtual filesystem contract.",
+            "lines": 244,
+            "symbols": [
+              {
+                "name": "FileSystem",
+                "kind": "class",
+                "line": 28
+              },
+              {
+                "name": "DiskFS",
+                "kind": "class",
+                "line": 67
+              },
+              {
+                "name": "ArchiveFS",
+                "kind": "class",
+                "line": 109
+              },
+              {
+                "name": "OverlayFS",
+                "kind": "class",
+                "line": 210
+              }
+            ]
+          }
+        },
+        {
+          "id": "source_lab.sourcemap.xcode",
+          "type": "module",
+          "label": "xcode",
+          "data": {
+            "path": "source-lab/engine/source_lab/sourcemap/xcode.py",
+            "summary": "Xcode project support.",
+            "lines": 132,
+            "symbols": [
+              {
+                "name": "PbxInfo",
+                "kind": "class",
+                "line": 37
+              },
+              {
+                "name": "_clean_dir",
+                "kind": "function",
+                "line": 47
+              },
+              {
+                "name": "parse_pbxproj",
+                "kind": "function",
+                "line": 55
+              },
+              {
+                "name": "platform_of",
+                "kind": "function",
+                "line": 126
+              }
+            ]
           }
         }
       ],
       "edges": [
         {
-          "id": "e-load-targets-resolve-token",
-          "source": "load-targets",
-          "target": "resolve-token",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers._common->source_lab.evidence.schema",
+          "source": "source_lab.analyzers._common",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-resolve-token-clone",
-          "source": "resolve-token",
-          "target": "clone",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.android->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.android",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-clone-locate-manifest",
-          "source": "clone",
-          "target": "locate-manifest",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.android->source_lab.analyzers.android_rules",
+          "source": "source_lab.analyzers.android",
+          "target": "source_lab.analyzers.android_rules",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-locate-manifest-signatures",
-          "source": "locate-manifest",
-          "target": "signatures",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.android->source_lab.analyzers.inapp",
+          "source": "source_lab.analyzers.android",
+          "target": "source_lab.analyzers.inapp",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-signatures-threat-scan",
-          "source": "signatures",
-          "target": "threat-scan",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.android->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.android",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-threat-scan-dependencies",
-          "source": "threat-scan",
-          "target": "dependencies",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.android_rules->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.android_rules",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-dependencies-file-tree",
-          "source": "dependencies",
-          "target": "file-tree",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.android_rules->source_lab.analyzers.binfmt",
+          "source": "source_lab.analyzers.android_rules",
+          "target": "source_lab.analyzers.binfmt",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-file-tree-metadata",
-          "source": "file-tree",
-          "target": "metadata",
-          "label": "GET /repos/{slug}",
-          "type": "http"
+          "id": "source_lab.analyzers.android_rules->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.android_rules",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-metadata-ast",
-          "source": "metadata",
-          "target": "ast",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.browser->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.browser",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-ast-persist",
-          "source": "ast",
-          "target": "persist",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.browser->source_lab.analyzers.browser_rules",
+          "source": "source_lab.analyzers.browser",
+          "target": "source_lab.analyzers.browser_rules",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-persist-report",
-          "source": "persist",
-          "target": "report",
-          "label": "",
-          "type": "flow"
+          "id": "source_lab.analyzers.browser->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.browser",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-clone-gh",
-          "source": "clone",
-          "target": "gh-clone",
-          "label": "git smart HTTP",
-          "type": "http"
+          "id": "source_lab.analyzers.browser_rules->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.browser_rules",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-metadata-gh",
-          "source": "metadata",
-          "target": "gh-metadata",
-          "label": "REST",
-          "type": "http"
+          "id": "source_lab.analyzers.browser_rules->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.browser_rules",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
         },
         {
-          "id": "e-token-gh",
-          "source": "resolve-token",
-          "target": "gh-token",
-          "label": "exec",
-          "type": "http"
+          "id": "source_lab.analyzers.inapp->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.inapp",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.inapp->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.inapp",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.ios->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.ios",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.ios->source_lab.analyzers.inapp",
+          "source": "source_lab.analyzers.ios",
+          "target": "source_lab.analyzers.inapp",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.ios->source_lab.analyzers.ios_rules",
+          "source": "source_lab.analyzers.ios",
+          "target": "source_lab.analyzers.ios_rules",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.ios->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.ios",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.ios_rules->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.ios_rules",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.ios_rules->source_lab.analyzers.binfmt",
+          "source": "source_lab.analyzers.ios_rules",
+          "target": "source_lab.analyzers.binfmt",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.ios_rules->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.ios_rules",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.macos->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.macos",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.macos->source_lab.analyzers.inapp",
+          "source": "source_lab.analyzers.macos",
+          "target": "source_lab.analyzers.inapp",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.macos->source_lab.analyzers.macos_rules",
+          "source": "source_lab.analyzers.macos",
+          "target": "source_lab.analyzers.macos_rules",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.macos->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.macos",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.macos_rules->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.macos_rules",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.macos_rules->source_lab.analyzers.binfmt",
+          "source": "source_lab.analyzers.macos_rules",
+          "target": "source_lab.analyzers.binfmt",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.macos_rules->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.macos_rules",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.windows",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows->source_lab.analyzers.binfmt",
+          "source": "source_lab.analyzers.windows",
+          "target": "source_lab.analyzers.binfmt",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows->source_lab.analyzers.binfmt.asar",
+          "source": "source_lab.analyzers.windows",
+          "target": "source_lab.analyzers.binfmt.asar",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows->source_lab.analyzers.windows_rules",
+          "source": "source_lab.analyzers.windows",
+          "target": "source_lab.analyzers.windows_rules",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.windows",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows_rules->source_lab.analyzers._common",
+          "source": "source_lab.analyzers.windows_rules",
+          "target": "source_lab.analyzers._common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows_rules->source_lab.analyzers.binfmt",
+          "source": "source_lab.analyzers.windows_rules",
+          "target": "source_lab.analyzers.binfmt",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.analyzers.windows_rules->source_lab.evidence.schema",
+          "source": "source_lab.analyzers.windows_rules",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.analyzers",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.analyzers",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.collectors.browser.runner",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.collectors.browser.runner",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.evidence.correlate",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.evidence.correlate",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.evidence.heuristics",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.evidence.heuristics",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.evidence.report",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.evidence.report",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.evidence.schema",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.evidence.session",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.evidence.session",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.cli.run_detection->source_lab.paths",
+          "source": "source_lab.cli.run_detection",
+          "target": "source_lab.paths",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.android.importer->source_lab.evidence.schema",
+          "source": "source_lab.collectors.android.importer",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.android.importer->source_lab.evidence.session",
+          "source": "source_lab.collectors.android.importer",
+          "target": "source_lab.evidence.session",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.browser.runner->source_lab.evidence.schema",
+          "source": "source_lab.collectors.browser.runner",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.browser.runner->source_lab.evidence.session",
+          "source": "source_lab.collectors.browser.runner",
+          "target": "source_lab.evidence.session",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.ios.importer->source_lab.evidence.schema",
+          "source": "source_lab.collectors.ios.importer",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.ios.importer->source_lab.evidence.session",
+          "source": "source_lab.collectors.ios.importer",
+          "target": "source_lab.evidence.session",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.macos.importer->source_lab.evidence.schema",
+          "source": "source_lab.collectors.macos.importer",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.macos.importer->source_lab.evidence.session",
+          "source": "source_lab.collectors.macos.importer",
+          "target": "source_lab.evidence.session",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.windows.importer->source_lab.evidence.schema",
+          "source": "source_lab.collectors.windows.importer",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.collectors.windows.importer->source_lab.evidence.session",
+          "source": "source_lab.collectors.windows.importer",
+          "target": "source_lab.evidence.session",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.contracts->source_lab.evidence",
+          "source": "source_lab.contracts",
+          "target": "source_lab.evidence",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.contracts->source_lab.evidence.schema",
+          "source": "source_lab.contracts",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.contracts->source_lab.sourcemap",
+          "source": "source_lab.contracts",
+          "target": "source_lab.sourcemap",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.contracts->source_lab.sourcemap.model",
+          "source": "source_lab.contracts",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.contracts->source_lab.sourcemap.targets",
+          "source": "source_lab.contracts",
+          "target": "source_lab.sourcemap.targets",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.electron.__main__->source_lab.electron.inject_map",
+          "source": "source_lab.electron.__main__",
+          "target": "source_lab.electron.inject_map",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.electron.inject_map->source_lab.sourcemap.archives.asar",
+          "source": "source_lab.electron.inject_map",
+          "target": "source_lab.sourcemap.archives.asar",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.evidence.correlate->source_lab.evidence.schema",
+          "source": "source_lab.evidence.correlate",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.evidence.heuristics->source_lab.evidence.schema",
+          "source": "source_lab.evidence.heuristics",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.evidence.report->source_lab.evidence.heuristics",
+          "source": "source_lab.evidence.report",
+          "target": "source_lab.evidence.heuristics",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.evidence.report->source_lab.evidence.schema",
+          "source": "source_lab.evidence.report",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.evidence.session->source_lab.evidence.schema",
+          "source": "source_lab.evidence.session",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.import_legacy->source_lab.contracts",
+          "source": "source_lab.import_legacy",
+          "target": "source_lab.contracts",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.import_legacy->source_lab.evidence.session",
+          "source": "source_lab.import_legacy",
+          "target": "source_lab.evidence.session",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.pipeline.ext_repo_analyzer->source_lab.analyzers.browser",
+          "source": "source_lab.pipeline.ext_repo_analyzer",
+          "target": "source_lab.analyzers.browser",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.pipeline.ext_repo_analyzer->source_lab.evidence.schema",
+          "source": "source_lab.pipeline.ext_repo_analyzer",
+          "target": "source_lab.evidence.schema",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.pipeline.ext_repo_analyzer->source_lab.sourcemap",
+          "source": "source_lab.pipeline.ext_repo_analyzer",
+          "target": "source_lab.sourcemap",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.pipeline.merge_csvs->source_lab.paths",
+          "source": "source_lab.pipeline.merge_csvs",
+          "target": "source_lab.paths",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.__main__->source_lab.sourcemap.engine",
+          "source": "source_lab.sourcemap.__main__",
+          "target": "source_lab.sourcemap.engine",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.__main__->source_lab.sourcemap.filter",
+          "source": "source_lab.sourcemap.__main__",
+          "target": "source_lab.sourcemap.filter",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.__main__->source_lab.sourcemap.report",
+          "source": "source_lab.sourcemap.__main__",
+          "target": "source_lab.sourcemap.report",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.archives",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.archives",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.archives.asar",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.archives.asar",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.android_xml",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.android_xml",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.java",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.java",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.kotlin",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.kotlin",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.markup",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.markup",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.objc",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.objc",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.php",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.php",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.plist",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.plist",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.python_ast",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.python_ast",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.rust",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.rust",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.swift",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.swift",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.treesitter",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.treesitter",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.extract.ts",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.extract.ts",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.filter",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.filter",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.headers",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.headers",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.rank",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.rank",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.registry",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.registry",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.resolve",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.resolve",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.roles",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.roles",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.targets",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.targets",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.types",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.types",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.engine->source_lab.sourcemap.vfs",
+          "source": "source_lab.sourcemap.engine",
+          "target": "source_lab.sourcemap.vfs",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.android_xml->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.android_xml",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.android_xml->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.android_xml",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.common->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.common",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.java->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.java",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.java->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.java",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.kotlin->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.kotlin",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.kotlin->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.kotlin",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.markup->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.markup",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.markup->source_lab.sourcemap.extract.ts",
+          "source": "source_lab.sourcemap.extract.markup",
+          "target": "source_lab.sourcemap.extract.ts",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.markup->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.markup",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.objc->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.objc",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.objc->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.objc",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.php->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.php",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.php->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.php",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.plist->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.plist",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.plist->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.plist",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.python_ast->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.python_ast",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.python_ast->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.python_ast",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.rust->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.rust",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.rust->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.rust",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.swift->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.swift",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.swift->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.swift",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.treesitter->source_lab.sourcemap.extract.php",
+          "source": "source_lab.sourcemap.extract.treesitter",
+          "target": "source_lab.sourcemap.extract.php",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.treesitter->source_lab.sourcemap.extract.rust",
+          "source": "source_lab.sourcemap.extract.treesitter",
+          "target": "source_lab.sourcemap.extract.rust",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.treesitter->source_lab.sourcemap.extract.ts",
+          "source": "source_lab.sourcemap.extract.treesitter",
+          "target": "source_lab.sourcemap.extract.ts",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.treesitter->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.treesitter",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.treesitter->source_lab.sourcemap.registry",
+          "source": "source_lab.sourcemap.extract.treesitter",
+          "target": "source_lab.sourcemap.registry",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.ts->source_lab.sourcemap.extract.common",
+          "source": "source_lab.sourcemap.extract.ts",
+          "target": "source_lab.sourcemap.extract.common",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.extract.ts->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.extract.ts",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.headers->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.headers",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.resolve->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.resolve",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.resolve->source_lab.sourcemap.registry",
+          "source": "source_lab.sourcemap.resolve",
+          "target": "source_lab.sourcemap.registry",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.resolve->source_lab.sourcemap.vfs",
+          "source": "source_lab.sourcemap.resolve",
+          "target": "source_lab.sourcemap.vfs",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.roles->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.roles",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.targets->source_lab.sourcemap.extract.android_xml",
+          "source": "source_lab.sourcemap.targets",
+          "target": "source_lab.sourcemap.extract.android_xml",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.targets->source_lab.sourcemap.extract.plist",
+          "source": "source_lab.sourcemap.targets",
+          "target": "source_lab.sourcemap.extract.plist",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.targets->source_lab.sourcemap.vfs",
+          "source": "source_lab.sourcemap.targets",
+          "target": "source_lab.sourcemap.vfs",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.targets->source_lab.sourcemap.xcode",
+          "source": "source_lab.sourcemap.targets",
+          "target": "source_lab.sourcemap.xcode",
+          "label": "imports",
+          "type": "import"
+        },
+        {
+          "id": "source_lab.sourcemap.types->source_lab.sourcemap.model",
+          "source": "source_lab.sourcemap.types",
+          "target": "source_lab.sourcemap.model",
+          "label": "imports",
+          "type": "import"
         }
-      ]
+      ],
+      "digest": "sha256:7d2167cd51c080d7a8119f59b7db49c6e253aefa80eec51ac59b815d782b858c"
     }
+  },
+  "generated": {
+    "tool": "source-lab/scripts/build_reference_data.py",
+    "version": 1,
+    "digest": "sha256:7d2167cd51c080d7a8119f59b7db49c6e253aefa80eec51ac59b815d782b858c",
+    "moduleCount": 78,
+    "symbolCount": 345,
+    "date": "2026-11-28",
+    "revision": "a97efd9bb24f6458e870e82f9b816fb2709ca59a",
+    "curated": [
+      "stages",
+      "requests",
+      "signatures",
+      "riskRules",
+      "manifestCandidates",
+      "dependencyManifests",
+      "flowSteps"
+    ],
+    "note": "engineMap, counts and digest are generated from source-lab/engine/source_lab; stages, requests, signatures, risk rules and flow steps are curated prose."
   }
 }

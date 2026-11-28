@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Source plan</title>
-<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}</style>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;word-break:break-all}.value{text-align:right;min-width:0;overflow-wrap:anywhere}</style>
 </head>
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
@@ -13,11 +13,59 @@
 
 window.__oslabUi.onUpdate(function (s) {
   var d = s.output || {};
-  var payload = d;
-  document.getElementById("root").innerHTML = "<h1>Source plan</h1>"
-    + "<button class=\"primary\" id=\"refresh\">Refresh</button>"
-    + "<pre class=\"muted\">"+JSON.stringify(payload,null,2)+"</pre>";
-  document.getElementById("refresh").onclick = function(){ window.__oslabUi.callTool("source_plan", {}); };
+  function esc(value) {
+    return String(value === null || value === undefined ? "" : value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function row(name, value) {
+    if (value === null || value === undefined || value === "") return "";
+    return "<div class=\"row\"><span class=\"muted\">" + esc(name) + "</span><span class=\"value\">" + esc(value) + "</span></div>";
+  }
+  function list(items) {
+    var rows = (Array.isArray(items) ? items : []).filter(function (item) { return item !== null && item !== undefined && item !== ""; });
+    if (!rows.length) return "<p class=\"muted\">No effects reported.</p>";
+    return "<ul>" + rows.map(function (item) { return "<li>" + esc(item) + "</li>"; }).join("") + "</ul>";
+  }
+  var root = document.getElementById("root");
+  if (d.error) {
+    root.innerHTML = "<h1>Source plan</h1>"
+      + "<div class=\"card\"><span class=\"chip bad\">Refused</span><p>" + esc(d.error) + "</p>"
+      + "<button class=\"primary\" id=\"refresh\">Try again</button></div>";
+    document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("source_plan", { action: "status" }); };
+    return;
+  }
+  if (!d.action) {
+    root.innerHTML = "<h1>Source plan</h1><p class=\"empty\">No plan was returned. Build one with source_plan and an action.</p>"
+      + "<button class=\"primary\" id=\"refresh\">Refresh</button>";
+    document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("source_plan", { action: "status" }); };
+    return;
+  }
+  var command = d.display || [d.program].concat(Array.isArray(d.args) ? d.args : []).filter(Boolean).join(" ");
+  var effects = Array.isArray(d.effects) ? d.effects : [];
+  var engineArgs = Array.isArray(d.engineArgs) ? d.engineArgs : [];
+  var ready = d.runnable === true;
+  root.innerHTML = "<div class=\"hero\"><div class=\"muted\">Source Lab</div>"
+    + "<div class=\"title\">" + esc(d.action) + "</div>"
+    + "<span class=\"chip " + (ready ? "ok" : "warn") + "\">" + (ready ? "Runnable preview" : "Not runnable") + "</span></div>"
+    + "<div class=\"card\"><h2>Plan</h2>"
+    + row("Action", d.action)
+    + row("Provider", d.provider)
+    + row("Timeout", d.timeoutSec === null || d.timeoutSec === undefined ? "" : d.timeoutSec + " s")
+    + row("Privileged", d.privileged === true ? "yes" : d.privileged === false ? "no" : "")
+    + row("Workspace", d.workspace)
+    + "</div>"
+    + "<div class=\"card\"><h2>Command</h2><code>" + esc(command || "—") + "</code>"
+    + (engineArgs.length ? "<p class=\"muted\">Engine: <code>" + esc(engineArgs.join(" ")) + "</code></p>" : "")
+    + "</div>"
+    + "<div class=\"card\"><h2>Effects</h2>" + list(effects) + "</div>"
+    + (d.setup ? "<div class=\"card\"><h2>Setup</h2><p>" + esc(d.setup) + "</p></div>" : "")
+    + "<div class=\"card\"><h2>Run</h2><p class=\"muted\">This is a preview. Nothing has run; the dashboard confirms before a job starts.</p>"
+    + "<button class=\"primary\" id=\"refresh\">Refresh preview</button></div>";
+  document.getElementById("refresh").onclick = function () {
+    var previous = s.input && s.input.action === d.action ? s.input : { action: String(d.action) };
+    window.__oslabUi.callTool("source_plan", previous);
+  };
 });
 
 </script>

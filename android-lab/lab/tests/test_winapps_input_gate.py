@@ -244,3 +244,13 @@ def test_a_disarm_without_the_owner_cannot_stop_another_session(desk, owner):
     armed(desk, "panel-1")
     assert refused_code(lambda: gate.disarm(desk["root"], owner)) == "INPUT_BUSY"
     assert winapps.winapps_control_state()["armed"] is True
+
+
+def test_input_to_an_elevated_window_is_refused_before_the_confirm_gate(desk, monkeypatch):
+    """UIPI drops the input silently; the gate refuses first, and an elevated console is allowed."""
+    armed(desk)
+    desk["windows"][1]["elevated"] = True
+    assert refused_code(lambda: gate.authorize(desk["root"], 1, "paste", confirm=True)) == "ELEVATED_TARGET"
+    assert ("refused", "ELEVATED_TARGET") in audit_kinds()
+    monkeypatch.setattr(winapps, "console_elevated", lambda: True)
+    assert gate.authorize(desk["root"], 1, "paste", confirm=True)["windowId"] == 1
