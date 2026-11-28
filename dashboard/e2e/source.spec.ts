@@ -102,6 +102,7 @@ test("Source Overview and catalogs report loading, empty and failed requests", a
   await expect(page.getByText("No matching sources.")).toBeVisible();
 });
 
+const previewConfirmation = "fixture-confirmation";
 test("Source crawler validates inputs and previews, runs, polls and cancels", async ({ page }) => {
   await sourceShell(page);
   let started = false; let cancelled = false;
@@ -110,8 +111,8 @@ test("Source crawler validates inputs and previews, runs, polls and cancels", as
     if (route.request().method() === "GET") return route.fallback();
     const body = route.request().postDataJSON();
     expect(body.options).toEqual({ repos: ["owned/sample"], workers: 2, depth: 1, noAst: true, noMetadata: true, resume: false, keepWorkspace: true });
-    if (body.preview) return route.fulfill({ json: { plan: { display: job.command, effects: ["Contacts GitHub for selected sources"], timeoutSec: 3600 }, token: "fixture-confirmation" } });
-    expect(body.token).toBe("fixture-confirmation"); started = true;
+    if (body.preview) return route.fulfill({ json: { plan: { display: job.command, effects: ["Contacts GitHub for selected sources"], timeoutSec: 3600 }, token: previewConfirmation } });
+    expect(body.token).toBe(previewConfirmation); started = true;
     return route.fulfill({ status: 202, json: { job } });
   });
   await page.route("**/api/jobs/source-fixture-job", route => route.fulfill({ json: job }));

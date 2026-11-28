@@ -1001,3 +1001,248 @@ def test_desktop_locked_is_true_when_the_input_desktop_cannot_be_opened(host):
     assert winapps.desktop_locked() is True and closed == [77]
     host.setattr(winapps.sys, "platform", "linux")
     assert winapps.desktop_locked() is None
+
+
+# ── paste, elevated targets and frame verification (WINMIR-01b'/01c/01d) ─────
+
+def test_paste_carries_lines_and_never_reaches_the_audit(host, monkeypatch):
+    hwnd, _window, _element, elements, token, binding = _action_test_context(monkeypatch)
+    pastes = []
+    monkeypatch.setattr(winapps, "_send_paste", lambda *args: pastes.append(args))
+    monkeypatch.setattr(winapps, "_frame_marker", lambda *args: {"sha256": "a" * 16, "bytes": 10})
+    winapps.winapps_control_arm(True, "panel-a")
+    text = "first line\nsecond\tline"
+
+    result = winapps.winapps_control_input({
+        **binding, "actionId": "paste-a", "kind": "paste", "text": text,
+    })
+
+    assert result["actionSent"] is True and result["textLength"] == len(text)
+    assert pastes == [(hwnd, text, token, elements[0])]
+    assert text not in repr(winapps._AUDIT_ROWS)
+
+
+def test_typing_still_refuses_newlines_and_paste_is_bounded(host, monkeypatch):
+    _hwnd, _window, _element, _elements, _token, binding = _action_test_context(monkeypatch)
+    winapps.winapps_control_arm(True, "panel-a")
+    with pytest.raises(winapps.WinAppError, match="printable characters"):
+        winapps.winapps_control_input({
+            **binding, "actionId": "type-line", "kind": "type", "text": "a\nb",
+        })
+    with pytest.raises(winapps.WinAppError, match="with lines"):
+        winapps.winapps_control_input({
+            **binding, "actionId": "paste-long", "kind": "paste",
+            "text": "x" * (winapps.MAX_PASTE_TEXT_CHARS + 1),
+        })
+    with pytest.raises(winapps.WinAppError, match="kind must be"):
+        winapps.winapps_control_input({**binding, "actionId": "bad-kind", "kind": "drag"})
+
+
+def test_input_to_an_elevated_window_is_refused_before_anything_is_sent(host, monkeypatch):
+    _hwnd, window, _element, _elements, _token, binding = _action_test_context(monkeypatch)
+    window["elevated"] = True
+    sent = []
+    monkeypatch.setattr(winapps, "_send_keyboard_input", lambda *args: sent.append(args))
+    winapps.winapps_control_arm(True, "panel-a")
+
+    with pytest.raises(winapps.WinAppError) as caught:
+        winapps.winapps_control_input({**binding, "actionId": "elevated", "kind": "type", "text": "hello"})
+    assert (caught.value.code, caught.value.status) == ("ELEVATED_TARGET", 403)
+    assert sent == []
+
+    # An elevated console can deliver the same input.
+    monkeypatch.setattr(winapps, "console_elevated", lambda: True)
+    monkeypatch.setattr(winapps, "_frame_marker", lambda *args: {"sha256": "a" * 16})
+    result = winapps.winapps_control_input({**binding, "actionId": "elevated-ok", "kind": "type", "text": "hello"})
+    assert result["actionSent"] is True and len(sent) == 1
+
+
+def test_an_elevated_unknown_is_not_treated_as_elevated(host, monkeypatch):
+    _hwnd, window, _element, _elements, _token, binding = _action_test_context(monkeypatch)
+    window["elevated"] = None  # Windows would not say; the action is not blocked on a guess
+    monkeypatch.setattr(winapps, "_send_keyboard_input", lambda *args: None)
+    monkeypatch.setattr(winapps, "_frame_marker", lambda *args: {"sha256": "a" * 16})
+    winapps.winapps_control_arm(True, "panel-a")
+    assert winapps.winapps_control_input({
+        **binding, "actionId": "unknown-elevation", "kind": "type", "text": "x",
+    })["actionSent"] is True
+
+
+def test_each_action_records_before_and_after_pixels(host, monkeypatch):
+    _hwnd, _window, _element, _elements, _token, binding = _action_test_context(monkeypatch)
+    markers = iter([{"sha256": "a" * 16, "bytes": 10}, {"sha256": "b" * 16, "bytes": 10}])
+    monkeypatch.setattr(winapps, "_frame_marker", lambda *args: next(markers))
+    monkeypatch.setattr(winapps, "_send_keyboard_input", lambda *args: None)
+    winapps.winapps_control_arm(True, "panel-a")
+
+    result = winapps.winapps_control_input({
+        **binding, "actionId": "framed", "kind": "type", "text": "x",
+    })
+
+    assert result["frameChanged"] is True
+    row = winapps._AUDIT_ROWS[-1]
+    assert row["frame"]["before"]["sha256"] == "a" * 16
+    assert row["frame"]["after"]["sha256"] == "b" * 16
+    assert winapps.winapps_control_state()["audit"][-1]["frameChanged"] is True
+
+
+def test_a_failed_frame_capture_is_reported_and_does_not_fail_the_action(host, monkeypatch):
+    _hwnd, _window, _element, _elements, _token, binding = _action_test_context(monkeypatch)
+    monkeypatch.setattr(winapps, "_frame_marker", lambda *args: {"error": "covered"})
+    monkeypatch.setattr(winapps, "_send_keyboard_input", lambda *args: None)
+    winapps.winapps_control_arm(True, "panel-a")
+
+    result = winapps.winapps_control_input({
+        **binding, "actionId": "unframed", "kind": "type", "text": "x",
+    })
+
+    assert result["actionSent"] is True and result["frameChanged"] is None
+    assert winapps._AUDIT_ROWS[-1]["frame"] == {"before": {"error": "covered"}, "after": {"error": "covered"}}
+
+
+class _ClipboardUser32:
+    def __init__(self, opens=True):
+        self.opens = opens
+        self.calls = []
+
+    def OpenClipboard(self, _owner):
+        self.calls.append("open")
+        return self.opens
+
+    def EmptyClipboard(self):
+        self.calls.append("empty")
+        return True
+
+    def SetClipboardData(self, fmt, handle):
+        self.calls.append(("set", fmt, handle))
+        return True
+
+    def CloseClipboard(self):
+        self.calls.append("close")
+        return True
+
+    def SendInput(self, count, events, _size):
+        self.calls.append(("send", count, [events[index].ki.wVk for index in range(count)]))
+        return count
+
+
+class _ClipboardKernel32:
+    def __init__(self):
+        self.buffer = ctypes.create_string_buffer(4096)
+        self.calls = []
+
+    def GlobalAlloc(self, flags, size):
+        self.calls.append(("alloc", flags, size))
+        return 1
+
+    def GlobalLock(self, _handle):
+        self.calls.append("lock")
+        return ctypes.addressof(self.buffer)
+
+    def GlobalUnlock(self, _handle):
+        self.calls.append("unlock")
+        return True
+
+    def GlobalFree(self, _handle):
+        self.calls.append("free")
+        return None
+
+    def written(self, size):
+        return bytes(self.buffer.raw[:size])
+
+
+def test_paste_replaces_the_clipboard_with_unicode_text(monkeypatch):
+    user32, kernel32 = _ClipboardUser32(), _ClipboardKernel32()
+    monkeypatch.setattr(winapps, "_user32", user32)
+    monkeypatch.setattr(winapps, "_kernel32", kernel32)
+
+    winapps._set_clipboard_text("hé\n")
+
+    data = "hé\n".encode("utf-16-le") + b"\x00\x00"
+    assert kernel32.written(len(data)) == data
+    assert user32.calls[0] == "open" and "empty" in user32.calls and "close" in user32.calls
+    assert ("set", winapps.CF_UNICODETEXT, 1) in user32.calls
+    assert "free" not in kernel32.calls  # the system owns the memory after SetClipboardData
+
+
+def test_a_busy_clipboard_is_refused_without_clearing_it(monkeypatch):
+    user32, kernel32 = _ClipboardUser32(opens=False), _ClipboardKernel32()
+    monkeypatch.setattr(winapps, "_user32", user32)
+    monkeypatch.setattr(winapps, "_kernel32", kernel32)
+    monkeypatch.setattr(winapps.time, "sleep", lambda _seconds: None)
+
+    with pytest.raises(winapps.WinAppError) as caught:
+        winapps._set_clipboard_text("hello")
+
+    assert caught.value.code == "CLIPBOARD_BUSY"
+    assert "empty" not in user32.calls and "close" not in user32.calls
+    assert kernel32.calls == []
+
+
+def test_ctrl_v_releases_held_keys_after_a_partial_send(monkeypatch):
+    user32 = _ClipboardUser32()
+    sent = [1]  # Windows accepted only Ctrl-down
+
+    def partial(count, events, _size):
+        user32.calls.append(("partial", count, [events[index].ki.dwFlags for index in range(count)]))
+        return sent.pop(0) if sent else count
+
+    user32.SendInput = partial
+    monkeypatch.setattr(winapps, "_user32", user32)
+
+    with pytest.raises(winapps.WinAppError) as caught:
+        winapps._send_ctrl_v()
+
+    assert caught.value.code == "INPUT_PARTIAL"
+    release = [call for call in user32.calls if call[0] == "partial"][-1]
+    assert release[1] == 3 and all(flags & 0x0002 for flags in release[2])
+
+
+# ── CLI wrapper (read-only commands only) ────────────────────────────────────
+
+def _cli(capsys, argv):
+    code = winapps.main(argv)
+    out = capsys.readouterr().out
+    try:
+        import json
+        payload = json.loads(out)
+    except ValueError:
+        payload = out
+    return code, payload
+
+
+def test_cli_windows_and_capabilities_are_honest_off_windows(capsys):
+    code, payload = _cli(capsys, ["windows"])
+    assert code == 1 and payload["available"] is False and "Windows host" in payload["reason"]
+    code, payload = _cli(capsys, ["capabilities"])
+    assert code == 0 and payload["elevatedTargets"] == "refused"
+    assert payload["input"] == {"path": "dashboard", "arm": "human", "confirm": "every action"}
+
+
+def test_cli_help_and_unknown_commands(capsys):
+    code, payload = _cli(capsys, ["--help"])
+    assert code == 0 and "usage: python console/winapps.py" in payload
+    code, payload = _cli(capsys, ["erase-everything"])
+    assert code == 2 and payload["code"] == "WINAPP_ERROR"
+    code, payload = _cli(capsys, ["audit", "--limit", "many"])
+    assert code == 2 and "--limit" in payload["error"]
+
+
+def test_cli_keeps_the_doctor_flag(capsys):
+    code, payload = _cli(capsys, ["--doctor"])
+    assert code == 1 and payload["elevated"] is None
+
+
+def test_paste_checks_the_target_again_after_the_clipboard_write(monkeypatch):
+    order = []
+    monkeypatch.setattr(winapps, "_verify_input_target", lambda *args: order.append("verify") or "t")
+    monkeypatch.setattr(winapps, "_set_clipboard_text", lambda text: order.append("clipboard"))
+    monkeypatch.setattr(winapps, "_send_ctrl_v", lambda: order.append("send"))
+    winapps._send_paste(1, "hello", "t", None)
+    assert order == ["verify", "clipboard", "verify", "send"]
+
+
+def test_cli_screenshot_needs_windows_and_a_png_name(capsys):
+    code, payload = _cli(capsys, ["screenshot", "1", "shot.png"])
+    assert code == 1 and "Windows host" in payload["error"]
+    assert not os.path.exists("shot.png")

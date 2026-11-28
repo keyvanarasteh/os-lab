@@ -481,7 +481,8 @@ def win_tool_call(name: str, args: dict) -> dict:
                       # The arm state lives in the HTTP console's process; this one would only see its
                       # own (always disarmed) copy, so only the fixed rules are reported, never an owner.
                       "inputGate": {"armedIn": "console", "allowlistRequired": True,
-                                    "confirmForSubmit": True, "agentCanArm": False}})
+                                    "confirmForSubmit": True, "agentCanArm": False,
+                                    "elevatedTargetsRefused": True}})
     if name == "winapps_doctor":
         return _text(winapps_guard.doctor(REPO_ROOT, "agent", tool=name))
     if name == "winapps_audit":

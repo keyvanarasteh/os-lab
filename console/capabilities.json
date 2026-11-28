@@ -378,11 +378,11 @@
           "id": "lab-winapps",
           "lab": "winapps",
           "title": "Windows Apps Lab",
-          "summary": "Read-only mirror of visible desktop applications on this Windows host.",
+          "summary": "Mirror of visible desktop applications on this Windows host, with previewed and confirmed input.",
           "support": {
             "windows": {
               "level": "full",
-              "note": "Uses the current Windows desktop; no input control. Agents see only allowlisted apps and restricted windows are never captured"
+              "note": "Uses the current Windows desktop. A person arms control in the dashboard and every click, key, scroll or paste is previewed and confirmed; agents get read-only tools only."
             },
             "macos": {
               "level": "none",
@@ -392,7 +392,135 @@
               "level": "none",
               "note": "Needs a Windows host"
             }
-          }
+          },
+          "children": [
+            {
+              "id": "winapps-windows",
+              "title": "Window inventory and capture",
+              "support": {
+                "windows": {
+                  "level": "full",
+                  "note": "Visible, captioned windows with app, title, bounds and DPI; PrintWindow capture with a bounded desktop fallback only when the window is not covered"
+                },
+                "macos": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                },
+                "linux": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                }
+              }
+            },
+            {
+              "id": "winapps-stream",
+              "title": "Live mirror stream",
+              "support": {
+                "windows": {
+                  "level": "full",
+                  "note": "Bounded multipart PNG stream, ended by the panic stop or the stream limit; a stalled stream falls back to snapshots"
+                },
+                "macos": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                },
+                "linux": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                }
+              }
+            },
+            {
+              "id": "winapps-elements",
+              "title": "UI Automation controls and diff",
+              "support": {
+                "windows": {
+                  "level": "full",
+                  "note": "Visible, non-password controls with window-relative physical bounds and an added/changed/removed revision diff"
+                },
+                "macos": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                },
+                "linux": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                }
+              }
+            },
+            {
+              "id": "winapps-input",
+              "title": "Previewed input: click, type, key, scroll, paste",
+              "support": {
+                "windows": {
+                  "level": "full",
+                  "note": "Single-owner, ten-minute arm lock; every action is previewed and confirmed, the window is re-read before delivery, pastes need an explicit confirm and replace the clipboard, and input to an elevated window is refused"
+                },
+                "macos": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                },
+                "linux": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                }
+              }
+            },
+            {
+              "id": "winapps-agent",
+              "title": "Read-only MCP tools for agents",
+              "support": {
+                "windows": {
+                  "level": "full",
+                  "note": "Allowlisted apps only, restricted windows never captured, every call and refusal audited; there is no agent arm or input tool"
+                },
+                "macos": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                },
+                "linux": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                }
+              }
+            },
+            {
+              "id": "winapps-deep",
+              "title": "Deep-inspect sessions",
+              "support": {
+                "windows": {
+                  "level": "none",
+                  "note": "Not implemented: the mirror drives UI Automation ids, not an Appium or WinAppDriver session"
+                },
+                "macos": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                },
+                "linux": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                }
+              }
+            },
+            {
+              "id": "winapps-menus",
+              "title": "Menu bar, focused element and child windows",
+              "support": {
+                "windows": {
+                  "level": "none",
+                  "note": "Not implemented for Windows yet"
+                },
+                "macos": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                },
+                "linux": {
+                  "level": "none",
+                  "note": "Needs a Windows host"
+                }
+              }
+            }
+          ]
         },
         {
           "id": "lab-linux",

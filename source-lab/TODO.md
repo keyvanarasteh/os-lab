@@ -122,5 +122,5 @@ These items are not already shipped features and must not be confused with parit
 
 - [ ] NEXT-01: Decide platform-specific overview/targets/evidence navigation and new datasets/crawlers for userscripts, desktop/mobile applications, MCP servers and own repositories.
 - [ ] NEXT-02: Add real native collection workflows and the research-only Windows memory/IAT/EAT, Apple IMP/prologue and Android process/ART checks with authorized targets and provenance.
-- [ ] NEXT-03: Regenerate Brain/Pipeline data reproducibly or replace snapshots with generated maps.
+- [x] NEXT-03: Regenerate Brain/Pipeline data reproducibly or replace snapshots with generated maps. Done for Pipeline: `source-lab/scripts/build_reference_data.py --write/--check` replaces the unused hand-made graph with a deterministic engine map (modules, symbols, imports, digest) and CI fails on drift. Brain stays operator-provided by design; it ships no bundled snapshot to regenerate.
 - [ ] NEXT-04: If remote deployment is requested later, design authenticated access; external upstream gates do not transfer automatically.

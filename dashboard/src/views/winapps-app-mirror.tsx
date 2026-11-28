@@ -132,6 +132,7 @@ type PendingAction =
     deltaY: number;
   })
   | (WinActionBinding & { kind: "type"; text: string })
+  | (WinActionBinding & { kind: "paste"; text: string })
   | (WinActionBinding & { kind: "key"; key: WinInputKey });
 
 function actionId(): string {
@@ -328,6 +329,7 @@ export function WinAppsPanel() {
   const [query, setQuery] = useState("");
   const [mouseAction, setMouseAction] = useState<MouseAction>("click");
   const [scrollDeltaY, setScrollDeltaY] = useState(120);
+  const [pasteText, setPasteText] = useState("");
   const [searchResult, setSearchResult] = useState<{
     windowId: number; windowToken: string; revision: string; query: string; hits: WinElement[];
   } | null>(null);
@@ -758,7 +760,7 @@ export function WinAppsPanel() {
     }
   };
 
-  const previewInput = async (kind: "type" | "key") => {
+  const previewInput = async (kind: "type" | "paste" | "key") => {
     if (!selected) return;
     const targetWindow = selected;
     setPreviewBusy(true);
@@ -774,9 +776,9 @@ export function WinAppsPanel() {
       const element = snapshot.elements.find((candidate) => candidate.focused && candidate.enabled);
       if (!element) throw new Error("Focus a visible UI Automation control before previewing keyboard input.");
       const binding = actionBinding(snapshot, element);
-      setPending(kind === "type"
-        ? { ...binding, kind, text: inputText }
-        : { ...binding, kind, key: inputKey });
+      setPending(kind === "key"
+        ? { ...binding, kind, key: inputKey }
+        : { ...binding, kind, text: kind === "paste" ? pasteText : inputText });
     } catch (e) {
       setActionError(message(e));
     } finally {
@@ -808,6 +810,10 @@ export function WinAppsPanel() {
       } else if (pending.kind === "type") {
         await api.winappsInput({
           ...binding, kind: "type", text: pending.text
+        });
+      } else if (pending.kind === "paste") {
+        await api.winappsInput({
+          ...binding, kind: "paste", text: pending.text
         });
       } else {
         await api.winappsInput({
@@ -1036,6 +1042,17 @@ export function WinAppsPanel() {
                 Preview text
               </button>
             </div>
+            <Field label="Text to paste">
+              <textarea className="iux-input min-h-20" value={pasteText} maxLength={2000} aria-label="Text to paste"
+                onChange={(event) => setPasteText(event.target.value)} />
+            </Field>
+            <div className="flex items-end justify-between gap-2">
+              <p className="text-xs text-(--iux-muted-foreground)">A paste replaces this computer’s clipboard and needs confirmation.</p>
+              <button type="button" className="iux-btn shrink-0" data-variant="outline"
+                disabled={!pasteText.length || previewBusy} onClick={() => void previewInput("paste")}>
+                Preview paste
+              </button>
+            </div>
             <div className="flex items-end gap-2">
               <Field label="Key to press">
                 <select className="iux-input" value={inputKey} aria-label="Key to press"
@@ -1177,6 +1194,8 @@ export function WinAppsPanel() {
             </>
           ) : pending.kind === "type" ? (
             <span>Type this text into the focused control</span>
+          ) : pending.kind === "paste" ? (
+            <span>Paste this text into the focused control</span>
           ) : (
             <><span>Press key</span> <code>{pending.key}</code></>
           )}
@@ -1184,8 +1203,11 @@ export function WinAppsPanel() {
         {pending.kind === "click" && pending.action === "scroll" ? (
           <p className="text-xs">{`Scroll delta: ${pending.deltaY}`}</p>
         ) : null}
-        {pending.kind === "type" ? (
+        {pending.kind === "type" || pending.kind === "paste" ? (
           <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-md border border-(--iux-border) p-3 text-xs">{pending.text}</pre>
+        ) : null}
+        {pending.kind === "paste" ? (
+          <p className="text-xs text-(--iux-danger)">A paste can overwrite an existing value, and it replaces this computer’s clipboard.</p>
         ) : null}
         {pending.kind === "key" && pending.key === "enter" ? (
           <p className="text-xs text-(--iux-danger)">Enter can submit forms or send messages. Confirm only if that is intended.</p>
