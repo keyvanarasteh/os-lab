@@ -80,6 +80,11 @@ function portfolioOf(...domains: WebSecDomain[]): WebSecPortfolio {
   return { action: "status", path: "/tmp/websec/storage/portfolio.json", count: domains.length, domains };
 }
 
+const cveStatus = {
+  ready: false, reasons: [], domains: 0, components: 0, configError: "", store: { records: 0 },
+  sync: { sources: [] }, job: { state: "idle" }, schedule: { enabled: false, hours: 24 }
+};
+
 const notifications = {
   config: {
     enabled: true,
@@ -109,6 +114,8 @@ async function mockBase(page: Page, value: WebSecPortfolio) {
   await page.route("**/api/websec/preferences", (route) => route.fulfill({ json: { preferences, configError: null, version: 1 } }));
   await page.route("**/api/websec/portfolio", (route) => route.fulfill({ json: value }));
   await page.route("**/api/websec/notifications*", (route) => route.fulfill({ json: notifications }));
+  await page.route("**/api/websec/cve/status", (route) => route.fulfill({ json: cveStatus }));
+  await page.route("**/api/websec/cve/matches", (route) => route.fulfill({ json: { matches: [], count: 0 } }));
 }
 
 async function openRows(page: Page) {
@@ -250,6 +257,7 @@ test("every workbench row, Domains included, is listed and opens", async ({ page
     ["Monitor", "Monitor these targets"],
     ["Notifications", "Send notifications"],
     ["Inbox", "Acknowledge all"],
+    ["Vulnerabilities", "Sync advisories"],
     ["Bulk validation", "Targets file"],
     ["History", "No scans yet."],
     ["Catalogue", "Nmap Zero Day Scan"],

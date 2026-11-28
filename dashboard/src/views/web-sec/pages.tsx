@@ -46,6 +46,7 @@ import { GuideModal } from "./guides";
 import { ComparePanel, regressed, runLabel } from "./compare";
 import { intervalLabel, MonitorBanner, MonitorPanel } from "./monitor";
 import { DomainsPanel } from "./domains";
+import { CvePanel } from "./cve";
 import { InboxPanel, NotificationsPanel } from "./notifications";
 import { portfolioApi, type WebSecPortfolio } from "./portfolio-client";
 import { HistoryPanel } from "./history";
@@ -1209,8 +1210,11 @@ export default function WebSecLabPage() {
               onInspect={(host) => { setTarget(host); openRow("websec-domains"); }} />
           </CareRow>
 
-          <CareRow
-            id="websec-bulk" title="Bulk validation" summary={bulkSummary}>
+          <CareRow id="websec-cve" title="Vulnerabilities" summary={<span>Advisories matched to your stack</span>}>
+            <CvePanel onChanged={() => setNotifyReload((value) => value + 1)} />
+          </CareRow>
+
+          <CareRow id="websec-bulk" title="Bulk validation" summary={bulkSummary}>
             <div className="flex flex-wrap items-end gap-3 text-sm">
               <label className="flex min-w-0 flex-col gap-1">
                 <span className="text-(--iux-muted-foreground)">Targets file</span>
