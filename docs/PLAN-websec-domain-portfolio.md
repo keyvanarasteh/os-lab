@@ -85,17 +85,22 @@ its own interval and thresholds:
 
 | Check | Engine source | Default schedule | Signals |
 |---|---|---|---|
-| Certificate expiry, chain, protocol, key size | `tls_health`, `ssl_san` | daily | expires in 30/14/7/1 days, chain broken, TLS < 1.2 |
+| Certificate expiry, chain, key size | `ssl_san` (one handshake) | daily | expires in 30/14/7/1 days, chain broken, key < 2048 bit |
+| TLS protocol versions | `tls_health`* | weekly | TLS < 1.2 accepted, no TLS 1.3 |
 | Domain registration expiry, registrar lock, status | `domain_info` (WHOIS) + new RDAP client | weekly; daily under 30 days | expires in 60/30/7 days, `clientTransferProhibited` missing, status change |
 | DNS health, CAA, DNSSEC, email auth | `dns_health`, `email_security` | daily | record removed, DMARC weakened, SPF `+all` |
 | Security headers and cookies | `security_analysis`, `cookies_cors` | daily | regression against the last run |
-| Exposed files, source maps, secrets | `exposed_files`*, `content_scan` | daily | any new exposure (critical) |
+| Secrets, source maps, DOM sinks in served pages | `content_scan` | daily | any new exposure (critical when a secret is served) |
+| Exposed standard files | `exposed_files`* | weekly | any new exposure (critical) |
 | Vulnerable JS libraries | `js_library_vulns` | daily | new advisory for a loaded version |
 | Subdomain takeover, origin exposure | `subdomain_takeover`, `origin_exposure` | weekly | new dangling CNAME |
 | Lookalike domains | `lookalike_domains` | weekly | new registration |
 | Open ports | `port_exposure`* | weekly | new open service |
 
-\* intrusive: only on verified domains with `activeAuthorized: true`.
+\* intrusive: only on verified domains with `activeAuthorized: true`. `tls_health`
+completes handshakes for every protocol version and `exposed_files` asks for ten
+paths once; both are registered `active=True` in the engine, so a scheduled run
+must hold them back exactly like a manual scan without `--active`.
 
 - **WSD-06 RDAP client**: allowlisted like crt.sh/NVD (written reason in
   `knowledge/scope-and-authorization.md`), registry-bootstrap lookup, WHOIS fallback.
@@ -150,6 +155,63 @@ crawls public advisory sources rather than a target:
   triage tool (`not affected` / `accepted risk`, with `confirm: true`).
 - **CVE-09 tests**: fixture feeds for each source, matching edge cases (CPE wildcards,
   semver vs. distro versions), no network in tests.
+
+## Checked against the code (P0)
+
+Read on 2026-11-28 at `1ac3121b1`. The module ids in Phase 2 all exist
+(`catalog.py` loads 16 checks and 13 plugins), but four assumptions did not
+survive the read and the table above now says what the code does.
+
+| Assumption | What the code says | Where it landed |
+|---|---|---|
+| Certificate expiry, protocol and key size come from `tls_health` + `ssl_san` | `tls_health` is `active=True` (it completes a handshake per version); only `ssl_san` is passive. Splitting the row keeps the daily certificate check passive. | Phase 2 table; WSD-07 evaluates `ssl_san`'s `days_left`, `not_after` and `bits` |
+| `exposed_files` and `content_scan` share one row | `exposed_files` is `active=True`; `content_scan` reads pages the crawl already fetched and is passive. They now have separate rows and schedules. | Phase 2 table |
+| `domain_info` already reports 60/30/7 | It hardcodes 30 and 90 days and calls `datetime.now()`; the signal needs an injected clock and the lab's 60/30/7 ladder. Its WHOIS parsing is reused, not its thresholds. | WSD-07, `websec/signals.py` |
+| A scan names component versions | `web_technologies` yields `{name, kind, evidence}` — a version appears only inside `server`, `powered_by` or an evidence string; `js_library_vulns` yields `{library, version, fixed, reference, severity}`. | The inventory schema parses banners and keeps `evidence` (CVE-05 quotes it) |
+
+Further constraints the plan now carries:
+
+- **Python floor is 3.9** (`web-sec/engine/pyproject.toml`), so engine code stays
+  standard-library only and avoids 3.10+ syntax; CI runs 3.11.
+- **`Context.infra()` allowlists exactly three hosts** and lives in `context.py`, an
+  existing file owned by #422. The RDAP client therefore ships as a new transport
+  with its own guard (P3) and is wired into `INFRA_HOSTS` after #422 (P4).
+- **Storage** is `config.default_storage()` (`$WEBSEC_STORAGE` aware, 0700, with
+  `history/`, `reports/`, `scans/`); `portfolio.json` belongs there beside
+  `monitor.json` and `preferences.json`.
+- **The monitor already has the state shape** the scheduler extends: `monitor.json`
+  is `{version, config, state}`, `due_targets()` skips a target until its interval
+  elapsed, and `tick()` writes only when the state changed. `MAX_TARGETS` is 10 there;
+  the portfolio allows 200 domains, so per-check due times move to the portfolio
+  store rather than widening `monitor.json`.
+- **NVD is already reachable** through `Context.infra()` for
+  `port_exposure --cve-lookup`. CVE-01 reuses the same host and takes the API key as
+  an argument; the key never enters the store, a log line or an MCP result.
+- **Native notifications exist** (`notify.send_all(events, enabled=…)`); Phase 3
+  adds channels beside it rather than replacing it.
+
+### The stack inventory schema
+
+`websec/inventory.py` (new file, covered by `tests/test_inventory.py`) is the one
+record WSD-03 writes and CVE-03 reads:
+
+```json
+{"product": "nginx", "name": "Nginx", "vendor": "nginx", "version": "1.24.0",
+ "kind": "server", "source": "web_technologies", "evidence": "server: nginx/1.24.0",
+ "at": "2026-12-01T10:00:00Z", "cpe": "", "purl": ""}
+```
+
+- `product` is the stable slug; `name` is what the source said. `kind` is one of
+  server, framework, cms, language, runtime, cdn, hosting, database, library,
+  analytics, monitoring, support, os, service.
+- Detected components carry a scan-module `source` (`web_technologies`,
+  `js_library_vulns`, `headers`, `banner`) and never a CPE or purl. Declared
+  components carry `source: "declared"` and at least one of version, CPE 2.3 or
+  purl; that is the owner's correction and the next scan cannot overwrite it.
+- `evidence` is the bounded text the version was seen in, which CVE-05 quotes;
+  `at` is the observation time. `from_report()` reads only `ok` module outcomes.
+- `split_cpe()` and `split_purl()` turn a declared identity into the fields the
+  matcher needs, so CVE-03 never re-parses strings.
 
 ## Out of scope
 

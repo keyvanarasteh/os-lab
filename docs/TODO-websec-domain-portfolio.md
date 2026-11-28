@@ -51,7 +51,7 @@ engine + console + dashboard + MCP + tests (one-click standard), in its own PR.
 
 Batches, file ownership and percentages are in the plan under "Parallel implementation".
 
-- [ ] P0. Verify the plan; shared stack inventory schema (5%)
+- [x] P0. Verify the plan; shared stack inventory schema (5%)
 - [ ] P1. CVE-01, 02, 06, 09 (25%)
 - [ ] P2. CVE-03, 04 (35%)
 - [ ] P3. New engine modules: portfolio store, RDAP, expiry and signal evaluation (45%)
@@ -60,3 +60,13 @@ Batches, file ownership and percentages are in the plan under "Parallel implemen
 - [ ] P6. After #422: WSD-12–16 (82%)
 - [ ] P7. After #422: CVE-05, 07, 08 and lab integration (95%)
 - [ ] P8. Docs, translations, scope entries, CI (100%)
+
+## Progress log
+
+- **P0 — done 2026-11-28 (5%).** Plan checked against `1ac3121b1`; the Phase 2
+table split `tls_health` (intrusive) from `ssl_san` (passive) and `exposed_files`
+from `content_scan`, `domain_info`'s 30/90-day hardcoding replaced by the 60/30/7
+ladder with an injected clock, and the “a scan names versions” assumption replaced
+by banner parsing. Schema: `web-sec/engine/websec/inventory.py`, tests
+`web-sec/engine/tests/test_inventory.py` (18 cases). Unverified: nothing runtime;
+this batch adds no endpoint, so no console or dashboard check applies yet.
