@@ -158,3 +158,37 @@ def test_busy_work_lists_running_lab_and_cleanup_jobs():
     assert [item["id"] for item in busy] == ["a", "c"]
     assert busy[1]["progress"] == 0.25
     assert app_update.busy_work([], []) == []
+
+
+def test_a_mac_disk_image_is_mounted_opened_and_reported(monkeypatch):
+    import plistlib
+    import subprocess
+
+    calls = []
+    plist = plistlib.dumps({"system-entities": [{"dev-entry": "/dev/disk9"}, {"mount-point": "/Volumes/os-lab"}]})
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=plist)
+
+    monkeypatch.setattr(app_update.sys, "platform", "darwin")
+    monkeypatch.setattr(app_update.subprocess, "run", run)
+    assert app_update.default_opener("/tmp/os-lab.dmg", "dmg") == "/Volumes/os-lab"
+    assert calls == [["hdiutil", "attach", "-plist", "/tmp/os-lab.dmg"], ["open", "/Volumes/os-lab"]]
+
+
+def test_an_image_that_will_not_mount_is_still_opened(monkeypatch):
+    import subprocess
+
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if argv[0] == "hdiutil":
+            raise subprocess.CalledProcessError(1, argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(app_update.sys, "platform", "darwin")
+    monkeypatch.setattr(app_update.subprocess, "run", run)
+    assert app_update.default_opener("/tmp/os-lab.dmg", "dmg") == "/tmp/os-lab.dmg"
+    assert calls[-1] == ["open", "/tmp/os-lab.dmg"]

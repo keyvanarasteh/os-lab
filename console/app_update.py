@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -174,10 +175,28 @@ def _check_url(url: str) -> None:
         raise AppUpdateError("The update URL is not on the os-lab release downloads.")
 
 
-def default_opener(path: str, kind: str) -> None:
-    """Hand a verified installer to the operating system (never runs it directly)."""
+def attach_disk_image(path: str) -> Optional[str]:
+    """Mount a disk image and return its volume folder, or ``None`` when that fails."""
+    try:
+        done = subprocess.run(["hdiutil", "attach", "-plist", path], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, check=True)
+        entities = plistlib.loads(done.stdout).get("system-entities", [])
+    except (OSError, subprocess.SubprocessError, ValueError, plistlib.InvalidFileException):
+        return None
+    return next((item["mount-point"] for item in entities if item.get("mount-point")), None)
+
+
+def default_opener(path: str, kind: str) -> Optional[str]:
+    """Hand a verified installer to the operating system (never runs it directly).
+
+    Returns what the desktop app should bring to the front after it quits: on
+    macOS the installer's mounted volume, elsewhere nothing.
+    """
     if sys.platform == "darwin":
-        subprocess.run(["open", path], check=False)
+        # Mounted here so the volume is ready, and known, before the app closes.
+        target = (attach_disk_image(path) if kind == "dmg" else None) or path
+        subprocess.run(["open", target], check=False)
+        return target
     elif os.name == "nt":
         os.startfile(path)  # type: ignore[attr-defined]
     elif sys.platform.startswith("linux"):
@@ -185,6 +204,7 @@ def default_opener(path: str, kind: str) -> None:
         subprocess.run(["xdg-open", target], check=False)
     else:
         raise AppUpdateError("Opening installers is not supported on this platform.")
+    return None
 
 
 class AppUpdateStore:
@@ -195,7 +215,7 @@ class AppUpdateStore:
         version: Optional[str] = None,
         feed_url: Optional[str] = None,
         fetch: Optional[Callable[[str, int], bytes]] = None,
-        opener: Optional[Callable[[str, str], None]] = None,
+        opener: Optional[Callable[[str, str], Optional[str]]] = None,
         download_dir: Optional[str] = None,
         download: Optional[Callable[..., bytes]] = None,
     ) -> None:
@@ -331,9 +351,9 @@ class AppUpdateStore:
             with self._lock:
                 self._install = {"phase": "opening", "error": None, "path": path, "version": self._latest,
                                  "received": len(data), "total": len(data)}
-            self.opener(path, self.kind)
+            reveal = self.opener(path, self.kind)
             with self._lock:
-                self._install = {"phase": "done", "error": None, "path": path, "version": self._latest,
+                self._install = {"phase": "done", "error": None, "path": path, "version": self._latest, "reveal": reveal,
                                  "received": len(data), "total": len(data), "openedAt": int(time.time())}
         except Exception as error:  # a failed update must never crash the console
             with self._lock:

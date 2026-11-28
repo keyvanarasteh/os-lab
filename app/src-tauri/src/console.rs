@@ -279,6 +279,18 @@ pub fn may_quit_for_update(state: &serde_json::Value, force: bool) -> bool {
     opened && (force || idle)
 }
 
+/// The opened installer the app brings to the front once it has quit: a mounted volume or a disk
+/// image. Anything else, an application inside a volume included, is ignored.
+pub fn installer_to_reveal(state: &serde_json::Value) -> Option<PathBuf> {
+    let path = PathBuf::from(state.pointer("/install/reveal")?.as_str()?);
+    if !path.is_absolute() || path.components().any(|part| part == std::path::Component::ParentDir) {
+        return None;
+    }
+    let volume = path.parent() == Some(Path::new("/Volumes")) && path.extension().is_none_or(|e| e != "app");
+    let image = path.extension().is_some_and(|e| e == "dmg");
+    (volume || image).then_some(path)
+}
+
 /// The first Python supported by every bundled lab. On Windows the `py` launcher comes first.
 pub fn find_python(data_dir: &Path) -> Result<String, String> {
     let managed = crate::python_runtime::saved_python(data_dir);
@@ -401,6 +413,18 @@ mod tests {
         assert!(may_quit_for_update(&opened_busy, true));
         assert!(!may_quit_for_update(&downloading, true));
         assert!(!may_quit_for_update(&serde_json::json!({}), true));
+    }
+
+    #[test]
+    fn only_an_installer_volume_or_image_is_brought_forward() {
+        let state = |path: &str| serde_json::json!({"install": {"reveal": path}});
+        for path in ["/Volumes/os-lab 1", "/Users/me/.oslab/app-updates/os-lab.dmg"] {
+            assert_eq!(installer_to_reveal(&state(path)), Some(PathBuf::from(path)), "{path}");
+        }
+        for path in ["/Volumes", "/Volumes/x/os-lab.app", "/Volumes/os-lab.app", "/Volumes/../bin", "os-lab.dmg", "/bin/sh"] {
+            assert_eq!(installer_to_reveal(&state(path)), None, "{path}");
+        }
+        assert_eq!(installer_to_reveal(&serde_json::json!({"install": {"reveal": null}})), None);
     }
 
     #[test]

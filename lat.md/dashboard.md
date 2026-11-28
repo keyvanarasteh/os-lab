@@ -352,3 +352,7 @@ Close now adds `?force=1`; Don't close stops the flow. The desktop app handles t
 its own window ([[app/src-tauri/src/lib.rs#quit_for_update]]): it asks the console again and quits
 only when the installer was opened and, unless forced, nothing is busy
 ([[app/src-tauri/src/console.rs#may_quit_for_update]]). The console child stops on exit as usual.
+
+On macOS the console mounts the disk image and reports its volume as `install.reveal`. Before
+quitting, the app leaves a small helper that opens that volume again once the app is gone, so the
+installer ends up in front ([[app/src-tauri/src/console.rs#installer_to_reveal]]).
