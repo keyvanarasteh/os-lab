@@ -139,6 +139,11 @@ def _error(message: str) -> None:
     sys.stderr.write(message if message.endswith("\n") else message + "\n")
 
 
+def _scope_guard():
+    """The repository guard. A test replaces this; nothing in the CLI can disable it."""
+    return Guard()
+
+
 def status(as_json: bool = False) -> int:
     modules = _load_catalogue()
     storage = default_storage()
@@ -636,6 +641,162 @@ def monitor_command(args) -> int:
     return 0
 
 
+def _portfolio_lines(payload) -> str:
+    """The human view of a portfolio payload: one line per domain, flags in words."""
+    domains = payload.get("domains")
+    if isinstance(domains, list) and "action" in payload:
+        if not domains:
+            return "the portfolio is empty; add a domain with `portfolio add HOST`"
+        lines = [f"{len(domains)} domain(s) in {payload.get('path') or 'the portfolio'}"]
+        for entry in domains:
+            flags = []
+            if entry.get("verified"):
+                flags.append("verified")
+            if entry.get("activeAuthorized"):
+                flags.append("active")
+            enabled = [name for name, check in (entry.get("checks") or {}).items()
+                       if isinstance(check, dict) and check.get("enabled")]
+            label = entry.get("label") or entry.get("host")
+            lines.append(f"  {entry.get('host')}  {label} · {entry.get('environment')} · "
+                         f"{len(enabled)} check(s) · {' '.join(flags) or 'unverified'}")
+        return "\n".join(lines)
+    domain = payload.get("domain")
+    if isinstance(domain, dict):
+        state = "verified" if domain.get("verified") else "unverified"
+        active = "intrusive on" if domain.get("activeAuthorized") else "passive only"
+        return (f"{domain.get('host')} · {domain.get('label')} · {domain.get('environment')} · "
+                f"{state} · {active} · stack {len((domain.get('stack') or {}).get('detected') or [])}"
+                f"+{len((domain.get('stack') or {}).get('declared') or [])}")
+    if "removed" in payload:
+        return f"removed {payload['removed']} from the portfolio"
+    if "proof" in payload:
+        proof = payload["proof"]
+        return (f"publish this proof at {proof['location']}:\n  {proof['value']}\n"
+                f"{proof['instruction']}")
+    if "verified" in payload:
+        if payload["verified"]:
+            return f"{payload['host']} is verified through {payload['method']} ({payload['location']})"
+        return (f"{payload['host']} is not verified yet: {payload.get('reason') or 'no reason given'}"
+                f" ({payload['location']})")
+    if "added" in payload and "refused" in payload:
+        lines = [f"imported: {payload['added']} added, {payload['merged']} merged, "
+                 f"{len(payload['refused'])} refused"]
+        for refusal in payload["refused"][:10]:
+            lines.append(f"  refused {refusal.get('host')}: {refusal.get('reason')}")
+        return "\n".join(lines)
+    if "components" in payload:
+        return f"{payload['host']}: {payload['components']} component(s) recorded as detected"
+    return json.dumps(payload, indent=2, ensure_ascii=False)
+
+
+def portfolio_command(args) -> int:
+    """list | add | update | remove | show | import | verify | record: the domain portfolio."""
+    from . import inventory, portfolio, verify
+    action = args.action
+    try:
+        if action == "list":
+            domains = portfolio.list_domains()
+            payload = {"action": "list", "path": portfolio.default_path(), "domains": domains,
+                       "count": len(domains)}
+        elif action == "show":
+            if not args.host:
+                _error("portfolio show needs a host")
+                return 2
+            domain = portfolio.get(args.host)
+            if domain is None:
+                _error(f"{args.host} is not in the portfolio")
+                return 2
+            payload = {"action": "show", "domain": domain}
+        elif action in ("add", "update"):
+            if not args.host:
+                _error(f"portfolio {action} needs a host")
+                return 2
+            patch = {key: value for key, value in (
+                ("label", args.label), ("environment", args.environment),
+                ("owner", args.owner), ("notes", args.notes)) if value is not None}
+            if args.tags is not None:
+                patch["tags"] = args.tags
+            if action == "add":
+                domain = portfolio.add({"host": args.host, **patch}, guard=_scope_guard())
+            else:
+                domain = portfolio.update(args.host, patch)
+            payload = {"action": action, "domain": domain}
+        elif action == "remove":
+            if not args.host:
+                _error("portfolio remove needs a host")
+                return 2
+            portfolio.remove(args.host)
+            payload = {"action": "remove", "removed": portfolio.normalize_target(args.host)}
+        elif action == "import":
+            if args.source == "csv":
+                if not args.file:
+                    _error("portfolio import --from csv needs --file")
+                    return 2
+                domains = portfolio.from_csv(_read_text(args.file))
+            elif args.source == "monitor":
+                from . import monitor
+                targets = (monitor.status().get("config") or {}).get("targets") or []
+                domains = portfolio.from_monitor(str(target) for target in targets)
+            else:
+                from . import scope as scope_module
+                manifest = scope_module.load_guard_module().load_scope()
+                hosts = [rule for rule, name in getattr(manifest, "hostnames", ()) or ()
+                         if not str(name).startswith(".")]
+                domains = portfolio.from_scope(hosts)
+            report = portfolio.import_domains(domains, guard=_scope_guard())
+            payload = {"action": "import", **report}
+        elif action == "verify":
+            if not args.host:
+                _error("portfolio verify needs a host")
+                return 2
+            if not args.check:
+                payload = {"action": "verify", "proof": verify.proof(args.host, args.method)}
+            else:
+                if not args.value:
+                    _error("portfolio verify --check needs --value (the string you published)")
+                    return 2
+                result = verify.verify(args.host, args.value, args.method)
+                payload = {"action": "verify", **result}
+        else:
+            if not args.host or not args.report:
+                _error("portfolio record needs a host and --report FILE")
+                return 2
+            if not os.path.isfile(args.report) or os.path.getsize(args.report) > MAX_DOCUMENT:
+                _error(f"{args.report} is not a readable Web Sec Lab JSON report")
+                return 2
+            with open(args.report, encoding="utf-8") as handle:
+                document = json.load(handle)
+            components = 0
+            for component in inventory.from_report(document):
+                portfolio.add_component(args.host, component, "detected")
+                components += 1
+            payload = {"action": "record", "host": portfolio.normalize_target(args.host),
+                       "components": components}
+    except portfolio.PortfolioError as exc:
+        _error(str(exc))
+        return 2
+    except ScopeRefused as exc:
+        _error(f"refused: {exc.reason}")
+        return 2
+    except (OSError, ValueError) as exc:
+        _error(f"the portfolio could not be read or written: {exc}")
+        return 1
+    if args.json:
+        _print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+    _print(_portfolio_lines(payload))
+    return 0
+
+
+def _read_text(path: str) -> str:
+    if not os.path.isfile(path):
+        raise ValueError(f"{path} is not a file")
+    if os.path.getsize(path) > MAX_DOCUMENT:
+        raise ValueError(f"{path} is larger than 4 MiB")
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
 def guides_command(args) -> int:
     from .guides import guides
     payload = guides()
@@ -796,6 +957,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_monitor.add_argument("--force", action="store_true", help="with tick: scan every target now")
     p_monitor.add_argument("--json", action="store_true")
     p_monitor.set_defaults(func=monitor_command)
+
+    p_portfolio = sub.add_parser("portfolio", help="the domains an owner is responsible for")
+    p_portfolio.add_argument("action",
+                             choices=("list", "show", "add", "update", "remove", "import",
+                                      "verify", "record"))
+    p_portfolio.add_argument("host", nargs="?", help="a bare host name")
+    p_portfolio.add_argument("--label", default=None)
+    p_portfolio.add_argument("--environment", default=None,
+                             choices=("production", "staging", "development", "internal"))
+    p_portfolio.add_argument("--owner", default=None)
+    p_portfolio.add_argument("--tags", default=None, help="comma-separated tags")
+    p_portfolio.add_argument("--notes", default=None)
+    p_portfolio.add_argument("--from", dest="source", default="scope",
+                             choices=("scope", "csv", "monitor"), help="with import")
+    p_portfolio.add_argument("--file", default=None, help="with import --from csv")
+    p_portfolio.add_argument("--method", default="dns-txt", choices=("dns-txt", "well-known"),
+                             help="with verify")
+    p_portfolio.add_argument("--value", default=None,
+                             help="with verify --check: the value you published")
+    p_portfolio.add_argument("--check", action="store_true", help="with verify: look it up now")
+    p_portfolio.add_argument("--report", default=None,
+                             help="with record: a stored Web Sec Lab JSON report")
+    p_portfolio.add_argument("--json", action="store_true")
+    p_portfolio.set_defaults(func=portfolio_command)
 
     p_guides = sub.add_parser("guides", help="the SecOps guides behind each check")
     p_guides.add_argument("--json", action="store_true")

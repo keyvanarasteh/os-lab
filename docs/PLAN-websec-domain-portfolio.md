@@ -239,7 +239,7 @@ Lab and #423 the other labs at the same time.
 | P1 | CVE-01, 02, 06, 09: `cve-lab/engine`, sources, normalised records, bounded store, offline fixtures | now | 5 → 25 | done 2026-11-28 |
 | P2 | CVE-03, 04: matching and priority as pure code over the inventory schema | now | 25 → 35 | done 2026-11-28 |
 | P3 | New engine modules only: portfolio store (WSD-01), RDAP client (WSD-06), expiry and signal evaluation (WSD-07, 11), with injected transports and clocks | now | 35 → 45 | done 2026-11-28 |
-| P4 | Merge #422, then wire portfolio, ownership, inventory and import: WSD-01 CLI, 02–05; RDAP allowlist | after #422 | 45 → 60 | not started |
+| P4 | Merge #422, then wire portfolio, ownership, inventory and import: WSD-01 CLI, 02–05; RDAP allowlist | after #422 | 45 → 60 | partly 2026-11-28: CLI, verification, import and record done; console, MCP and workbench pending |
 | P5 | Scheduler, timeline, "test everything": WSD-08–10 | after #422 | 60 → 70 | not started |
 | P6 | Notifications: WSD-12–16 | after #422 | 70 → 82 | not started |
 | P7 | CVE Lab console, readiness, bundle, dashboard, warnings and MCP: CVE-05, 07, 08 | after #422 | 82 → 95 | not started |
