@@ -110,3 +110,71 @@ automatic setup and the grant covers only this computer.
 
 Domain portfolio, scheduled portfolio checks and the CVE Lab are planned separately
 in #336.
+
+## Part B: every Web Sec feature in MCP
+
+Added on 2026-11-28 at the owner's request. Start after Part A (fixes 1–16) is done,
+in the same branch and PR. Part B has its own 0–100 scale; Part A percentages are
+unchanged. The goal is that every lab feature is usable through the os-lab MCP server,
+with a widget or MCP App wherever a person needs to see or decide something.
+
+### Current state (read from code, not tried in a UI host)
+
+`console/mcp_websec.py` already has 22 `websec_*` tools, three widgets (status,
+review, report), one app (workbench) and the `websec_scoped_scan` prompt.
+
+| # | Gap | Evidence |
+|---|-----|----------|
+| G1 | Scan options `cveLookup`, `timeout` and `deadline` are not reachable | the console accepts them (`PAYLOAD_KEYS`); `SCAN` and `_scan_payload` omit them |
+| G2 | PDF and DOCX reports are not reachable | `websec_report` lists five text formats; the console has `binary_report` |
+| G3 | No tool for plugins and their load errors, or for doctor and setup | `WebSecAPI.plugins`, engine `doctor` and `setup` |
+| G4 | Scope contents cannot be read | no scope tool; `/api/websec/scope` returns only readiness. Fix 6 adds the data |
+| G5 | CLI-only features: scan diff, severity gate and baseline, report cover fields, bulk CSV and concurrency, compare gate | `web-sec/engine/websec/cli.py#build_parser`; the console does not accept them |
+| G6 | The workbench app always shows "No runs yet" | it reads `runs`, `items` or `history`; the engine returns `entries` |
+| G7 | The status widget shows empty scope and storage and no requirements | it reads `scope`, `summary` and a storage object; status returns `requirements`, `reasons` and a storage path |
+| G8 | The review widget hides a scope refusal and which checks will run | it ignores `scope.allowed`, `runs` and `note` |
+| G9 | The report widget prints raw text and cuts it at 12,000 characters without saying so | `console/mcp_widgets/websec/report.html` |
+| G10 | The workbench app uses `alert()` and prints preferences as raw JSON | `console/mcp_apps/websec/workbench.html`; sandboxed frames may block dialogs |
+| G11 | No widget for history, compare, job, bulk, monitor, stats, catalogue, guides, preferences or run management | `console/mcp_widgets/websec/` |
+| G12 | `websec_scan`, `websec_bulk` and `websec_monitor_run` declare `openWorldHint: false` although they contact targets | annotation loop in `console/mcp_websec.py` |
+| G13 | Verification says widgets and apps are `verified` despite G6–G8 | `console/mcp_verification.json` |
+
+### Rules
+
+- Same console API, engine and scope guard as the dashboard; no second implementation.
+- Tools take typed values only: never a path, URL, command or file content. CLI
+  options that take paths (`--scope`, `--out`, `--progress`, bulk file) stay out.
+- No MCP tool adds to or edits the scope. Scope is read-only over MCP.
+- `confirm: true` stays required for intrusive scans and deletions. A widget button
+  never sets it without a visible confirmation of what will happen.
+- Every tool keeps a useful text result for hosts without UI.
+- Widgets are self-contained (empty CSP domains), escape all scanned data (it comes
+  from untrusted targets), follow host theme variables, work at narrow width, and
+  show loading, empty, refused and error states.
+- Keep `macos_task` refusing `websec_*` tools.
+
+### Batches
+
+The percentage is cumulative within Part B. Each batch ends with tests, a commit and a
+push.
+
+| Batch | Features | Tools | Widgets and apps | % |
+|-------|----------|-------|------------------|---|
+| B0 | Inventory and contract | Feature matrix: every dashboard row, console route and CLI command mapped to a tool, a UI and a test; fix G12; reset G13 to `pending` | Shared escaping, state and theme helpers; test fixtures taken from real engine output | 0 → 10 |
+| B1 | Readiness, setup, scope | status; add doctor, setup, scope read, plugins (G3, G4) | Fix status (G7); setup view | 10 → 22 |
+| B2 | Catalogue, guides, preferences | existing tools | Catalogue, guides and preferences widgets | 22 → 32 |
+| B3 | Review and scan | add G1 options; job progress; cancel | Fix review (G8); live job widget with per-check state and cancel | 32 → 48 |
+| B4 | Reports and exports | add PDF and DOCX with cover fields (G2, G5) | Fix report (G9): grade, severity filters, per-check detail, guide links | 48 → 62 |
+| B5 | History, compare, run management | scan diff, baseline and severity gate (G5); stats, favourite, delete, clear | History, compare and stats widgets with confirmed deletion | 62 → 74 |
+| B6 | Bulk and monitor | bulk CSV and concurrency (G5); monitor tools | Bulk results and monitor widgets with config editing | 74 → 84 |
+| B7 | MCP Apps | one tool per app that needs one | Fix workbench (G6, G10); apps for scan, reports and history, monitor, setup | 84 → 92 |
+| B8 | Prove and document | tool, resource, annotation and refusal tests | UI host tests per widget and app; prompts, `console/mcp_skills/websec`, plugin docs, `lat.md/web-sec.md`, verification proofs | 92 → 100 |
+
+Notes:
+
+- G5 features need a typed console parameter before the MCP argument. Return large or
+  binary results with an explicit size cap and say when something was cut.
+- Mark a verification entry `verified` only with a test or artifact that exercises
+  that widget or app. Say which UI hosts were not tried.
+- If a feature should stay out of MCP, record it in the matrix as not applicable with
+  the reason.

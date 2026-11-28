@@ -32,3 +32,17 @@ Plan and reasoning: [PLAN-websec-installed-app.md](PLAN-websec-installed-app.md)
 
 - [ ] 15. Tests, translations and `lat.md` (96%)
 - [ ] 16. CI on three platforms and installed-app check (100%)
+
+## Part B: every Web Sec feature in MCP
+
+Starts after items 1–16. Own 0–100 scale; gaps G1–G13 are in the plan.
+
+- [ ] B0. Feature matrix, annotations (G12), reset verification (G13), shared widget helpers and real-output fixtures (10%)
+- [ ] B1. Readiness, doctor, setup, scope read and plugins; fix status widget; setup view (22%)
+- [ ] B2. Catalogue, guides and preferences widgets (32%)
+- [ ] B3. CVE lookup, timeout and deadline; fix review widget; live job widget with cancel (48%)
+- [ ] B4. PDF and DOCX with cover fields; new report widget (62%)
+- [ ] B5. Diff, baseline and severity gate; history, compare, stats and run-management widgets (74%)
+- [ ] B6. Bulk CSV and concurrency; bulk and monitor widgets (84%)
+- [ ] B7. Fix the workbench app; scan, reports and history, monitor and setup apps (92%)
+- [ ] B8. Tests, UI host proofs, prompts, skill, plugin docs, `lat.md` and verification entries (100%)
