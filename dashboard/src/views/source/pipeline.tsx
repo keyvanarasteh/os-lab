@@ -12,9 +12,10 @@ export function SourcePipeline() {
   const stages = Array.isArray(payload.stages) ? payload.stages : [];
   const stage = stages.find(s => s.id === selected) ?? stages[0];
   return <>
-    <Section title="Pipeline" description="Pinned architecture reference; no live run or automatic regeneration is implied." action={<button className="iux-btn" onClick={remote.refresh}>Refresh</button>}>
+    <Section title="Pipeline" description="Architecture reference: the stage prose is curated, the engine map is generated from the engine source and checked; no live run is implied." action={<button className="iux-btn" onClick={remote.refresh}>Refresh</button>}>
       {remote.loading && <Skeleton />}{remote.error && <Status value={{ ok: false, text: remote.error }} />}
       <p data-no-translate>{remote.data?.source ?? "bundled-reference"} · {remote.data?.date ?? reference.date} · {remote.data?.revision ?? reference.revision}</p>
+      <p data-no-translate>{`Engine map: ${reference.generated.moduleCount} modules, ${reference.generated.symbolCount} symbols · ${reference.generated.digest.slice(0, 19)}… · generated ${reference.generated.date}`}</p>
       <p>Console controls use guarded options. This reference also describes the engine CLI.</p>
       <ol className="my-4 grid gap-2 sm:grid-cols-3">{stages.map(s => <li key={s.id}><button className="iux-btn h-full w-full justify-start" aria-pressed={stage?.id === s.id} data-no-translate onClick={() => setSelected(s.id)}>{s.order} → {s.label}</button></li>)}</ol>
       {stage && <article className="space-y-3 rounded border border-(--iux-border) p-3" data-no-translate><h3 className="font-semibold">{stage.label}</h3><p>{stage.description}</p><p>{stage.phase}</p><ArtifactDetails title="Inputs" value={stage.reads} /><ArtifactDetails title="Outputs" value={stage.writes} /><ArtifactDetails title="Network" value={stage.network} /><p>{stage.failure}</p></article>}

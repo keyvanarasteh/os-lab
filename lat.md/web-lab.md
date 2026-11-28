@@ -71,7 +71,8 @@ Loopback is reachable by any web page on the host, so [[web-lab/browser/src/auth
 after the port is bound, to `engine-<port>.token` in the data folder (mode 0600
 on Unix). [[console/web_api.py#WebLabAPI]] presents it and refuses an engine
 that does not report `auth`, except to stop it. `cargo fmt`, clippy and the
-engine tests run in the `web-lab` workflow.
+engine tests run in the `web-lab` workflow on Linux, macOS and Windows, so every
+capture backend compiles and is tested.
 
 ## Capture, profiles and popups
 

@@ -121,12 +121,16 @@ operator resource catalogs unchanged.
 
 ## Pipeline reference
 
-[[console/source_pipeline.json]] contains pinned first-party architecture
-descriptors with an explicit import date, not repository results or a live run.
+[[console/source_pipeline.json]] holds curated stage prose beside a generated engine map.
+
+[[source-lab/scripts/build_reference_data.py]] writes the map from the engine package with
+`--write` and exits 1 with `--check` when it is stale; `date` and `revision` record provenance.
+It is neither a repository result nor a live run.
 
 [[dashboard/src/views/source/pipeline.tsx]] renders stage flow and details,
 network requests, signatures, risk rules, manifest candidates and flow steps.
-An operator snapshot takes precedence; provenance stays visible in either case.
+An operator snapshot takes precedence; the generated map's size, digest and date stay
+visible in either case.
 
 ## Authorized legacy import
 

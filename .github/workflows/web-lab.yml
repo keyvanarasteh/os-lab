@@ -1,7 +1,7 @@
 name: web-lab
 
-# The Web Lab engine's format, lint and unit tests, on Linux (WebKitGTK) and macOS
-# (where the window capture code is compiled in).
+# The Web Lab engine's format, lint and unit tests, on Linux (WebKitGTK), macOS and
+# Windows (WebView2), so every window-capture backend is compiled and tested.
 
 on:
   pull_request:
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest]
+        os: [ubuntu-22.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:

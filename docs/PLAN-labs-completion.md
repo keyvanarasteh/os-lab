@@ -120,3 +120,47 @@ the corrections are in [LABS-FEATURE-MATRIX.md](LABS-FEATURE-MATRIX.md).
   the CLI wrapper, scope-guard routing and the Windows CI runner are still missing.
 - The `widgets`/`apps` verification entries for Android, iOS, Linux, Source and Web are `pending`:
   their old proof only listed and read the resource. C2 restores them with a render test.
+
+## Progress log
+
+2026-11-28. Counted progress is 10% (C0 finished). The two partial batches below are not counted
+until their remaining items close.
+
+### C0 — done (10/10)
+
+Findings L1–L15 re-checked; [feature matrix](LABS-FEATURE-MATRIX.md) written; three stale Windows
+Apps parity items marked; unproven widget/app verification entries set to `pending`. Commit
+`b54e9fe7d`.
+
+### C4 — partly done (safety and paste landed, 7/18 by scope)
+
+In: elevated-window refusal (`ELEVATED_TARGET` in the gate and at send time; unknown elevation
+is not blocked), paste (clipboard + Ctrl+V, submit-class confirm, dashboard preview), frame
+verification (`frame.changed` in every click/input row), read-only CLI wrapper, per-capability
+`console/capabilities.json` entries, and 81 Windows Apps tests plus gate/MCP coverage. Commit
+`a97efd9bb`.
+
+Left: scope guard, element read/set/perform, menu bar/focused/child windows, deep-inspect
+sessions, mixed DPI and multi-monitor reporting, capture-gap report, dashboard session/audit
+panels and the not-ready teaser, bonus tasks page, real Windows CI runner. None of the C4 code
+has run on a real Windows host yet.
+
+### C5 — partly done (Source half done, 4/6 by scope)
+
+In: `source-lab/scripts/build_reference_data.py` generates a deterministic engine map (78
+modules, 345 symbols, 123 import edges) from `source-lab/engine/source_lab` with `--write`, fails
+with `--check` on drift, and the digest/size/date are shown in the Pipeline view; the unused
+hand-made `graph` snapshot is gone; `source-lab/engine/tests/test_reference_data.py` covers
+determinism, import aliases, a new module changing the digest, a syntax error and the curated
+blocks. `source-lab/TODO.md` NEXT-03 records the completion, and Brain stays operator-provided.
+Engine suite: 202 passed.
+
+Left: the `windows-latest` leg added to `.github/workflows/web-lab.yml` has not run; the C5b
+item stays open until the Linux/macOS/Windows jobs are green.
+
+### Unverified at this stop
+
+No Windows host: clipboard, UIPI refusal and frame capture are fake-tested only. No Linux host:
+the Web Lab Linux job is unchanged and previously green. Dashboard `tsc` still shows the 27
+known local `ImportMeta`/`?raw` errors; the changed files add none. No browser (e2e) run was
+made, so the paste preview UI is unproven.

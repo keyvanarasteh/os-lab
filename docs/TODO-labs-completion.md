@@ -3,6 +3,9 @@
 Plan, findings L1–L15 and rules: [PLAN-labs-completion.md](PLAN-labs-completion.md).
 Runs in parallel with #422. Order: C0 → C4 → C5 → C2 → C3 → C1 → C6 → C7 (see "Working beside #422" in the plan). Progress is the sum of finished batch weights: C0 10, C1 12, C2 20, C3 18, C4 18, C5 6, C6 10, C7 6.
 
+**Progress: 10% (C0 finished).** C4 and C5 are partly done and are not counted until their
+remaining items close; see the progress log in [PLAN-labs-completion.md](PLAN-labs-completion.md#progress-log).
+
 - [x] C0. Verify findings, per-lab feature matrix, mark stale items, reset unproven verification ([matrix](LABS-FEATURE-MATRIX.md))
 - [ ] C1. First run per lab from a staged runtime: bundle, readiness, setup actions
 - [ ] C2. Real widget views instead of raw JSON, plan widget fix, render tests
@@ -31,6 +34,11 @@ Runs in parallel with #422. Order: C0 → C4 → C5 → C2 → C3 → C1 → C6 
 
 ## C5–C7
 
-- [ ] C5. Regenerate Source Brain and Pipeline data; Web Lab Linux and Windows CI smoke
+- [x] C5a. Generated Source engine map: `source-lab/scripts/build_reference_data.py --write/--check`
+      replaces the unused hand-made graph with a deterministic map (78 modules, 345 symbols, 123 import
+      edges), provenance in `console/source_pipeline.json`, shown in the Pipeline view, covered by
+      `source-lab/engine/tests/test_reference_data.py`
+- [ ] C5b. Web Lab CI smoke: `windows-latest` added to `.github/workflows/web-lab.yml` beside Linux and
+      macOS; the Windows leg has not run yet, so this stays open until CI is green
 - [ ] C6. Lab page browser specs, UX evidence passes and fixes, translations
 - [ ] C7. Cross-platform CI, `lat.md`, capabilities, prompts, skills, verification proofs, final matrix
