@@ -1,0 +1,142 @@
+# Plan: finish the other labs (follow-up to #423)
+
+Continues [PLAN-labs-completion.md](PLAN-labs-completion.md) (#423), which closed C0 and C5 and parts
+of C2 and C4. Tracking: [TODO-labs-followup.md](TODO-labs-followup.md). Evidence per lab:
+[LABS-FEATURE-MATRIX.md](LABS-FEATURE-MATRIX.md).
+
+## Starting point
+
+| Area | State after #423 |
+|------|------------------|
+| Findings L1–L15 and the feature matrix | done (C0) |
+| Source engine map, Web Lab Windows CI leg | done (C5) |
+| Widgets | `android/plan`, `source/plan`, `linux/doctor`, `linux/status` render real views with render tests; 20 files still call `JSON.stringify` on tool data |
+| Windows Apps | elevated-window refusal, paste, frame fingerprints and a read-only CLI exist; mocked tests only, never run on a Windows host |
+| First run (C1) | not started; it was blocked by #422, which is now merged |
+| MCP coverage (C3), browser specs (C6), final proof (C7) | not started |
+
+This was read from the repository. No lab was started, no MCP UI host was opened and nothing ran on
+Windows or Linux. Verify every item in code before implementing it.
+
+## Batches
+
+The percentage is cumulative. Work in this order; each batch ends with light checks, ticked TODO
+items, `lat.md` updates, a commit and a push.
+
+| Batch | Work | Covers | % |
+|-------|------|--------|---|
+| F0 | Verify the starting point, mark anything already done | all | 0 → 4 |
+| F1 | First run per lab from a staged runtime | L15 | 4 → 18 |
+| F2 | Real views for the remaining 20 raw-JSON files | L1, L3 | 18 → 34 |
+| F3 | MCP coverage | L4–L9 | 34 → 56 |
+| F4 | Windows Apps: element actions | L10 | 56 → 68 |
+| F5 | Windows Apps: windows, deep inspect, display and capture gaps | L10 | 68 → 78 |
+| F6 | Windows Apps: dashboard leftovers and real Windows CI | L10 | 78 → 84 |
+| F7 | Browser specs, UX evidence passes, translations | L12–L14 | 84 → 94 |
+| F8 | Cross-platform CI, documentation, verification proofs, final matrix | all | 94 → 100 |
+
+### F0: verify
+
+Compare each TODO item with the code on current master. Tick with evidence what already exists.
+
+### F1: first run
+
+For Android, Windows, Linux, iOS, macOS, Source, Web, Windows Apps and Firewall:
+
+- Stage the runtime with `app/scripts/stage-runtime.mjs` and compare its required-file list, and the
+  matching list in `app/src-tauri/src/runtime.rs`, with every file the lab's entry points read.
+- Check from a copy of the staged tree, never the checkout: readiness is honest, each setup action in
+  `console/oslab.py` works or the page shows a plain manual step, and nothing writes into the bundle.
+- Fix only what fails. Add a bundle-contract case per fix. Host work (Docker, VMs, installers) is
+  planned and shown, not run.
+
+### F2: widget views
+
+Follow the pattern of `console/mcp_widgets/linux/status.html`: named fields, every value escaped,
+empty and error states, Refresh that sends the tool's required arguments. Prefer the shared helpers
+#422 added (`console/mcp_widgets/websec/_kit.js`) over a fifth copy of `esc`/`row`; if they are
+generalised, move them out of the Web Sec folder without changing Web Sec behaviour. Each file gets a
+case in `android-lab/lab/tests/test_mcp_widget_render.py` fed with real tool output, and only then
+becomes `verified` in `console/mcp_verification.json`.
+
+Files: `mcp_widgets/android/{frida,jobs,status}`, `ios/{devices,resources,screenshot,simulator,status}`,
+`source/{analyzer,candidates,status}`, `web/{engine,injections,profiles,status,windows}` and
+`mcp_apps/{android,ios,source,web}/overview.html`.
+
+### F3: MCP coverage
+
+| Item | Tools and files | Limits |
+|------|-----------------|--------|
+| Windows VM lab | new `console/mcp_windows.py`: status, doctor, plan, jobs, with widgets; model on `console/mcp_linux.py` | no apply tool; do not confuse with `winapps_*` |
+| Linux | job list and job read in `console/mcp_linux.py`; `mcp_apps/linux/overview.html` | read-only |
+| Firewall | one catalog source for all nine tools (`console/mcp_firewall.py` reads `firewall-lab/catalog.json` in places, `firewall_catalog.Catalog.load` reads the content pack); widgets and app | read-only; say which source and version answered |
+| Windows Apps | widgets for the read tools | no click or type tools |
+| Web window tools | UI for open, close, navigate, click, eval, cookies, storage, events, screenshot | existing confirmations stay; cookie and storage values are not shown unless the tool already returns them |
+
+Register every new tool and resource in `console/mcp_ui.py`, `console/mcp_server.py`,
+`console/mcp_verification.json`, prompts and skills.
+
+### F4: element actions
+
+Element read, set and perform on Windows UI Automation, matching `macos_get_app_state`,
+`macos_set_value` and `macos_perform`. Use only COM slots verified against the interface headers.
+Set and perform go through `console/winapps_input_gate.py`: arm, allowlist, preview, confirmation,
+audit with no values or titles, re-check of the element and window immediately before acting.
+
+Also decide, with the owner, what an **unknown elevation state** should do. Today
+`require_deliverable_input` lets it through, so input to a window whose token Windows will not show
+can be dropped silently.
+
+### F5: windows, deep inspect, display
+
+- Menu bar, focused element, child windows and dialogs (`macos_menubar`, `macos_focused`).
+- Deep-inspect sessions with stable element ids, bounded in time and size.
+- Mixed DPI and multiple monitors: capture and click mapping, with tests on the coordinate math.
+- Capture gaps (occluded, GPU-drawn, UWP, protected windows): detect and report instead of showing a
+  blank frame.
+- The frame fingerprint is taken immediately after the input is sent. Check on a real host whether a
+  short bounded wait is needed before `frameChanged` means anything.
+
+### F6: dashboard and CI
+
+- Session panel, audit panel with download, and the not-ready teaser in
+  `dashboard/src/views/winapps-app-mirror.tsx`; thumbnails for WINMIR-06 if they keep the no-titles rule.
+- Run the Windows Apps tests on a real `windows-latest` job, plus a packaging check that the staged
+  runtime contains the `winapps*` modules, and `cargo test` for the bundle list in CI.
+
+### F7: browser specs and UX
+
+Specs for the Android, iOS, Linux and Windows lab pages and readiness states in `dashboard/e2e/`.
+Run the evidence passes in [UX_GUIDELINE_PATCH_TODO.md](UX_GUIDELINE_PATCH_TODO.md): final acceptance
+for A–C and I–M, then D–H, N, V3–V4; fix only failed cells. Web Lab preview, popups, downloads and
+setup on Linux and Windows stay unverified until tried on those hosts.
+
+### F8: proof
+
+All CI jobs green on every platform, `lat.md`, `console/capabilities.json`, prompts, skills,
+verification proofs, and a final feature matrix that says what was not tried.
+
+## Rules
+
+- Same console API and guards for dashboard, CLI and MCP.
+- New MCP tools take typed values only. Reading and planning are free; anything that changes the host
+  keeps its preview, confirmation and human gate. There is no `macos_arm` tool, no Windows Apps click
+  or input tool and no firewall mutation tool.
+- Widgets escape all data and use no external resources.
+- New UI copy is translated in all seven locales, not added to the translation baseline.
+- A platform or device that was not tried is reported as unverified.
+- If a write guard refuses a file, do not get around it by another write method, a rename or a
+  rewording. Record the file, the refusal and the needed change, report it, and continue elsewhere.
+
+## Working beside #425
+
+#425 (Web Sec portfolio, notifications, CVE Lab) is open in parallel. It owns `web-sec/`,
+`cve-lab/`, `console/websec_*`, `console/mcp_websec.py`, `dashboard/src/views/web-sec/` and
+`lat.md/web-sec.md`. In shared files (`console/oslab.py`, `mcp_server.py`, `mcp_ui.py`,
+`mcp_verification.json`, locale catalogs, dashboard shell, `stage-runtime.mjs`, `runtime.rs`,
+`scripts/run-tests.sh`) add small lab-specific entries without reformatting. Keep both sides on a
+conflict.
+
+## Not in scope
+
+As listed in [PLAN-labs-completion.md](PLAN-labs-completion.md#not-in-scope).

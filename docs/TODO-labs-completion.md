@@ -1,6 +1,7 @@
 # TODO: complete the other labs
 
-Plan, findings L1–L15 and rules: [PLAN-labs-completion.md](PLAN-labs-completion.md).
+Plan, findings L1–L15 and rules: [PLAN-labs-completion.md](PLAN-labs-completion.md). Open items moved to
+[TODO-labs-followup.md](TODO-labs-followup.md).
 Runs in parallel with #422. Order: C0 → C4 → C5 → C2 → C3 → C1 → C6 → C7 (see "Working beside #422" in the plan). Progress is the sum of finished batch weights: C0 10, C1 12, C2 20, C3 18, C4 18, C5 6, C6 10, C7 6.
 
 **Progress: 16% (C0 and C5 finished).** C4 and C2 are partly done and are not counted until their
