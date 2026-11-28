@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import cve_api
 import scope_guard
 import websec_control
 from websec_control import lab_status
@@ -104,6 +105,10 @@ class MonitorRunner:
     def _loop(self) -> None:
         while not self.stop.is_set():
             self.tick_once()
+            try:
+                self.api.cve.tick()                 # the scheduled advisory sync, when turned on
+            except Exception as exc:  # the runner must outlive it
+                self.last = {**self.last, "error": str(exc)[:300]}
             self.woken.wait(MONITOR_POLL)
             self.woken.clear()
 
@@ -201,6 +206,7 @@ class WebSecAPI:
         self.lock = threading.Lock()
         self.monitor_running = False
         self.monitor = MonitorRunner(self)
+        self._cve: Optional[cve_api.CveAPI] = None
         self._status_cache = (0.0, {})
 
     # ── process helpers ──────────────────────────────────────────────────────
@@ -706,6 +712,52 @@ class WebSecAPI:
 
     # ── monitor ──────────────────────────────────────────────────────────────
 
+    # ── CVE Lab (CVE-05, 07) ────────────────────────────────────────────────
+
+    @property
+    def cve(self) -> "cve_api.CveAPI":
+        if self._cve is None:
+            self._cve = cve_api.CveAPI(self.root, self.python, self.deliver_events)
+        return self._cve
+
+    def deliver_events(self, events: List[dict]) -> dict:
+        """Hand another lab's events to the inbox and channels."""
+        return self._engine(["notify", "deliver", "--stdin", "--json"], stdin_text=json.dumps(events))
+
+    def _cve_call(self, action) -> dict:
+        try:
+            return action()
+        except cve_api.CveError as exc:
+            raise WebSecError(exc.status, str(exc)) from None
+
+    def cve_get(self, path: str, query: dict) -> dict:
+        first = lambda key, default="": (query.get(key) or [default])[0]  # noqa: E731
+        if path == "/api/websec/cve/status":
+            return self._cve_call(self.cve.status)
+        if path == "/api/websec/cve/matches":
+            return self._cve_call(lambda: self.cve.matches(first("domain"), first("cve")))
+        if path == "/api/websec/cve/export":
+            return self._cve_call(lambda: self.cve.export(first("format", "json"), first("domain")))
+        raise WebSecError(404, f"Unknown CVE Lab route: {path}")
+
+    def cve_post(self, path: str, data: dict) -> dict:
+        allowed = {"/api/websec/cve/sync": {"sources"},
+                   "/api/websec/cve/triage": {"host", "cve", "status", "reason"},
+                   "/api/websec/cve/schedule": {"enabled", "hours"}}
+        if path not in allowed:
+            raise WebSecError(404, f"Unknown CVE Lab route: {path}")
+        if not isinstance(data, dict) or set(data) - allowed[path]:
+            raise WebSecError(400, f"send only: {', '.join(sorted(allowed[path]))}")
+        if path.endswith("/sync"):
+            sources = data.get("sources")
+            if sources is not None and not isinstance(sources, list):
+                raise WebSecError(400, "sources must be a list")
+            return self._cve_call(lambda: self.cve.start_sync(sources))
+        if path.endswith("/triage"):
+            return self._cve_call(lambda: self.cve.triage(data.get("host"), data.get("cve"),
+                                                          data.get("status"), data.get("reason", "")))
+        return self._cve_call(lambda: self.cve.save_schedule(data.get("enabled"), data.get("hours", 24)))
+
     def start_monitor(self) -> None:
         """Start the background runner (console only; idempotent)."""
         self.monitor.ensure_started()
@@ -933,6 +985,8 @@ class WebSecAPI:
     # ── routing ──────────────────────────────────────────────────────────────
 
     def get(self, path: str, query: dict) -> dict:
+        if path.startswith("/api/websec/cve/"):
+            return self.cve_get(path, query)
         if path == "/api/websec/status":
             return self.status()
         if path == "/api/websec/preferences":
@@ -1004,6 +1058,8 @@ class WebSecAPI:
             return self.run_monitor()
         if path == "/api/websec/notifications":
             return self.save_notifications(data)
+        if path.startswith("/api/websec/cve/"):
+            return self.cve_post(path, data)
         if path in ("/api/websec/runs/favourite", "/api/websec/runs/delete", "/api/websec/runs/clear"):
             return self.manage_runs(path.rsplit("/", 1)[-1], data)
         raise WebSecError(404, f"Unknown Web Sec Lab route: {path}")
