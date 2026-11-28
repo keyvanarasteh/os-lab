@@ -346,7 +346,7 @@ def remove(host: str, root: Optional[str] = None) -> Dict[str, Any]:
 
 def verification_value() -> str:
     """A fresh public proof value (published in DNS or under /.well-known/)."""
-    return VALUE_PREFIX + secrets.token_urlsafe(18)
+    return VALUE_PREFIX + secrets.token_urlsafe(14)        # 32 characters in all
 
 
 def verification_record(host: str, value: str, method: str = "dns-txt",
