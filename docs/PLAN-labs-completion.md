@@ -104,3 +104,19 @@ progress is the sum of finished weights.
 1. One PR for all of this, as requested. It will be large; the batches are written so it
    can be split at any batch boundary.
 2. On-hold work is left alone. Say which item to pull in if that is wrong.
+
+## C0 verification (2026-11-28)
+
+Every finding was re-checked against master `6e54915eb`. The per-lab matrix, the evidence and
+the corrections are in [LABS-FEATURE-MATRIX.md](LABS-FEATURE-MATRIX.md).
+
+- L1–L9 and L11–L14 hold as written; L1 is exactly 15 of 24 widgets and apps, L2 affects
+  `android_plan` and `source_plan` only.
+- L10's checklist was stale in three places: the element diff overlay, the read-only `winapps_*`
+  MCP tools and most dashboard parity (hotspots, preview/confirm, arm/stop, stream) are already
+  in code. They are marked as such in [win-lab/PLAN-winapps-parity.md](../win-lab/PLAN-winapps-parity.md);
+  paste, UIPI refusal, frame verification, element read/set/perform, menus/focused/child windows,
+  deep-inspect sessions, display and capture gaps, the session JSONL audit, capabilities entries,
+  the CLI wrapper, scope-guard routing and the Windows CI runner are still missing.
+- The `widgets`/`apps` verification entries for Android, iOS, Linux, Source and Web are `pending`:
+  their old proof only listed and read the resource. C2 restores them with a render test.

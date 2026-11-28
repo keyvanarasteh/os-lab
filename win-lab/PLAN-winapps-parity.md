@@ -47,7 +47,7 @@ Everything in this section must exist **before** any input action is added. Do n
 - [x] **WINMIR-09 Native UI Automation helper**: decided on ctypes + COM UIA inside `winapps.py`, so it stays
       stdlib-only (#316)
 - [x] **WINMIR-02a Element tree read** (`winapps_window_elements`, `winapps_search_elements`) with a revision token (#316)
-- [ ] **WINMIR-02b Diff overlay** between two reads (`revision` query parameter)
+- [x] **WINMIR-02b Diff overlay** between two reads (`revision` query parameter): `_diff_ui_elements` and the `revision` parameter return `{added, removed, changed}`; the panel rings new hotspots (verified in code, 2026-11-28).
 - [ ] **WINMIR-07 Element read / set / perform** (`macos_ax_read`, `macos_ax_set`, `macos_ax_perform`) — armed and audited
 - [ ] **WINMIR-10a Menu bar and focused element** (`macos_ax_menubar`, `macos_ax_focused`)
 - [ ] **WINMIR-10b Child windows, dialogs and menus** (`macos_ax_windows`)
@@ -69,12 +69,12 @@ Everything in this section must exist **before** any input action is added. Do n
 
 ## Agent surface (MIR-12) and platform integration
 
-- [ ] **WINMIR-12a MCP tools**: the read-only `winapps_apps`, `winapps_screenshot`, `winapps_doctor`,
+- [ ] **WINMIR-12a MCP tools** (partly done 2026-11-28: the read-only set below exists): the read-only `winapps_apps`, `winapps_screenshot`, `winapps_doctor`,
       `winapps_capabilities` and `winapps_audit` landed with no arm tool (#299); click and type tools behind the gate
       are still missing
 - [ ] **WINMIR-12b `console/capabilities.json`** entries for the winapps lab (macOS has full per-action entries)
 - [ ] **`labctl` / CLI wrapper** (`ios-lab/mac/macos-app.sh` equivalent); `winapps` has `labctl: None` today
-- [ ] **Dashboard parity**: the element hotspots, action preview and confirm, arm/stop controls and the stream landed
+- [ ] **Dashboard parity** (partly done 2026-11-28: hotspots, preview/confirm, arm/stop and stream exist): the element hotspots, action preview and confirm, arm/stop controls and the stream landed
       (#316/#318) and restricted windows are filtered (#299); the session panel, audit panel and a teaser for when
       the lab is not ready are still missing
 - [ ] **Bonus tasks page** (`macos-lab-tasks.tsx`) for the Windows lab
