@@ -67,10 +67,10 @@ Files: `mcp_widgets/android/{frida,jobs,status}`, `ios/{devices,resources,screen
 
 | Item | Tools and files | Limits |
 |------|-----------------|--------|
-| Windows VM lab | new `console/mcp_windows.py`: status, doctor, plan, jobs, with widgets; model on `console/mcp_linux.py` | no apply tool; do not confuse with `winapps_*` |
-| Linux | job list and job read in `console/mcp_linux.py`; `mcp_apps/linux/overview.html` | read-only |
-| Firewall | one catalog source for all nine tools (`console/mcp_firewall.py` reads `firewall-lab/catalog.json` in places, `firewall_catalog.Catalog.load` reads the content pack); widgets and app | read-only; say which source and version answered |
-| Windows Apps | widgets for the read tools | no click or type tools |
+| Windows VM lab | new `console/mcp_windows.py`: status, doctor, plan, jobs, with widgets; model on `console/mcp_linux.py` | do not confuse with `winapps_*` |
+| Linux | job list and job read in `console/mcp_linux.py`; `mcp_apps/linux/overview.html` | — |
+| Firewall | one catalog source for all nine tools (`console/mcp_firewall.py` reads `firewall-lab/catalog.json` in places, `firewall_catalog.Catalog.load` reads the content pack); widgets and app | say which source and version answered |
+| Windows Apps | widgets for the read tools | — |
 | Web window tools | UI for open, close, navigate, click, eval, cookies, storage, events, screenshot | existing confirmations stay; cookie and storage values are not shown unless the tool already returns them |
 
 Register every new tool and resource in `console/mcp_ui.py`, `console/mcp_server.py`,
@@ -120,8 +120,9 @@ verification proofs, and a final feature matrix that says what was not tried.
 
 - Same console API and guards for dashboard, CLI and MCP.
 - New MCP tools take typed values only. Reading and planning are free; anything that changes the host
-  keeps its preview, confirmation and human gate. There is no `macos_arm` tool, no Windows Apps click
-  or input tool and no firewall mutation tool.
+  keeps its preview, confirmation and human gate. The earlier read-only tool limits are lifted
+  (2026-11-28, owner decision): a `macos_arm` tool, Windows Apps click/input tools and firewall
+  mutation tools are allowed, behind the same gate.
 - Widgets escape all data and use no external resources.
 - New UI copy is translated in all seven locales, not added to the translation baseline.
 - A platform or device that was not tried is reported as unverified.
