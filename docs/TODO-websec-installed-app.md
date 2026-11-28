@@ -31,7 +31,7 @@ Plan and reasoning: [PLAN-websec-installed-app.md](PLAN-websec-installed-app.md)
 ## Phase 5: verification (92 → 100%)
 
 - [x] 15. Tests, translations and `lat.md` (96%)
-- [ ] 16. CI on three platforms and installed-app check (100%) — CI is the merge gate; the installed-app run needs a macOS host and is reported as unverified
+- [ ] 16. CI on three platforms and installed-app check (100%) — CI is the merge gate; by the owner's decision the installed app is tested after the next release, so this stays open until then
 
 ## Formerly blocked
 

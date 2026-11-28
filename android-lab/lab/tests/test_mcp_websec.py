@@ -217,7 +217,7 @@ def test_scan_compares_with_a_baseline_and_reports_a_gate(lab, monkeypatch):
     failed, result = rpc("websec_scan", {"target": "localhost", "baseline": baseline, "failOn": "high",
                                          "timeoutSeconds": 5})
     assert not failed, result
-    assert result["gate"] == {"failOn": "high", "passed": False, "count": 1,
+    assert result["gate"] == {"failOn": "high", "passed": False, "refused": False, "count": 1,
                               "findings": [{"severity": "high", "module": "security_analysis",
                                             "title": "HSTS is missing"}]}
     assert result["diff"]["grade"] == {"current": "A", "previous": "B"}
