@@ -181,9 +181,10 @@ grade does not express: certificate expiry on the 30/14/7/1 ladder, registration
 expiry on 60/30/7, a key below 2048 bits, an unverifiable chain, a missing
 transfer lock, a suspended registry status and a status change. The ladders are
 data (a domain's own `warnDays` wins) and the clock is a parameter, so
-[[web-sec/engine/tests/test_signals.py]] runs offline. `events()` and
-`recovered()` return the monitor's event shape. Nothing calls these yet: the
-scheduler, the notifications and the UI are P5–P7.
+[[web-sec/engine/tests/test_signals.py]] runs offline. `events()`, `recovered()`
+and `changes()` return the monitor's event shape; the scheduler uses
+[[web-sec/engine/websec/signals.py#changes]] so only new, worse and resolved
+signals speak.
 
 Two gates stay with a person. No MCP tool can turn on intrusive checks for a
 domain, and [[web-sec/engine/websec/verify.py#verify]] accepts only a value the lab
@@ -204,6 +205,31 @@ holds the three intrusive checks back unless the domain is verified and
 authorized. [[dashboard/src/views/web-sec/domains.tsx]] reads the overview that
 `portfolio status` builds from the same store.
 
+[[web-sec/engine/websec/monitor.py#tick]] runs what is due, records the timeline
+and produces the events; a failed lookup keeps the last good result, so it never
+reports a false recovery. "Test everything" queues one domain in
+[[console/websec_api.py#MonitorRunner]] (`portfolio check` on the command line).
+Scheduled checks run even while the legacy monitor is off.
+
+## Notifications
+
+[[web-sec/engine/websec/channels.py#deliver]] keeps every actionable event in a local inbox and sends what the routes allow: desktop, e-mail or webhook.
+
+One unresolved item exists per signal. A worse event reopens an acknowledged or
+snoozed item, open portfolio signals are reminded after `reminderHours`, and a
+`recovered` event resolves only its own item. Quiet hours and the daily digest
+hold everything that is not critical. The inbox is saved before anything is sent.
+
+[[web-sec/engine/websec/vault.py#read]] resolves a secret from the environment, a
+named JSON file or the macOS keychain, and nothing writes one. A config may only
+name a source starting `OSLAB_WEBSEC_SMTP` or `OSLAB_WEBSEC_WEBHOOK`, e-mail
+requires STARTTLS, and a webhook goes only to a public address on 443 without
+redirects. MCP (`websec_notify`, `websec_notify_ack`, `websec_notify_snooze`,
+`websec_notify_config`) cannot change the SMTP server, account or secret names:
+those decide where a stored secret is sent. The view is
+[[dashboard/src/views/web-sec/notifications.tsx]]. No real SMTP server or webhook
+has been tried.
+
 ## MCP tools
 
 [[console/mcp_websec.py]] adds the Web Sec Lab to the os-lab MCP server on the same console API, engine and scope guard as the workbench.
@@ -215,6 +241,8 @@ scope-checked scan as a job; `active: true` also needs `confirm: true`, the
 workbench's confirmation dialog. `websec_bulk` is passive only. Tools take host
 names and report names, never paths, URLs or commands, and are refused inside
 `macos_task`. Tests: [[android-lab/lab/tests/test_mcp_websec.py]].
+
+The CVE Lab tools are described in [[cve-lab#Console, MCP and dashboard]].
 
 Results a person has to act on link a UI resource: widgets for status, setup,
 catalogue, guides, preferences, review, job, report, reports, compare, history,

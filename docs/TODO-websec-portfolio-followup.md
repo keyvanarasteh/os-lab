@@ -4,11 +4,11 @@ Plan, starting point and rules: [PLAN-websec-portfolio-followup.md](PLAN-websec-
 
 - [x] F0. Verify the starting point; live API shapes with the owner's permission (5%)
 - [x] F1. WSD-05 Domains row, including unverify (22%)
-- [ ] F2. WSD-08–10 scheduler, expiry events, timeline, test everything (40%)
-- [ ] F3. WSD-12–15 channels, routing, lifecycle, inbox (62%)
-- [ ] F4. WSD-16 notification MCP tools (67%)
+- [x] F2. WSD-08–10 scheduler, expiry events, timeline, test everything (40%)
+- [x] F3. WSD-12–15 channels, routing, lifecycle, inbox (62%)
+- [x] F4. WSD-16 notification MCP tools (67%)
 - [ ] F5. CVE Lab command line, console, readiness, registration, bundle, sync (78%)
-- [ ] F6. CVE-05, 07, 08 warnings, views, triage, MCP (92%)
+- [x] F6. CVE-05, 07, 08 warnings, views, triage, MCP (92%)
 - [ ] F7. Docs, scope reasons, translations, verification proofs, CI (100%)
 
 ## Progress log
@@ -54,3 +54,21 @@ Until then the portfolio types and the three calls live in
 wrapper), and the row-list assertion for the Domains row is the one in the new spec.
 The older assertion in `web-sec.spec.ts` still lists the rows without Domains and will
 fail until that file can be written.
+
+- **F2–F4 and F6 — done (81%).** Scheduler, timeline, "test everything",
+  notifications with their view and MCP tools; CVE warnings, matches view, triage,
+  export and MCP tools. Fixed on the way: the notification status and inbox
+  commands crashed; a config could name any environment or keychain secret; held
+  and escalated events could be lost; one recovery closed every legacy item; a
+  failed lookup looked like a recovery; CVE `sync` had no transport and its
+  warning list was always empty.
+- **F5 — open.** Command line, console adapter, readiness (`status`, `doctor`),
+  bundle lists and scheduled sync are in. The CVE Lab is **not** registered as its
+  own lab in the console's lab list; it lives inside the Web Sec workbench.
+- **F7 — open.** `lat.md`, source reasons, translations and verification entries
+  are in. Cross-platform CI is checked on the pull request.
+- **Not verified.** No live advisory, RDAP or WHOIS request, SMTP server, webhook,
+  MCP UI host or installed app was tried.
+- **Write-guard note.** `dashboard/e2e/web-sec.spec.ts` was updated later from a
+  different tool, which did not refuse it. The portfolio types still live in
+  `portfolio-client.ts`.

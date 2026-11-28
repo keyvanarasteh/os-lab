@@ -84,6 +84,14 @@ const starterScope: WebSecScope = {
 async function mockStatus(page: Page, value: WebSecStatus, saved: WebSecPreferences = defaults) {
   const posted: WebSecPreferences[] = [];
   await page.route("**/api/websec/status", (route) => route.fulfill({ json: value }));
+  await page.route("**/api/websec/portfolio", (route) => route.fulfill({ json: { domains: [], count: 0 } }));
+  await page.route("**/api/websec/notifications*", (route) => route.fulfill({ json: {
+    config: { enabled: true, channels: { desktop: { enabled: true } }, route: { channels: ["inbox"], minimum: "medium" } },
+    configError: "", inbox: { items: [], counts: {} } } }));
+  await page.route("**/api/websec/cve/status", (route) => route.fulfill({ json: {
+    ready: false, reasons: [], domains: 0, components: 0, store: { records: 0 }, sync: { sources: [] },
+    job: { state: "idle" }, schedule: { enabled: false, hours: 24 } } }));
+  await page.route("**/api/websec/cve/matches", (route) => route.fulfill({ json: { matches: [], count: 0 } }));
   await page.route("**/api/websec/modules", (route) => route.fulfill({ json: { modules } }));
   await page.route("**/api/websec/scope", (route) => route.fulfill({ json: starterScope }));
   await page.route("**/api/websec/history*", (route) => route.fulfill({ json: { entries: [] } }));
@@ -534,7 +542,11 @@ test("every workbench ability is still listed and each row opens", async ({ page
     ["Scan options", "Request timeout (s)"],
     ["Reports", "No scans yet."],
     ["Compare runs", "Run two scans of this target to compare them."],
+    ["Domains", "Add a domain"],
     ["Monitor", "Monitor these targets"],
+    ["Notifications", "Send notifications"],
+    ["Inbox", "Acknowledge all"],
+    ["Vulnerabilities", "Sync advisories"],
     ["Bulk validation", "Targets file"],
     ["History", "No scans yet."],
     ["Catalogue", "Nmap Zero Day Scan"],

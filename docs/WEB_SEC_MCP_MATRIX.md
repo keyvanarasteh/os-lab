@@ -22,6 +22,17 @@ yet, so widget and app verification entries stay `pending`.
 | Add, update, remove (authorizing intrusive checks is CLI and console only) | `websec_portfolio_edit` (`confirm: true`) | pending (workbench row) | `test_mcp_websec.py` |
 | Issue an ownership proof, or check and record it | `websec_portfolio_verify` (`confirm: true` when checking) | pending (workbench row) | `test_mcp_websec.py` |
 
+## Notifications and CVE Lab
+
+| Ability | Tool | UI | Test |
+|---------|------|----|------|
+| Channels, routing and the inbox | `websec_notify` | workbench rows; no widget | `test_mcp_websec.py` |
+| Acknowledge or snooze | `websec_notify_ack`, `websec_notify_snooze` (`confirm: true`) | workbench Inbox; no widget | `test_mcp_websec.py` |
+| Configure channels (not the SMTP server, account or secret names) | `websec_notify_config` (`confirm: true`) | workbench Notifications; no widget | `test_mcp_websec.py` |
+| CVE readiness and sources | `websec_cve_status` | workbench Vulnerabilities; no widget | `test_mcp_websec.py` |
+| Matches for the recorded stack | `websec_cve_matches` | workbench Vulnerabilities; no widget | `test_mcp_websec.py` |
+| Record a triage decision | `websec_cve_triage` (`confirm: true`) | workbench Vulnerabilities; no widget | `test_mcp_websec.py` |
+
 ## Workbench
 
 | Ability | Tool | UI | Test |
