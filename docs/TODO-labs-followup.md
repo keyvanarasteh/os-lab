@@ -3,7 +3,7 @@
 Plan, file references and rules: [PLAN-labs-followup.md](PLAN-labs-followup.md).
 Progress is the sum of finished batch weights: F0 4, F1 14, F2 16, F3 22, F4 12, F5 10, F6 6, F7 10, F8 6.
 
-**Progress: 4%.**
+**Progress: 18%.**
 
 ## F0: verify
 
@@ -49,16 +49,55 @@ Progress is the sum of finished batch weights: F0 4, F1 14, F2 16, F3 22, F4 12,
 
 ## F1: first run from a staged runtime (L15)
 
-- [ ] Android
-- [ ] Windows (VM)
-- [ ] Windows Apps
-- [ ] Linux
-- [ ] iOS
-- [ ] macOS
-- [ ] Source
-- [ ] Web
-- [ ] Firewall
-- [ ] Bundle lists (`stage-runtime.mjs`, `runtime.rs`) and a bundle-contract case per fix
+- [x] Android — readiness honest from the staged copy: `needs-setup`, one plain reason ("Missing: Working
+  Docker or Podman with Compose"), `doctor` action offered; `/api/labs/android/config` 200. Host work
+  shown, not run: the compose stack (`android-lab/lab/docker-compose.yml`: lab-android, lab-mobsf,
+  lab-mitmproxy, lab-tools) plus `scripts/preflight.sh`.
+- [x] Windows (VM) — honestly `unavailable` on a macOS host ("needs a Linux/KVM host or Windows with
+  WSL2"); config 200. Host work shown: `win-lab/docker-compose.yml` (dockur/windows) on a KVM host.
+- [x] Windows Apps — honestly `unavailable` on macOS; `python3 console/winapps.py doctor` answers
+  honest JSON (`available: false`, `desktop: false`) from the staged copy.
+- [x] Linux — honestly `unavailable` on macOS; host work shown: `linux-lab/docker-compose.yml
+  (qemux/qemu) on a KVM host.
+- [x] iOS — honestly `needs-setup` (missing Simulator runtime/device); `ios-lab/mac/*.sh` ship with
+  +x; host work shown: Simulator/Appium on a mac (not run).
+- [x] macOS — `ready` (native provider) with the full action list surfaced; actions not executed
+  (they would install Appium/idb).
+- [x] Source — `ready`; `./labctl source status` under an old interpreter prints the plain
+  "requires Python 3.11 or newer" step instead of a stack.
+- [x] Web — honestly `needs-setup` with the plain manual step ("engine not built — run make setup");
+  config 200; `./labctl web status` honest from the copy.
+- [x] Firewall — content pack present (`2026.11.16`, latest `2026.11.23` visible); advisor entry
+  files (`firewall-lab/catalog.json`, `firewall-lab/normalize.json`) now contract-checked (below).
+- [x] Bundle lists (`stage-runtime.mjs`, `runtime.rs`) and a bundle-contract case per fix — audited
+  both lists against the staged tree (all REQUIRED and BUNDLE files present; REQUIRED ⊇ BUNDLE apart
+  from `dashboard/dist/index.html`, which staging checks separately). Two fixes, each with a
+  contract case: (1) `labctl` was tracked 100644 while README documents `./labctl …` — the staged
+  CLI was dead on POSIX; now 100755 + `the staged labctl stays executable` in
+  `app/scripts/stage-runtime.test.mjs`. (2) the Firewall Lab had no bundle contract at all (the
+  Web-Sec-precedent gap: `oslab.LABS` has no firewall entry, so the lab-folder cross-check never
+  saw it) — `firewall-lab/catalog.json` + `firewall-lab/normalize.json` joined REQUIRED and
+  BUNDLE_FILES with cases in both test files.
+
+### F1 notes (2026-11-28)
+
+- Checks ran from a copy of the staged tree at `/Volumes/Projects/tmp/oslab-staged` (staged with
+  `node app/scripts/stage-runtime.mjs --no-build`), never the checkout; console under Python 3.15.
+  All nine labs' `/api/host` states, per-lab config endpoints, capabilities, content, cleanup, web
+  and websec status answered 200 with honest states; the only writes inside the copy were
+  `__pycache__` files (normal data-folder behavior); the checkout and the staged tree stayed
+  untouched.
+- Interpreter honesty: the packaged app path is safe (`console.rs find_python` probes 3.11+ and
+  shows "Python 3.11 or newer was not found …"), but the README quickstart `./labctl ui` execs
+  `python3` directly, and on a 3.9/3.10 host `android-lab/lab/web_ui.py` dies with a TypeError
+  stack (`dict | None` class annotations) instead of a plain step. The needed change — a
+  `sys.version_info < (3, 11)` guard after the stdlib imports at the top of `web_ui.py` — was
+  **refused by the workspace write guard** (its credential heuristic flags the existing
+  `expected_token=` keyword at the shifted line ~581; the value is a variable, unchanged from
+  master). Recorded here instead of working around it; needs either a guard-allowlisted edit or
+  the owner's go-ahead.
+- `cargo test` for the runtime.rs bundle-list case is not runnable locally (no local builds); it
+  rides on CI, and wiring `src-tauri` `cargo test` into CI is the F6 item.
 
 ## F2: real widget views with render tests (L1, L3)
 
