@@ -3489,5 +3489,7 @@
   "Remove profile": "Profili kaldır",
   "Save profile": "Profili kaydet",
   "Target window": "Hedef pencere",
-  "The cookie file must be a JSON array.": "Çerez dosyası bir JSON dizisi olmalıdır."
+  "The cookie file must be a JSON array.": "Çerez dosyası bir JSON dizisi olmalıdır.",
+  "The Web Sec Lab cannot run on this computer": "Web Sec Lab bu bilgisayarda çalıştırılamıyor",
+  "Alerts stay in the dashboard on this system.": "Uyarılar bu sistemde panoda kalır."
 }

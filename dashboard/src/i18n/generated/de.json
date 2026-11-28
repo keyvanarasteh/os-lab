@@ -3489,5 +3489,7 @@
   "Remove profile": "Profil entfernen",
   "Save profile": "Profil speichern",
   "Target window": "Zielfenster",
-  "The cookie file must be a JSON array.": "Die Cookie-Datei muss ein JSON-Array sein."
+  "The cookie file must be a JSON array.": "Die Cookie-Datei muss ein JSON-Array sein.",
+  "The Web Sec Lab cannot run on this computer": "Das Web Sec Lab kann auf diesem Computer nicht ausgeführt werden",
+  "Alerts stay in the dashboard on this system.": "Auf diesem System bleiben Warnungen im Dashboard."
 }

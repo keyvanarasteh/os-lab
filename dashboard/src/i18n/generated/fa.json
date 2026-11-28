@@ -3489,5 +3489,7 @@
   "Remove profile": "حذف نمایه",
   "Save profile": "ذخیرهٔ نمایه",
   "Target window": "پنجرهٔ مقصد",
-  "The cookie file must be a JSON array.": "پروندهٔ کوکی باید یک آرایهٔ JSON باشد."
+  "The cookie file must be a JSON array.": "پروندهٔ کوکی باید یک آرایهٔ JSON باشد.",
+  "The Web Sec Lab cannot run on this computer": "Web Sec Lab روی این رایانه اجرا نمیشود",
+  "Alerts stay in the dashboard on this system.": "در این سیستم هشدارها در داشبورد میمانند."
 }

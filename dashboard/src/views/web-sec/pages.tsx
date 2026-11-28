@@ -22,6 +22,7 @@ import { Badge, CopyButton, Empty, IconButton, Modal, PageHead, Section } from "
 import { CareList, CareRow } from "../cleanup/care-sections";
 import {
   api,
+  hostStore,
   type WebSecBulkJob,
   type WebSecCompare,
   type WebSecFinding,
@@ -207,6 +208,16 @@ export default function WebSecLabPage() {
   const ready = status?.state === "ready";
   const scopeNote = status?.notes.find((note) => note.startsWith("Scope")) ?? "";
   const reportTarget = (report?.target || job?.target || target).trim();
+
+  // The sidebar badge reads /api/host; ask it again when readiness changes (setup, new scope).
+  useEffect(() => {
+    if (status?.state) void hostStore.refresh();
+  }, [status?.state]);
+
+  const checkAgain = () => {
+    setError("");
+    api.websecStatus().then(setStatus).catch((reason) => setError(errorText(reason)));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -641,9 +652,45 @@ export default function WebSecLabPage() {
         ? <><span dir="ltr" className="tabular-nums">{bulkTargets.length}</span> <span>targets ready</span></>
         : <span>up to 20 targets</span>;
 
+  // One explanation with its fix, instead of a disabled form followed by empty rows.
+  if (status && status.state === "unavailable") {
+    return (
+      <AppShell activeId="web-sec">
+        <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6">
+          <PageHead
+            icon={<ShieldCheckIcon size={22} />}
+            title="Web Sec Lab"
+            description="Scope-guarded web posture assessment"
+            actions={<Badge tone="danger">Unavailable</Badge>}
+          />
+          {error ? (
+            <p role="alert" className="rounded-md border border-(--iux-danger) px-3 py-2 text-sm text-(--iux-danger)">
+              {error}
+            </p>
+          ) : null}
+          <Section title="The Web Sec Lab cannot run on this computer">
+            <div className="flex flex-col gap-3 text-sm">
+              {status.reasons.length ? (
+                <ul className="list-disc space-y-1 ps-5 text-(--iux-muted-foreground)">
+                  {status.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+                </ul>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="iux-btn" data-variant="primary" onClick={checkAgain}>
+                  Check again
+                </button>
+                <a className="iux-btn" data-variant="outline" href="/labs/websec/">Readiness & setup</a>
+              </div>
+            </div>
+          </Section>
+        </main>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell activeId="web-sec">
-      <main className="space-y-5">
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6">
         <PageHead
           icon={<ShieldCheckIcon size={22} />}
           title="Web Sec Lab"

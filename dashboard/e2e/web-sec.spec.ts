@@ -143,16 +143,41 @@ test("a lab without a scope disables scanning and explains why", async ({ page }
     ...status,
     state: "needs-setup",
     provider: null,
-    reasons: ["Copy console/scope.example.json to scope.json and list the hosts you own."],
+    reasons: ["No test scope is declared. Add scope.json to the app data folder (see Environment), or point OSLAB_SCOPE_FILE at a manifest, and list only hosts you own."],
     notes: []
   };
   await mockStatus(page, needsSetup);
   await page.goto("/web-sec/");
   await expect(page.getByRole("main").getByText("Needs setup")).toBeVisible();
-  await expect(page.getByRole("main").getByText("Copy console/scope.example.json to scope.json and list the hosts you own.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("No test scope is declared. Add scope.json to the app data folder (see Environment), or point OSLAB_SCOPE_FILE at a manifest, and list only hosts you own.")).toBeVisible();
   await page.getByRole("main").getByRole("textbox", { name: "Target" }).fill("example.test");
   await expect(page.getByRole("main").getByRole("button", { name: "Scan", exact: true })).toBeDisabled();
   await expect(page.getByRole("main").getByRole("link", { name: "Status" })).toHaveAttribute("href", "/labs/websec/");
+});
+
+test("a lab that cannot run shows one explanation instead of a disabled form", async ({ page }) => {
+  const unavailable: WebSecStatus = {
+    ...status,
+    state: "unavailable",
+    provider: null,
+    requirements: [
+      { id: "python", label: "Python 3.9+", found: false, required: true, hint: "" },
+      { id: "storage", label: "Writable Web Sec Lab storage", found: false, required: true, hint: "" },
+      { id: "scope", label: "Declared test scope", found: false, required: true, hint: "" }
+    ],
+    reasons: ["The Web Sec Lab folder is missing from this installation. Reinstall os-lab, or point OSLAB_ROOT at a checkout."],
+    notes: []
+  };
+  await mockStatus(page, unavailable);
+  await page.goto("/web-sec/");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "The Web Sec Lab cannot run on this computer" })).toBeVisible();
+  await expect(main.getByText("The Web Sec Lab folder is missing from this installation.", { exact: false })).toBeVisible();
+  await expect(main.getByRole("textbox", { name: "Target" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Scan", exact: true })).toHaveCount(0);
+  await expect(main.getByText("Needs setup")).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Readiness & setup" })).toHaveAttribute("href", "/labs/websec/");
+  await expect(main.getByRole("button", { name: "Check again" })).toBeVisible();
 });
 
 test("a stored report opens as rendered Markdown", async ({ page }) => {
@@ -583,6 +608,17 @@ test("the monitor warns in a banner, links to compare, and saves its config", as
   await row.getByRole("button", { name: "Check now" }).click();
   await expect(row.getByText("The check started; results appear here when it finishes.")).toBeVisible();
   expect(ran).toBe(1);
+});
+
+test("the monitor says when alerts stay in the dashboard", async ({ page }) => {
+  await mockStatus(page, status);
+  await page.route("**/api/websec/monitor", (route) => route.fulfill({ json: {
+    ...monitorOff, config: { ...monitorOff.config, enabled: true, targets: ["example.test"] },
+    notifier: { available: false, reason: "no desktop notifier on this system; alerts stay in the dashboard" }
+  } }));
+  await page.goto("/web-sec/");
+  await openRow(page, "Monitor");
+  await expect(page.getByRole("main").getByText("Alerts stay in the dashboard on this system.")).toBeVisible();
 });
 
 test("content, takeover and origin checks get dedicated panels", async ({ page }) => {
