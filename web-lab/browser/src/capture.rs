@@ -86,7 +86,6 @@ pub mod active {
     use std::sync::{Arc, Mutex};
 
     use gtk::cairo;
-    use gtk::prelude::*;
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
     use wry::WebViewExtUnix;
 
@@ -103,7 +102,7 @@ pub mod active {
             move |result| {
                 let outcome = result
                     .map_err(|error| error.to_string())
-                    .and_then(|surface| encode_jpeg(surface))
+                    .and_then(encode_jpeg)
                     .map(|bytes| base64_encode(&bytes));
                 *slot.lock().expect("capture slot poisoned") = Some(outcome);
                 let _ = done.send(());

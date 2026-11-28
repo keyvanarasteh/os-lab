@@ -111,11 +111,19 @@ pub const BOOTSTRAP_JS: &str = r#"(function () {
   };
   var originalSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send = function (body) {
-    if (captureBodies && this.__weblab) { this.__weblab.body = bodyText(body); }
+    var request = this;
+    if (request.__weblab) {
+      if (captureBodies) { request.__weblab.body = bodyText(body); }
+      // Listeners belong to each request: the prototype cannot take them.
+      if (!request.__weblab.watched) {
+        request.__weblab.watched = true;
+        var meta = request.__weblab;
+        request.addEventListener('load', function () { if (request.__weblab === meta) { reportXhr.call(request, false); } });
+        request.addEventListener('error', function () { if (request.__weblab === meta) { reportXhr.call(request, true); } });
+      }
+    }
     return originalSend.apply(this, arguments);
   };
-  XMLHttpRequest.prototype.addEventListener('load', function () { reportXhr.call(this, false); });
-  XMLHttpRequest.prototype.addEventListener('error', function () { reportXhr.call(this, true); });
   send('injected', { href: String(location.href), readyState: document.readyState });
 })();
 "#;
@@ -189,6 +197,8 @@ mod tests {
         assert!(BOOTSTRAP_JS.contains("unhandledrejection"));
         assert!(BOOTSTRAP_JS.contains("originalFetch"));
         assert!(BOOTSTRAP_JS.contains("XMLHttpRequest.prototype.open"));
+        // Calling addEventListener on the prototype throws and ends the bootstrap.
+        assert!(!BOOTSTRAP_JS.contains("XMLHttpRequest.prototype.addEventListener"));
         assert!(BOOTSTRAP_JS.contains("__weblab"));
         assert!(BOOTSTRAP_JS.contains("'injected'"));
     }
