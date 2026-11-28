@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { CheckCircleIcon, PauseCircleIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CaretRightIcon, CheckCircleIcon, PauseCircleIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { Empty, Status, keepModalFocus } from "../../components/ui";
 import type { CleanupJob, CleanupPlan, CleanupResult } from "../../lib/api";
 import { bytes, itemStatusLabel } from "./format";
@@ -19,6 +19,59 @@ function groupSkipped(items: PlanItem[]) {
     else groups.set(key, { item, reason, count: 1 });
   }
   return [...groups.values()];
+}
+
+/** Rows a group shows before asking: one entry can expand to thousands of paths. */
+const GROUP_PAGE = 100;
+
+/** Ready items that take space, grouped by catalog entry, largest first. */
+function groupReady(items: PlanItem[]) {
+  const groups = new Map<string, { id: string; name: string; bytes: number; live: boolean; items: PlanItem[] }>();
+  for (const item of items) {
+    if (item.sizeBytes <= 0) continue;
+    let group = groups.get(item.entryId);
+    if (!group) groups.set(item.entryId, group = { id: item.entryId, name: item.entryName, bytes: 0, live: false, items: [] });
+    group.bytes += item.sizeBytes;
+    group.live ||= !!item.liveContent;
+    group.items.push(item);
+  }
+  for (const group of groups.values()) group.items.sort((a, b) => b.sizeBytes - a.sizeBytes);
+  return [...groups.values()].sort((a, b) => b.bytes - a.bytes);
+}
+
+/** One entry's items, closed by default; rows are only rendered while it is open. */
+function ReadyGroup({ group, largest }: { group: ReturnType<typeof groupReady>[number]; largest: number }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const shown = all ? group.items : group.items.slice(0, GROUP_PAGE);
+  return <li className="px-1 py-2.5 text-sm">
+    <button type="button" className="block w-full cursor-pointer text-start" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <span className="flex items-center gap-2">
+        <CaretRightIcon size={12} aria-hidden="true" className={`shrink-0 ${open ? "rotate-90" : "rtl:rotate-180"}`} />
+        <span className="min-w-0 flex-1 truncate font-medium">{group.name}</span>
+        {group.items.length > 1 && <span dir="ltr" className="iux-badge shrink-0 tabular-nums" data-variant="secondary">×{group.items.length}</span>}
+        <span dir="ltr" className="shrink-0 tabular-nums">{bytes(group.bytes)}</span>
+      </span>
+      <span aria-hidden="true" className="mt-1.5 block h-1 overflow-hidden rounded-full bg-(--iux-muted)">
+        <span className="block h-full rounded-full bg-[#f36c21]" style={{ width: `${Math.max(2, Math.round((group.bytes / largest) * 100))}%` }} />
+      </span>
+    </button>
+    {open && <div className="mt-2 ps-5">
+      {group.live && <p className="text-xs text-(--iux-muted-foreground)">Apps keep writing here. Whatever is inside when the clean runs is removed.</p>}
+      <ul className="divide-y divide-(--iux-border)">
+        {shown.map((item, index) => <li key={`${item.path}-${index}`} className="py-2">
+          <div className="flex items-baseline gap-2">
+            <p className="min-w-0 flex-1 break-all text-xs" translate="no" dir="ltr">{item.path}</p>
+            <span dir="ltr" className="shrink-0 text-xs tabular-nums">{bytes(item.sizeBytes)}</span>
+          </div>
+          <p className="text-xs"><PathSource source={item.source} /></p>
+        </li>)}
+      </ul>
+      {shown.length < group.items.length && <button type="button" className="iux-btn mt-2" data-variant="ghost" onClick={() => setAll(true)}>
+        <span>Show all</span> <span dir="ltr" className="tabular-nums">{group.items.length}</span>
+      </button>}
+    </div>}
+  </li>;
 }
 
 /** One bento tile: a bordered card with an optional heading row. */
@@ -59,10 +112,12 @@ export function ConfirmDialog({
       prev?.focus();
     };
   }, []);
-  const ready = useMemo(() => plan.items.filter((item) => item.status === "ready").sort((a, b) => b.sizeBytes - a.sizeBytes), [plan]);
+  const ready = useMemo(() => plan.items.filter((item) => item.status === "ready"), [plan]);
+  const groups = useMemo(() => groupReady(ready), [ready]);
+  const emptyCount = ready.length - groups.reduce((sum, group) => sum + group.items.length, 0);
   const skipped = useMemo(() => groupSkipped(plan.items.filter((item) => item.status !== "ready")), [plan]);
   const skippedCount = plan.items.length - ready.length;
-  const largest = ready[0]?.sizeBytes ?? 0;
+  const largest = groups[0]?.bytes ?? 0;
   const expired = plan.expiresAt <= now;
   const running = job?.state === "running";
   const planning = running && job?.kind === "plan";
@@ -76,7 +131,12 @@ export function ConfirmDialog({
   const phase = String(job?.progress?.phase ?? (planning ? "planning" : "verifying"));
   const doneCount = Number(job?.progress?.itemsDone ?? job?.progress?.pathsDone ?? 0);
   const totalCount = Number(job?.progress?.itemsTotal ?? job?.progress?.pathsTotal ?? 0);
-  const percent = totalCount > 0 ? Math.min(100, Math.round((doneCount / totalCount) * 100)) : 0;
+  // Rounded down: 100% must mean every path is done.
+  const percent = totalCount > 0 ? Math.min(100, Math.floor((doneCount / totalCount) * 100)) : 0;
+  const filesSeen = Number(job?.progress?.filesSeen ?? 0);
+  const bytesSeen = Number(job?.progress?.bytesSeen ?? 0);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => { setStopping(false); }, [job?.id, job?.state, error]);
   const currentPath = String(job?.progress?.currentPath ?? "");
   const working = planning || cleaning;
 
@@ -104,6 +164,8 @@ export function ConfirmDialog({
 
     <div className="iux-scroll min-h-32 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {/* While a replacement plan builds, the old one is not shown: it is about to change. */}
+        {!planning && <>
         <Tile className="col-span-2 justify-between md:row-span-2">
           <p className="text-xs font-medium uppercase tracking-wide text-(--iux-muted-foreground)">{trash ? "Size to move to Trash" : "Space to free"}</p>
           <p dir="ltr" className="mt-3 text-4xl font-semibold tabular-nums sm:text-5xl">{bytes(plan.totals.bytes)}</p>
@@ -135,6 +197,7 @@ export function ConfirmDialog({
             </div>
           </div>
         </Tile>
+        </>}
 
         {working && <Tile className="col-span-2 md:col-span-4" title={planning ? "Building the plan" : phase === "verifying" ? "Checking the plan" : trash ? "Moving to Trash" : "Deleting permanently"}>
           <div className="h-1.5 overflow-hidden rounded-full bg-(--iux-muted)" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Cleanup progress">
@@ -144,6 +207,9 @@ export function ConfirmDialog({
             <span dir="ltr" className="tabular-nums">{totalCount ? `${percent}% · ${doneCount} / ${totalCount}` : "Starting…"}</span>
             {phase === "verifying" && <span className="text-(--iux-muted-foreground)"> · nothing has been moved yet</span>}
           </p>
+          {planning && filesSeen > 0 && <p className="mt-1 text-xs text-(--iux-muted-foreground)">
+            <span dir="ltr" className="tabular-nums">{filesSeen}</span> <span>files</span> · <span dir="ltr" className="tabular-nums">{bytes(bytesSeen)}</span>
+          </p>}
           {currentPath && <p className="mt-1 truncate text-xs text-(--iux-muted-foreground)" dir="ltr" translate="no" title={currentPath}>{currentPath}</p>}
         </Tile>}
 
@@ -158,25 +224,17 @@ export function ConfirmDialog({
           </p>
         </Tile>}
 
-        <Tile title="Ready to clean" className={`col-span-2 ${skipped.length ? "" : "md:col-span-4"}`}
+        {!planning && <Tile title="Ready to clean" className={`col-span-2 self-start ${skipped.length ? "" : "md:col-span-4"}`}
           aside={<span dir="ltr" className="text-xs tabular-nums text-(--iux-muted-foreground)">{bytes(plan.totals.bytes)}</span>}>
-          {ready.length ? <ul className="-mx-1 divide-y divide-(--iux-border)">
-            {ready.map((item, index) => <li key={`${item.entryId}-${index}`} className="px-1 py-2.5 text-sm">
-              <div className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{item.entryName}</span>
-                <span dir="ltr" className="shrink-0 tabular-nums">{bytes(item.sizeBytes)}</span>
-              </div>
-              {largest > 0 && item.sizeBytes > 0 && <span aria-hidden="true" className="mt-1.5 block h-1 overflow-hidden rounded-full bg-(--iux-muted)">
-                <span className="block h-full rounded-full bg-[#f36c21]" style={{ width: `${Math.max(2, Math.round((item.sizeBytes / largest) * 100))}%` }} />
-              </span>}
-              <p className="mt-1 break-all text-xs text-(--iux-muted-foreground)" translate="no" dir="ltr">{item.path}</p>
-              <p className="text-xs"><PathSource source={item.source} /></p>
-              {item.liveContent && <p className="text-xs text-(--iux-muted-foreground)">Apps keep writing here. Whatever is inside when the clean runs is removed.</p>}
-            </li>)}
-          </ul> : <Empty>Nothing is ready to clean.</Empty>}
-        </Tile>
+          {groups.length ? <ul className="-mx-1 divide-y divide-(--iux-border)">
+            {groups.map((group) => <ReadyGroup key={`${plan.planId}-${group.id}`} group={group} largest={largest} />)}
+          </ul> : <Empty>{ready.length ? "Only empty items are ready." : "Nothing is ready to clean."}</Empty>}
+          {emptyCount > 0 && <p className="mt-2 text-xs text-(--iux-muted-foreground)">
+            <span>Empty items not listed, still cleaned:</span> <span dir="ltr" className="tabular-nums">{emptyCount}</span>
+          </p>}
+        </Tile>}
 
-        {skipped.length > 0 && <Tile title="Skipped" className="col-span-2"
+        {!planning && skipped.length > 0 && <Tile title="Skipped" className="col-span-2 self-start"
           aside={<span dir="ltr" className="text-xs tabular-nums text-(--iux-muted-foreground)">{skippedCount}</span>}>
           <ul className="-mx-1 divide-y divide-(--iux-border)">
             {skipped.map(({ item, reason, count }, index) => <li key={`${item.entryId}-${index}`} className="flex items-start gap-2 px-1 py-2.5 text-sm">
@@ -200,7 +258,7 @@ export function ConfirmDialog({
           : expired ? <p>This plan expired. Build a new plan.</p>
           : <p className="text-xs text-(--iux-muted-foreground)">expires in {Math.max(0, Math.ceil(plan.expiresAt - now))} seconds</p>}
       </div>
-      {working ? <button type="button" className="iux-btn" onClick={onCancel} disabled={!onCancel}>Stop</button>
+      {working ? <button type="button" className="iux-btn" disabled={!onCancel || stopping} onClick={() => { setStopping(true); onCancel?.(); }}>{stopping ? "Stopping…" : "Stop"}</button>
         : <button type="button" className="iux-btn" onClick={onClose}>{done || failed ? "Close" : "Back"}</button>}
       {stale && onChangeMode ? <button type="button" className="iux-btn" data-variant="primary" disabled={busy} onClick={() => onChangeMode(plan.mode)}>Build a new plan</button>
         : !done && <button type="button" className="iux-btn" data-variant="primary" disabled={blocked} onClick={onRun}>Run clean</button>}
