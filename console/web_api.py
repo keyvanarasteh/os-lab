@@ -38,7 +38,7 @@ GET_ROUTES = ("/api/web/overview", "/api/web/windows", "/api/web/injections",
               "/api/web/events", "/api/web/profiles", "/api/web/status")
 POST_ROUTES = ("/api/web/windows", "/api/web/windows/", "/api/web/injections",
                "/api/web/profiles", "/api/web/engine/start", "/api/web/engine/stop")
-DELETE_ROUTES = ("/api/web/windows/", "/api/web/injections/")
+DELETE_ROUTES = ("/api/web/windows/", "/api/web/injections/", "/api/web/profiles/")
 #: GET routes that name one window.
 GET_WINDOW_ROUTE = re.compile(r"/api/web/windows/[0-9]+/screenshot")
 OUTDATED = ("The running Web Lab engine is out of date and accepts unauthenticated requests — "
@@ -277,3 +277,31 @@ class WebLabAPI:
             raise WebLabError(404, f"Unknown Web Lab route: {path}")
         self._require_current_engine()
         return self._proxy("DELETE", path)
+
+
+def main(argv=None) -> int:
+    """``python web_api.py status|doctor|start|stop`` for hosts without make or bash."""
+    import shutil
+    import sys
+
+    arguments = sys.argv[1:] if argv is None else argv
+    if len(arguments) != 1 or arguments[0] not in ("status", "doctor", "start", "stop"):
+        print("usage: web_api.py status|doctor|start|stop", file=sys.stderr)
+        return 2
+    api = WebLabAPI(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        if arguments[0] == "doctor":
+            cargo = shutil.which("cargo")
+            print(json.dumps({"cargo": cargo, **api.status()}, indent=2))
+            return 0 if cargo or api.status()["binary"] else 1
+        action = {"status": api.status, "start": api.start_engine, "stop": api.stop_engine}
+        print(json.dumps(action[arguments[0]](), indent=2))
+        return 0
+    except WebLabError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

@@ -418,7 +418,16 @@ export const MCP_GROUPS: McpGroup[] = [
       { name: "web_profiles", safety: "read-only", summary: "Saved Web Lab profiles (observe).", engineUsage: pending(), widget: pending(), app: none() },
       { name: "web_engine_start", safety: "write", summary: "Start the local Web Lab engine.", engineUsage: pending(), widget: pending(), app: none() },
       { name: "web_engine_stop", safety: "write", summary: "Stop the local Web Lab engine.", engineUsage: pending(), widget: pending(), app: none() },
-      { name: "web_app_overview", safety: "read-only", summary: "Overview MCP App (readiness + engine).", engineUsage: pending(), widget: none(), app: pending() }
+      { name: "web_app_overview", safety: "read-only", summary: "Overview MCP App (readiness + engine).", engineUsage: pending(), widget: none(), app: pending() },
+      { name: "web_open_window", safety: "write", summary: "Open a lab window (needs confirm).", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_close_window", safety: "write", summary: "Close a lab window (needs confirm).", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_navigate", safety: "write", summary: "Load an address in a window (needs confirm).", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_click", safety: "write", summary: "Click a point in a window (needs confirm).", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_eval", safety: "write", summary: "Run JavaScript in a window (needs confirm).", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_cookies", safety: "write", summary: "Read cookies; values redacted by default (needs confirm).", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_storage", safety: "write", summary: "Read web storage (needs confirm).", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_events", safety: "read-only", summary: "Captured page events.", engineUsage: pending(), widget: none(), app: none() },
+      { name: "web_screenshot", safety: "read-only", summary: "JPEG snapshot of a window.", engineUsage: pending(), widget: none(), app: none() }
     ]
   },
   {

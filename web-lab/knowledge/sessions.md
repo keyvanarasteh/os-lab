@@ -1,8 +1,8 @@
 # Sessions and profiles
 
 A **session** is one engine run: `weblab serve` binds the loopback control API,
-and everything it captures stays under `web-lab/storage/` for that run. The
-engine holds no state between runs except profile web storage.
+and everything it keeps stays under `web-lab/storage/`. Between runs it holds
+profile web storage, downloads, and `state.json` (injections and custom profiles).
 
 ## Profiles
 
@@ -12,10 +12,10 @@ engine holds no state between runs except profile web storage.
 | `ephemeral` | Incognito/private webview; nothing is written to disk |
 | any custom id | Persistent webview storage under `storage/profiles/<id>` |
 
-Profile data directories are honoured by WebKitGTK (Linux) and WebView2
-(Windows). **On macOS, WKWebView keeps persistent data in the system
-`WKWebsiteDataStore` shared by all windows** — wry's data directory is not
-applied there. For clean-slate runs on macOS, use `ephemeral`.
+Linux (WebKitGTK) and Windows (WebView2) keep each profile in its own data
+directory. macOS 14 and later gives each custom profile its own WebKit data store;
+`default` uses the system store, and older macOS versions share it. Removing a
+profile forgets it but leaves its web data on disk.
 
 ## Evidence handling
 

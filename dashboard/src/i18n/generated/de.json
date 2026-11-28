@@ -3469,5 +3469,21 @@
   "Portable source and package analysis with signed evidence workflows.": "Portable Quellcode- und Paketanalyse mit signierten Nachweisabläufen.",
   "Requirements, installation, labs, MCP and plugin guides.": "Anforderungen, Installation, Labore sowie Anleitungen zu MCP und Plugins.",
   "Scan, plan and confirm reclaimable disk space on the host.": "Freigebbaren Speicherplatz auf dem Rechner scannen, planen und bestätigen.",
-  "os-lab brings Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source, and firewall exercises into one local console — with a guarded MCP server and plugins for Claude, Codex, Cursor, ZCode and Grok. Install it on your own machine, then choose a lab.": "os-lab vereint Übungen zu Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source und Firewalls in einer lokalen Konsole – mit abgesichertem MCP-Server und Plugins für Claude, Codex, Cursor, ZCode und Grok. Auf dem eigenen Rechner installieren und dann ein Labor wählen."
+  "os-lab brings Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source, and firewall exercises into one local console — with a guarded MCP server and plugins for Claude, Codex, Cursor, ZCode and Grok. Install it on your own machine, then choose a lab.": "os-lab vereint Übungen zu Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source und Firewalls in einer lokalen Konsole – mit abgesichertem MCP-Server und Plugins für Claude, Codex, Cursor, ZCode und Grok. Auf dem eigenen Rechner installieren und dann ein Labor wählen.",
+  "Click to click this point in the page": "Klicken, um diese Stelle auf der Seite anzuklicken",
+  "Cookie JSON": "Cookie-JSON",
+  "Enable web inspector": "Web-Inspektor aktivieren",
+  "Import cookies": "Cookies importieren",
+  "Load a JSON array of cookies that you exported, to reuse your own session. Each cookie needs a name, value and domain.": "Laden Sie ein JSON-Array selbst exportierter Cookies, um Ihre eigene Sitzung weiterzuverwenden. Jedes Cookie braucht name, value und domain.",
+  "Named profiles keep separate web data on Linux, Windows and macOS 14 or later.": "Benannte Profile speichern unter Linux, Windows und macOS 14 oder neuer getrennte Webdaten.",
+  "Open a window to import cookies into it.": "Öffnen Sie ein Fenster, um Cookies zu importieren.",
+  "Private profile, nothing is saved": "Privates Profil, nichts wird gespeichert",
+  "Profile ID": "Profil-ID",
+  "Profile name": "Profilname",
+  "Record request and response bodies": "Anfrage- und Antwortinhalte aufzeichnen",
+  "Registered scripts run at once in open windows, and before page scripts in windows opened afterwards.": "Registrierte Skripte laufen sofort in offenen Fenstern und in später geöffneten Fenstern vor den Seitenskripten.",
+  "Remove profile": "Profil entfernen",
+  "Save profile": "Profil speichern",
+  "Target window": "Zielfenster",
+  "The cookie file must be a JSON array.": "Die Cookie-Datei muss ein JSON-Array sein."
 }

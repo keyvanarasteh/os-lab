@@ -14,7 +14,7 @@ webview on the main thread; a `tiny_http` thread serves 127.0.0.1 commands.
 bootstrap plus the self-contained eval wrapper; results travel back over the
 wry IPC bridge and become events.
 [[web-lab/knowledge/injection-model.md]] records the three injection layers
-and their deliberate limits (no HttpOnly cookies, no body capture).
+and their limits.
 
 ## Engine-style lab
 
@@ -46,13 +46,11 @@ full width) showing a live preview of the active window: window tabs bar,
 address bar navigation, back/reload/forward buttons, polled JPEG snapshots from
 `GET /api/web/windows/{id}/screenshot`, and a device size toggle that resizes
 the real window through `POST /api/web/windows/{id}/viewport` (presets plus a
-custom width/height pair, clamped to 200–4000). The preview is view-only —
-clicks happen in the real window — and capture is macOS-only:
-[[web-lab/browser/src/capture.rs]] asks the embedded WKWebView for a snapshot
-through tao's `ns_view`, so the window server never sees another process's pixels
-and no Screen Recording permission is needed; other hosts answer with a clear
-refusal. Both routes return JSON (base64 payload), so the console proxy passes
-them through unchanged. It is a console-only route: it appears in neither the
+custom width/height pair, clamped to 200–4000). A click on the snapshot is
+forwarded as a DOM click.
+[[web-lab/browser/src/capture.rs]] asks the platform webview (WKWebView,
+WebKitGTK, WebView2) for the snapshot, so no screen recording permission is
+needed. Both routes return JSON, so the console proxy passes them through. It is a console-only route: it appears in neither the
 Pages deploy keep-list nor the public navigation.
 
 ## Safety stance
@@ -71,4 +69,20 @@ after the port is bound, to `engine-<port>.token` in the data folder (mode 0600
 on Unix). [[console/web_api.py#WebLabAPI]] presents it and refuses an engine
 that does not report `auth`, except to stop it. `cargo fmt`, clippy and the
 engine tests run in the `web-lab` workflow.
+
+## Capture, profiles and popups
+
+[[web-lab/browser/src/app.rs]] installs registered injections as initialization scripts, reads the native cookie store, and logs popups and downloads.
+
+Body capture and the web inspector are chosen per window. Injections and custom
+profiles persist in `state.json` ([[web-lab/browser/src/state.rs#SharedState]]);
+a file that cannot be parsed is left alone. Cookie import takes only a JSON array
+the user supplies.
+
+## MCP actions
+
+[[console/mcp_web.py]] exposes observation tools and actions; every action needs `confirm: true`, and cookie values are redacted unless requested.
+
+On Windows the console runs [[console/web_api.py]] and a PowerShell setup script
+in place of `make` and `bash`.
 

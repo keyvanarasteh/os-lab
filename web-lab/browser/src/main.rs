@@ -81,6 +81,17 @@ fn serve(port: u16) -> ExitCode {
         state.profiles = SharedState::default_profiles();
     }
     let data_root = data_root();
+    if let Err(error) = std::fs::create_dir_all(&data_root) {
+        eprintln!("weblab: cannot create {}: {error}", data_root.display());
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = state
+        .lock()
+        .expect("engine state poisoned")
+        .attach_store(data_root.join("state.json"))
+    {
+        eprintln!("weblab: {error}; injections and profiles will not be saved");
+    }
     let event_loop = tao::event_loop::EventLoopBuilder::<app::UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -95,6 +106,8 @@ fn serve(port: u16) -> ExitCode {
         env!("CARGO_PKG_VERSION"),
         data_root.display()
     );
+    // Downloads need an absolute destination.
+    let data_root = std::path::absolute(&data_root).unwrap_or(data_root);
     let mut application = app::App::new(state, data_root);
     // `run` hijacks the main thread and only returns via ControlFlow::Exit.
     event_loop.run(move |event, target, control_flow| {

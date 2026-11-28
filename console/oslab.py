@@ -2246,9 +2246,10 @@ def web_lab_status(host: dict) -> dict:
     binary = bool(engine and engine.get("binary"))
     reqs = [
         _req("cargo", "Rust (Cargo)", tools.get("cargo"), required=not binary, hint="Install Rust via rustup (https://rustup.rs)"),
-        _req("make", "Make", tools.get("make"), required=not binary),
-        _req("bash", "Bash", tools.get("bash"), required=not binary),
     ]
+    if host["os"] != "windows":
+        reqs += [_req("make", "Make", tools.get("make"), required=not binary),
+                 _req("bash", "Bash", tools.get("bash"), required=not binary)]
     state = "ready"
     reasons: list[str] = []
     if not binary:
@@ -2282,7 +2283,7 @@ def actions_for(lab: str, provider: str | None) -> list[dict]:
     else:
         names = []
     return [{"id": n, "label": ACTION_INFO[n][0], "description": ACTION_INFO[n][1],
-             "privileged": n in PRIVILEGED and provider != "native-macos"} for n in names]
+             "privileged": n in PRIVILEGED and provider not in ("native-macos", "native-rust")} for n in names]
 
 
 def lab_catalog(root: str, host: dict | None = None) -> dict:
@@ -2624,7 +2625,9 @@ def plan(root: str, request: dict, host: dict | None = None) -> dict:
 
     meta = LABS[lab]
     effects = ["Runs os-lab scripts in " + root + " and reads the lab's environment configuration"]
-    privileged = action in PRIVILEGED
+    # Web Lab setup runs as the user (it builds with their toolchain); the script
+    # itself asks for administrator rights only to install missing packages.
+    privileged = action in PRIVILEGED and lab != "web"
     timeout = 120
     manual = None
 
@@ -2818,6 +2821,16 @@ def plan(root: str, request: dict, host: dict | None = None) -> dict:
 
     if action in ("start", "stop", "restart", "appium-start", "appium-stop", "idb-start", "idb-stop"):
         effects.append("Changes guest, container or service lifecycle.")
+
+    # Windows has no make or bash by default: Web Lab uses PowerShell and Python there.
+    if lab == "web" and host["os"] == "windows":
+        if action == "setup":
+            script = _scoped(root, "web-lab", "scripts", "setup-windows.ps1")
+            program = "powershell.exe"
+            args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]
+        else:
+            program = sys.executable
+            args = [_scoped(root, "console", "web_api.py"), action]
 
     # Elevation and WSL wrapping
     os_name = host["os"]

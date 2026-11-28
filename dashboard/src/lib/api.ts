@@ -1241,7 +1241,7 @@ export const api = {
   webOverview: () => call<WebOverview>("/api/web/overview"),
   webEngineStart: () => post<{ state: string; alreadyRunning?: boolean; pid?: number }>("/api/web/engine/start"),
   webEngineStop: () => post<{ stopped: boolean }>("/api/web/engine/stop"),
-  webOpenWindow: (request: { url: string; profile?: string; user_agent?: string | null; viewport?: string }) =>
+  webOpenWindow: (request: { url: string; profile?: string; user_agent?: string | null; viewport?: string; capture_bodies?: boolean; devtools?: boolean }) =>
     post<{ ok: boolean; windowId: number }>("/api/web/windows", request),
   webCloseWindow: (id: number) => call<{ ok: boolean; closed: boolean }>(`/api/web/windows/${id}`, { method: "DELETE", headers: { "X-OSLab": "1" } }),
   webNavigate: (id: number, url: string) => post<{ ok: boolean }>(`/api/web/windows/${id}/navigate`, { url }),
@@ -1255,6 +1255,12 @@ export const api = {
   webForward: (id: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/forward`),
   webEval: (id: number, code: string) => post<{ ok: boolean; applied: boolean }>(`/api/web/windows/${id}/eval`, { code }),
   webCookies: (id: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/cookies`),
+  webImportCookies: (id: number, cookies: unknown[]) => post<{ ok: boolean; imported: number }>(`/api/web/windows/${id}/cookies/import`, { cookies }),
+  /** A click forwarded from the preview, as fractions of the page's viewport. */
+  webClick: (id: number, x: number, y: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/click`, { x, y }),
+  webToggleInjection: (id: string, enabled: boolean) => post<{ ok: boolean }>(`/api/web/injections/${encodeURIComponent(id)}/toggle`, { enabled }),
+  webSaveProfile: (profile: WebProfile) => post<{ ok: boolean; profile: WebProfile }>("/api/web/profiles", profile),
+  webDeleteProfile: (id: string) => call<{ ok: boolean; removed: boolean }>(`/api/web/profiles/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "X-OSLab": "1" } }),
   webStorage: (id: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/storage`),
   webEvents: (since: number) => call<{ events: WebEvent[]; lastSeq: number; count: number }>(`/api/web/events?since=${since}`),
   webAddInjection: (name: string, code: string) => post<{ ok: boolean; injection: WebInjection }>("/api/web/injections", { name, code }),

@@ -3469,5 +3469,21 @@
   "Portable source and package analysis with signed evidence workflows.": "تحلیل قابل‌حمل کد منبع و بسته‌ها با روند شواهد امضاشده.",
   "Requirements, installation, labs, MCP and plugin guides.": "پیش‌نیازها، نصب، آزمایشگاه‌ها و راهنماهای MCP و افزونه‌ها.",
   "Scan, plan and confirm reclaimable disk space on the host.": "فضای دیسک قابل بازیابی روی رایانه را بررسی، برنامه‌ریزی و تأیید کنید.",
-  "os-lab brings Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source, and firewall exercises into one local console — with a guarded MCP server and plugins for Claude, Codex, Cursor, ZCode and Grok. Install it on your own machine, then choose a lab.": "os-lab تمرین‌های Android، iOS، Windows، Linux، macOS، Cleanup، Web Sec، Source و دیوار آتش را در یک کنسول محلی گرد می‌آورد، همراه با سرور MCP محافظت‌شده و افزونه‌هایی برای Claude، Codex، Cursor، ZCode و Grok. آن را روی رایانه خود نصب کنید و سپس یک آزمایشگاه برگزینید."
+  "os-lab brings Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source, and firewall exercises into one local console — with a guarded MCP server and plugins for Claude, Codex, Cursor, ZCode and Grok. Install it on your own machine, then choose a lab.": "os-lab تمرین‌های Android، iOS، Windows، Linux، macOS، Cleanup، Web Sec، Source و دیوار آتش را در یک کنسول محلی گرد می‌آورد، همراه با سرور MCP محافظت‌شده و افزونه‌هایی برای Claude، Codex، Cursor، ZCode و Grok. آن را روی رایانه خود نصب کنید و سپس یک آزمایشگاه برگزینید.",
+  "Click to click this point in the page": "برای کلیک روی این نقطه از صفحه کلیک کنید",
+  "Cookie JSON": "JSON کوکی",
+  "Enable web inspector": "فعال‌سازی بازرس وب",
+  "Import cookies": "وارد کردن کوکی‌ها",
+  "Load a JSON array of cookies that you exported, to reuse your own session. Each cookie needs a name, value and domain.": "برای استفادهٔ دوباره از نشست خودتان، آرایهٔ JSON کوکی‌هایی را که خودتان خروجی گرفته‌اید بارگذاری کنید. هر کوکی به name و value و domain نیاز دارد.",
+  "Named profiles keep separate web data on Linux, Windows and macOS 14 or later.": "نمایه‌های نام‌دار در Linux، Windows و macOS 14 یا جدیدتر دادهٔ وب جداگانه نگه می‌دارند.",
+  "Open a window to import cookies into it.": "برای وارد کردن کوکی‌ها یک پنجره باز کنید.",
+  "Private profile, nothing is saved": "نمایهٔ خصوصی، چیزی ذخیره نمی‌شود",
+  "Profile ID": "شناسهٔ نمایه",
+  "Profile name": "نام نمایه",
+  "Record request and response bodies": "ثبت بدنهٔ درخواست‌ها و پاسخ‌ها",
+  "Registered scripts run at once in open windows, and before page scripts in windows opened afterwards.": "اسکریپت‌های ثبت‌شده بلافاصله در پنجره‌های باز و پیش از اسکریپت‌های صفحه در پنجره‌های بعدی اجرا می‌شوند.",
+  "Remove profile": "حذف نمایه",
+  "Save profile": "ذخیرهٔ نمایه",
+  "Target window": "پنجرهٔ مقصد",
+  "The cookie file must be a JSON array.": "پروندهٔ کوکی باید یک آرایهٔ JSON باشد."
 }

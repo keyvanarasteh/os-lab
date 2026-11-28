@@ -3469,5 +3469,21 @@
   "Portable source and package analysis with signed evidence workflows.": "تحليل محمول للشيفرة المصدرية والحزم مع مسارات أدلة موقّعة.",
   "Requirements, installation, labs, MCP and plugin guides.": "المتطلبات والتثبيت والمختبرات وأدلة MCP والإضافات.",
   "Scan, plan and confirm reclaimable disk space on the host.": "افحص مساحة القرص القابلة للاسترداد على الجهاز وخطّط لها وأكّدها.",
-  "os-lab brings Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source, and firewall exercises into one local console — with a guarded MCP server and plugins for Claude, Codex, Cursor, ZCode and Grok. Install it on your own machine, then choose a lab.": "يجمع os-lab تمارين Android وiOS وWindows وLinux وmacOS وCleanup وWeb Sec وSource وجدران الحماية في وحدة تحكم محلية واحدة، مع خادم MCP محمي وإضافات لـ Claude وCodex وCursor وZCode وGrok. ثبّته على جهازك ثم اختر مختبرًا."
+  "os-lab brings Android, iOS, Windows, Linux, macOS, Cleanup, Web Sec, Source, and firewall exercises into one local console — with a guarded MCP server and plugins for Claude, Codex, Cursor, ZCode and Grok. Install it on your own machine, then choose a lab.": "يجمع os-lab تمارين Android وiOS وWindows وLinux وmacOS وCleanup وWeb Sec وSource وجدران الحماية في وحدة تحكم محلية واحدة، مع خادم MCP محمي وإضافات لـ Claude وCodex وCursor وZCode وGrok. ثبّته على جهازك ثم اختر مختبرًا.",
+  "Click to click this point in the page": "انقر للنقر على هذا الموضع في الصفحة",
+  "Cookie JSON": "JSON لملفات تعريف الارتباط",
+  "Enable web inspector": "تفعيل مفتش الويب",
+  "Import cookies": "استيراد ملفات تعريف الارتباط",
+  "Load a JSON array of cookies that you exported, to reuse your own session. Each cookie needs a name, value and domain.": "حمّل مصفوفة JSON لملفات تعريف الارتباط التي صدّرتها لإعادة استخدام جلستك. يحتاج كل ملف إلى name وvalue وdomain.",
+  "Named profiles keep separate web data on Linux, Windows and macOS 14 or later.": "تحتفظ الملفات الشخصية المسماة ببيانات ويب منفصلة على Linux وWindows وmacOS 14 أو أحدث.",
+  "Open a window to import cookies into it.": "افتح نافذة لاستيراد ملفات تعريف الارتباط إليها.",
+  "Private profile, nothing is saved": "ملف خاص، لا يُحفظ أي شيء",
+  "Profile ID": "معرّف الملف الشخصي",
+  "Profile name": "اسم الملف الشخصي",
+  "Record request and response bodies": "تسجيل محتوى الطلبات والاستجابات",
+  "Registered scripts run at once in open windows, and before page scripts in windows opened afterwards.": "تعمل النصوص المسجلة فورًا في النوافذ المفتوحة، وقبل نصوص الصفحة في النوافذ التي تُفتح لاحقًا.",
+  "Remove profile": "إزالة الملف الشخصي",
+  "Save profile": "حفظ الملف الشخصي",
+  "Target window": "النافذة المستهدفة",
+  "The cookie file must be a JSON array.": "يجب أن يكون ملف تعريف الارتباط مصفوفة JSON."
 }

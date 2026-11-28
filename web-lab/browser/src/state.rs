@@ -61,6 +61,17 @@ pub struct SharedState {
     pub injections: Vec<Injection>,
     pub profiles: Vec<Profile>,
     next_event_seq: u64,
+    /// Where injections and profiles persist; `None` keeps them in memory only.
+    pub store: Option<std::path::PathBuf>,
+}
+
+/// The part of the state that survives an engine restart.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Stored {
+    #[serde(default)]
+    injections: Vec<Injection>,
+    #[serde(default)]
+    profiles: Vec<Profile>,
 }
 
 impl SharedState {
@@ -70,6 +81,70 @@ impl SharedState {
             started_at: now_ms(),
             next_window_id: 1,
             ..Self::default()
+        }
+    }
+
+    /// Load saved injections and custom profiles from `path` and keep saving there.
+    /// A missing file is a first run; an unreadable one is reported and left alone.
+    pub fn attach_store(&mut self, path: std::path::PathBuf) -> Result<(), String> {
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.store = Some(path);
+                return Ok(());
+            }
+            Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
+        };
+        let stored: Stored = serde_json::from_str(&text)
+            .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
+        self.injections = stored.injections;
+        for profile in stored.profiles {
+            if !is_builtin_profile(&profile.id) {
+                self.profiles.push(profile);
+            }
+        }
+        self.store = Some(path);
+        Ok(())
+    }
+
+    /// Write injections and custom profiles, replacing the file in one step.
+    pub fn save(&self) -> Result<(), String> {
+        let Some(path) = self.store.as_ref() else {
+            return Ok(());
+        };
+        let stored = Stored {
+            injections: self.injections.clone(),
+            profiles: self
+                .profiles
+                .iter()
+                .filter(|profile| !is_builtin_profile(&profile.id))
+                .cloned()
+                .collect(),
+        };
+        let text = serde_json::to_string_pretty(&stored).map_err(|error| error.to_string())?;
+        let temporary = path.with_extension("json.tmp");
+        std::fs::write(&temporary, text)
+            .and_then(|()| std::fs::rename(&temporary, path))
+            .map_err(|error| format!("cannot save {}: {error}", path.display()))
+    }
+
+    pub fn set_injection_enabled(&mut self, id: &str, enabled: bool) -> Option<Injection> {
+        let injection = self.injections.iter_mut().find(|i| i.id == id)?;
+        injection.enabled = enabled;
+        Some(injection.clone())
+    }
+
+    /// Forget a custom profile. Its web data stays on disk.
+    pub fn remove_profile(&mut self, id: &str) -> Result<(), String> {
+        if is_builtin_profile(id) {
+            return Err(format!("the {id} profile cannot be removed"));
+        }
+        let before = self.profiles.len();
+        self.profiles.retain(|profile| profile.id != id);
+        if self.profiles.len() == before {
+            Err(format!("unknown profile: {id}"))
+        } else {
+            Ok(())
         }
     }
 
@@ -179,6 +254,10 @@ impl SharedState {
     }
 }
 
+fn is_builtin_profile(id: &str) -> bool {
+    id == "default" || id == "ephemeral"
+}
+
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -211,6 +290,39 @@ fn truncate_json(value: &mut serde_json::Value, max_bytes: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn injections_and_custom_profiles_survive_a_restart() {
+        let path = std::env::temp_dir().join(format!("weblab-state-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut first = SharedState::new(1);
+        first.profiles = SharedState::default_profiles();
+        first.attach_store(path.clone()).unwrap();
+        let injection = first.register_injection("a".into(), "1".into()).unwrap();
+        first.set_injection_enabled(&injection.id, false).unwrap();
+        first.upsert_profile("work".into(), "Work".into(), false);
+        first.save().unwrap();
+
+        let mut second = SharedState::new(1);
+        second.profiles = SharedState::default_profiles();
+        second.attach_store(path.clone()).unwrap();
+        assert_eq!(second.injections.len(), 1);
+        assert!(!second.injections[0].enabled);
+        assert!(second.enabled_injections().is_empty());
+        assert_eq!(second.profiles.len(), 3);
+        assert!(second.remove_profile("default").is_err());
+        second.remove_profile("work").unwrap();
+        assert!(second.remove_profile("work").is_err());
+
+        std::fs::write(&path, "not json").unwrap();
+        let mut broken = SharedState::new(1);
+        assert!(broken.attach_store(path.clone()).is_err());
+        assert!(
+            broken.store.is_none(),
+            "a damaged file is never overwritten"
+        );
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn events_are_numbered_and_capped() {
