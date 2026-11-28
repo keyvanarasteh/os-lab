@@ -18,7 +18,7 @@ RESOURCE_MIME_ALIASES = (RESOURCE_MIME, "text/html+mcp", "text/html")
 WIDGET_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_widgets")
 APP_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_apps")
 BRIDGE_PATH = os.path.join(WIDGET_ROOT, "_bridge.js")
-WEBSEC_KIT_PATH = os.path.join(WIDGET_ROOT, "websec", "_kit.js")
+MCP_KIT_PATH = os.path.join(WIDGET_ROOT, "_kit.js")
 
 
 def annotations(*, read_only: bool = False, destructive: bool = False,
@@ -84,15 +84,22 @@ def _inject_bridge(html: str) -> str:
 
 
 def _inject_kit(html: str) -> str:
-    """Replace the ``<!-- WEBSEC_KIT -->`` marker with the shared Web Sec helpers."""
-    if "<!-- WEBSEC_KIT -->" not in html:
+    """Replace the kit marker with the shared widget helpers (any lab).
+
+    The Web Sec widgets ask with the older ``<!-- WEBSEC_KIT -->`` marker; every
+    other widget uses ``<!-- MCP_KIT -->``. Both inject the same shared file.
+    """
+    markers = [marker for marker in ("<!-- WEBSEC_KIT -->", "<!-- MCP_KIT -->") if marker in html]
+    if not markers:
         return html
     try:
-        with open(WEBSEC_KIT_PATH, encoding="utf-8") as handle:
+        with open(MCP_KIT_PATH, encoding="utf-8") as handle:
             kit = handle.read()
     except OSError:
-        kit = "/* websec kit missing */"
-    return html.replace("<!-- WEBSEC_KIT -->", "<script>\n{0}\n</script>".format(kit), 1)
+        kit = "/* widget kit missing */"
+    for marker in markers:
+        html = html.replace(marker, "<script>\n{0}\n</script>".format(kit), 1)
+    return html
 
 
 def _walk_html(root: str, uri_prefix: str) -> list[dict]:

@@ -1,5 +1,7 @@
-/* Shared helpers for the Web Sec widgets and apps; mcp_ui injects this file where a
- * widget asks for it.
+/* Shared helpers for the MCP widgets and apps of every lab; mcp_ui injects this
+ * file where a widget asks for it (the `<!-- MCP_KIT -->` marker; the Web Sec
+ * widgets keep their older `<!-- WEBSEC_KIT -->` marker, which injects the same
+ * file).
  *
  * Everything a scan reports comes from an untrusted target (titles, host names,
  * response headers, evidence), so every value goes through esc() before it is
@@ -131,7 +133,7 @@
     return notice(text, "warn") + '<p><button id="websec-reload">Reload this view</button></p>';
   }
 
-  window.__oslabWebsec = {
+  window.__oslabKit = {
     actionResult: actionResult,
     esc: esc,
     num: num,
@@ -147,4 +149,6 @@
     mount: mount,
     callTool: callTool
   };
+  // The Web Sec widgets predate the general kit and keep their old global name.
+  window.__oslabWebsec = window.__oslabKit;
 })();
