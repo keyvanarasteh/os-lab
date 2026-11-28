@@ -2623,6 +2623,7 @@
   "Storage": "Stockage",
   "The code runs in the selected window; its result arrives in the event log.": "Le code s'exécute dans la fenêtre sélectionnée ; son résultat apparaît dans le journal des événements.",
   "The engine is built but not running on this computer.": "Le moteur est construit mais ne tourne pas sur cet ordinateur.",
+  "Starting the engine…": "Démarrage du moteur…",
   "The engine runs on this computer and listens on 127.0.0.1 only.": "Le moteur s'exécute sur cet ordinateur et n'écoute que sur 127.0.0.1.",
   "The window opens on this computer and loads the address in the lab's embedded browser.": "La fenêtre s'ouvre sur cet ordinateur et charge l'adresse dans le navigateur intégré du laboratoire.",
   "User agent": "Agent utilisateur",

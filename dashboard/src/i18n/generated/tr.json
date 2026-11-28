@@ -2623,6 +2623,7 @@
   "Storage": "Depolama",
   "The code runs in the selected window; its result arrives in the event log.": "Kod seçilen pencerede çalışır; sonucu olay günlüğüne düşer.",
   "The engine is built but not running on this computer.": "Motor derlendi ama bu bilgisayarda çalışmıyor.",
+  "Starting the engine…": "Motor başlatılıyor…",
   "The engine runs on this computer and listens on 127.0.0.1 only.": "Motor bu bilgisayarda çalışır ve yalnızca 127.0.0.1 adresini dinler.",
   "The window opens on this computer and loads the address in the lab's embedded browser.": "Pencere bu bilgisayarda açılır ve adresi laboratuvarın gömülü tarayıcısında yükler.",
   "User agent": "Kullanıcı aracısı",

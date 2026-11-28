@@ -18,6 +18,8 @@ const VIEWPORTS = ["responsive", "mobile", "tablet", "desktop"] as const;
 type Viewport = (typeof VIEWPORTS)[number];
 const MAX_LOG_ENTRIES = 200;
 const PREVIEW_INTERVAL = 1500;
+/** Set when the user stops the engine, so this session does not start it again. */
+const STOPPED_KEY = "oslab.web.engine-stopped";
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The workbench drives the local engine: windows, injections, eval and the event log. */
@@ -92,6 +94,25 @@ export default function WebLabPage() {
     }
   }
 
+  const startEngine = () => run(async () => {
+    window.sessionStorage.removeItem(STOPPED_KEY);
+    await api.webEngineStart();
+  });
+  const stopEngine = () => run(async () => {
+    window.sessionStorage.setItem(STOPPED_KEY, "1");
+    await api.webEngineStop();
+  });
+
+  // Opening the page starts a stopped engine, once: a failure leaves the button to retry,
+  // and an engine that stops later stays stopped.
+  const firstState = useRef(false);
+  const state = data?.status.state;
+  useEffect(() => {
+    if (!state || firstState.current) return;
+    firstState.current = true;
+    if (state === "stopped" && !window.sessionStorage.getItem(STOPPED_KEY)) void startEngine();
+  }, [state]);
+
   const windows = overview?.windows ?? [];
   const injections = overview?.injections ?? [];
   const profiles = overview?.profiles ?? [];
@@ -103,14 +124,14 @@ export default function WebLabPage() {
         <PageHead toolbarOnly icon={<GlobeIcon size={22} />} title="Web Lab" description="Drive a real embedded browser window, inject JavaScript before page scripts and on demand, and read what pages expose."
           actions={ready ? <button type="button" className="iux-btn" aria-pressed={panelOpen} onClick={() => setPanelOpen((open) => !open)}>Preview panel</button> : undefined} />
         {loadError && <Status value={{ ok: false, text: loadError }} />}
-        {!data ? <p role="status">Loading Web Lab readiness…</p> : data.status.state !== "ready" ? <div className="mt-5"><ReadinessGate state={data.status.state} busy={busy} onStart={() => void run(() => api.webEngineStart())} /></div> : <>
+        {!data ? <p role="status">Loading Web Lab readiness…</p> : data.status.state !== "ready" ? <div className="mt-5"><ReadinessGate state={data.status.state} busy={busy} onStart={() => void startEngine()} />{actionError && <Status value={{ ok: false, text: actionError }} />}</div> : <>
           <div className="mt-5 flex flex-col gap-5">
             <Section title="Engine" description="The engine runs on this computer and listens on 127.0.0.1 only.">
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <Badge tone="success">Running</Badge>
                 <span dir="ltr">{`v${overview?.version ?? "?"} · 127.0.0.1:${overview?.port ?? "?"}`}</span>
               </p>
-              <button type="button" className="iux-btn mt-3" disabled={busy} onClick={() => void run(() => api.webEngineStop())}>Stop engine</button>
+              <button type="button" className="iux-btn mt-3" disabled={busy} onClick={() => void stopEngine()}>Stop engine</button>
             </Section>
             {actionError && <Status value={{ ok: false, text: actionError }} />}
             <Section title="Open a window" description="The window opens on this computer and loads the address in the lab's embedded browser.">
@@ -249,6 +270,7 @@ function ReadinessGate({ state, busy, onStart }: { state: WebStatus["state"]; bu
   if (state === "stopped") {
     return <Section title="Engine" description="The engine is built but not running on this computer.">
       <button type="button" className="iux-btn" data-variant="primary" disabled={busy} onClick={onStart}>Start engine</button>
+      {busy && <p role="status" className="mt-2 text-sm">Starting the engine…</p>}
     </Section>;
   }
   return <Section title="Readiness" description={state === "unavailable" ? "Web Lab is unavailable on this system." : "Setup is needed before use."}>

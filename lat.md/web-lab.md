@@ -39,7 +39,8 @@ mounts `/api/web/*` beside the Cleanup Lab routes. `console/oslab.py`
 registers the lab (`native-rust` provider and action plans).
 
 The dashboard's generic lab page covers readiness and actions; the workbench
-at `/web-lab/` ([[dashboard/src/views/web-lab/pages.tsx]]) opens windows,
+at `/web-lab/` ([[dashboard/src/views/web-lab/pages.tsx]]) starts a stopped
+engine once when opened (not after the user stopped it), opens windows,
 manages injections, runs eval and tails the event log. A docked right panel
 is open by default (collapsible to the centered workbench or expandable to
 full width) showing a live preview of the active window: window tabs bar,
@@ -78,6 +79,14 @@ Body capture and the web inspector are chosen per window. Injections and custom
 profiles persist in `state.json` ([[web-lab/browser/src/state.rs#SharedState]]);
 a file that cannot be parsed is left alone. Cookie import takes only a JSON array
 the user supplies.
+
+## Finding Cargo
+
+The desktop app starts with a minimal `PATH`, so [[console/web_api.py#find_cargo]] also reads the user's shell environment before reporting Cargo missing.
+
+It takes only `PATH`, `CARGO_HOME` and `RUSTUP_HOME`, then falls back to the
+Cargo home folder. [[console/web_api.py#cargo_environment]] hands the result to
+Web Lab jobs, so setup can build with that toolchain.
 
 ## MCP actions
 
