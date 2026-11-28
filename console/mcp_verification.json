@@ -3399,6 +3399,51 @@
         "status": "pending",
         "proof": null
       }
+    },
+    "websec_portfolio": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "pending",
+        "proof": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
+    "websec_portfolio_edit": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "pending",
+        "proof": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
+    "websec_portfolio_verify": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "pending",
+        "proof": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
     }
   }
 }
