@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.request
 
-LABS = ("android", "cleanup", "firewall", "ios", "linux", "macos", "source", "web", "websec", "winapps")
+LABS = ("android", "cleanup", "firewall", "ios", "linux", "macos", "source", "web", "websec", "winapps", "windows")
 OWN_SKILLS = ("setup", "doctor")
 ACTIONS = ("install", "update", "uninstall")
 PLAN_SECONDS = 600

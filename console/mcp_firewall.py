@@ -5,7 +5,6 @@ console/mcp_server.py and, on their own, by console/mcp_firewall_server.py.
 """
 from __future__ import annotations
 
-import json
 import math
 import os
 import re
@@ -105,51 +104,60 @@ SCHEMAS = {
 }
 
 
-def _tool(name, description, schema=None):
-    return mcp_ui.tool(name, description, schema or common.obj(), read_only=True, idempotent=True)
+def _tool(name, description, schema=None, resource=None):
+    return mcp_ui.tool(name, description, schema or common.obj(), read_only=True, idempotent=True,
+                       resource_uri=mcp_ui.FIREWALL_WIDGET[resource] if resource else None)
 
 
 TOOLS = common.annotate_ro([
     _tool("firewall_status",
-          "Firewall Lab presence: catalog summary and company count. Content-only; no live firewall control. "
-          "Read-only."),
+          "Firewall Lab presence: catalog summary, company and product counts, and which data source with which "
+          "version answered. Content-only; no live firewall control. Read-only.",
+          resource="status"),
     _tool("firewall_catalog",
-          "The raw Firewall Lab catalog file (every deployed firewall; large). Prefer firewall_devices for "
-          "searching. Read-only."),
+          "Every deployed firewall and product aggregate from the catalog source in force (the downloaded "
+          "content pack, else the bundled repo data; large). Prefer firewall_devices for searching. Read-only.",
+          resource="catalog"),
     _tool("firewall_company",
           "One company pack by slug: README excerpt and listed files (no path traversal). Read-only.",
-          common.obj({"slug": {"type": "string"}}, ["slug"])),
+          common.obj({"slug": {"type": "string"}}, ["slug"]), resource="company"),
     _tool("firewall_guides",
           "Knowledge guide filenames under firewall-lab/knowledge/; pass name to read one. Read-only.",
-          common.obj({"name": _text("A filename from the guide list.")})),
+          common.obj({"name": _text("A filename from the guide list.")}), resource="guides"),
     _tool("firewall_devices",
           "Search the deployed firewalls (one per branch segment across all student company designs) by text, "
           "vendor, segment, role, throughput or price. Returns deviceId rows. Read-only.",
-          SCHEMAS["firewall_devices"]),
+          SCHEMAS["firewall_devices"], resource="devices"),
     _tool("firewall_device",
           "Everything about one deployed firewall: quoted specs, why it was chosen, alternatives, rule set, "
           "branch bandwidth and segmentation, and other deployments of the same model. Read-only.",
-          SCHEMAS["firewall_device"]),
+          SCHEMAS["firewall_device"], resource="device"),
     _tool("firewall_products",
           "Search distinct firewall products, including those only compared as alternatives, with throughput "
           "and price ranges across all quotes. Also returns facets (vendors, segments, roles). Read-only.",
-          SCHEMAS["firewall_products"]),
+          SCHEMAS["firewall_products"], resource="products"),
     _tool("firewall_compare",
           "Compare 1-5 products side by side with the reasons designs chose or passed over each. Read-only.",
-          SCHEMAS["firewall_compare"]),
+          SCHEMAS["firewall_compare"], resource="compare"),
     _tool("firewall_recommend",
           "Suggest the best firewalls for a context. Turn the user's need into linkMbps or "
           "requiredThroughputGbps, budgetUsd, role, segment, haRequired and priority (ask for what is "
           "missing and matters). Returns ranked products with score parts, reasons, warnings, evidence and "
           "similar deployments. Figures are student-quoted: pass the warnings on. Read-only.",
-          SCHEMAS["firewall_recommend"]),
+          SCHEMAS["firewall_recommend"], resource="recommend"),
+    mcp_ui.tool("firewall_app_overview",
+                "Firewall Lab MCP App: which catalog source and version answered, the summary counts and "
+                "pointers into the advisor tools. Observe only — the advisor stays read-only.",
+                common.obj(), read_only=True, idempotent=True, resource_uri=mcp_ui.LAB_APP["firewall"]),
 ])
 NAMES = {tool["name"] for tool in TOOLS}
+_UI_FOR = {tool["name"]: tool["_meta"]["ui"]["resourceUri"]
+           for tool in TOOLS if tool.get("_meta", {}).get("ui", {}).get("resourceUri")}
 
 
 def call(name, args, root):
     args = args if isinstance(args, dict) else {}
-    return common.result(_dispatch(name, args, root))
+    return mcp_ui.result(_dispatch(name, args, root), resource_uri=_UI_FOR.get(name))
 
 
 def _lab(root):
@@ -272,26 +280,43 @@ def _guides(root):
 
 def _dispatch(name, args, root):
     lab = _lab(root)
+    if name == "firewall_app_overview":
+        common.check(args, [])
+        data = _load(root)
+        companies = {device["companySlug"] for device in data.devices}
+        return {
+            "dataSource": data.source,
+            "dataVersion": data.version,
+            "companies": len(companies),
+            "firewalls": len(data.devices),
+            "products": len(data.products),
+            "guides": _guides(root),
+            "provenance": catalog_engine.PROVENANCE,
+            "note": "The advisor is read-only: it searches and ranks the catalog, it never changes a firewall.",
+        }
     if name == "firewall_status":
         common.check(args, [])
-        catalog_path = os.path.join(lab, "catalog.json")
-        if not os.path.isfile(catalog_path):
-            return {"available": False, "reason": "firewall-lab/catalog.json is missing"}
-        with open(catalog_path, encoding="utf-8") as handle:
-            catalog = json.load(handle)
-        summary = catalog.get("summary") or {}
+        data = _load(root)
+        companies = {device["companySlug"] for device in data.devices}
         return {
             "available": True,
-            "generatedBy": catalog.get("generatedBy"),
-            "summary": summary,
-            "companies": summary.get("companies"),
-            "firewalls": len(catalog.get("firewalls") or []),
-            "contributors": len(catalog.get("contributors") or []),
+            "dataSource": data.source,
+            "dataVersion": data.version,
+            "companies": len(companies),
+            "firewalls": len(data.devices),
+            "products": len(data.products),
+            "provenance": catalog_engine.PROVENANCE,
         }
     if name == "firewall_catalog":
         common.check(args, [])
-        with open(os.path.join(lab, "catalog.json"), encoding="utf-8") as handle:
-            return json.load(handle)
+        data = _load(root)
+        return {
+            "dataSource": data.source,
+            "dataVersion": data.version,
+            "devices": [data.device_row(d) for d in data.devices],
+            "products": list(data.products.values()),
+            "provenance": catalog_engine.PROVENANCE,
+        }
     if name == "firewall_company":
         common.check(args, ["slug"], ["slug"])
         slug = args["slug"]

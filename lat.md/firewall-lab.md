@@ -37,6 +37,13 @@ The `firewall_*` tools are read-only. [[console/mcp_server.py]] serves them with
 beside status, catalog, company and guides. The `firewall_advisor` prompt and the
 firewall skill steer an agent from requirements to a cited shortlist.
 
+Every tool reads the same `Catalog.load` source (the downloaded content pack when
+installed, else the bundled data) and names it; `firewall_status`, `firewall_catalog`
+and `firewall_app_overview` report the source and version, so their counts cannot
+disagree (FWX-01). Each tool links a widget, the app gives the overview, and
+[[android-lab/lab/tests/test_mcp_widget_render.py]] renders all nine widgets with
+catalog output.
+
 ## Recommendation
 
 [[console/firewall_catalog.py#Catalog#recommend]] applies hard limits first (category, vendors, throughput, budget), then ranks what is left.

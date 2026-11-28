@@ -103,4 +103,8 @@ def test_window_ids_are_validated(api, window):
 
 def test_screenshot_returns_an_image(api):
     reply = run("web_screenshot", {"windowId": 2})
-    assert reply["content"][0] == {"type": "image", "data": "Zm9v", "mimeType": "image/jpeg"}
+    # The text fallback and structuredContent feed the widget; the image follows for the host.
+    assert json.loads(reply["content"][0]["text"]) == {"windowId": 2, "format": "jpeg", "bytes": 3}
+    assert reply["structuredContent"] == {"windowId": 2, "format": "jpeg", "bytes": 3}
+    assert reply["content"][1] == {"type": "image", "data": "Zm9v", "mimeType": "image/jpeg"}
+    assert reply["_meta"]["ui"]["resourceUri"] == "ui://os-lab/web/widgets/screenshot.html"

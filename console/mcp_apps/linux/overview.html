@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Linux Lab overview</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;word-break:break-all}.value{text-align:right;min-width:0;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc);vertical-align:top}th{color:var(--color-text-secondary,#5c5c56);font-weight:600;white-space:nowrap}.notice{padding:8px 10px;border-radius:8px;margin:8px 0}.notice.ok{background:#d9f0df}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- MCP_KIT -->
+<script>
+var k = window.__oslabKit;
+var TOOL = "linux_app_overview";
+function refreshHtml(label) { return '<p><button id="refresh">' + (label || "Refresh") + "</button></p>"; }
+function needsInputHtml() { return '<p class="muted">Refresh needs the original call arguments; ask the tool again from the chat.</p>'; }
+function actionRefresh(input) { return input && typeof input === "object" ? refreshHtml("Run again") : needsInputHtml(); }
+function wireRefresh(argsFor) {
+  setTimeout(function () {
+    var b = document.getElementById("refresh");
+    if (!b) return;
+    b.onclick = function () {
+      var args = typeof argsFor === "function" ? argsFor() : (argsFor || {});
+      k.callTool(TOOL, args || {});
+    };
+  }, 0);
+}
+function withInput(input, extra) {
+  var args = {}, key;
+  if (input && typeof input === "object") {
+    for (key in input) if (Object.prototype.hasOwnProperty.call(input, key)) args[key] = input[key];
+  }
+  if (extra) {
+    for (key in extra) if (Object.prototype.hasOwnProperty.call(extra, key)) args[key] = extra[key];
+  }
+  return args;
+}
+function stateTone(state) {
+  return state === "ready" ? "ok" : (state === "needs-setup" || state === "stopped" || state === "partial") ? "warn" : state ? "bad" : "";
+}
+function yes(value) {
+  return value === true ? "yes" : value === false ? "no" : value === null || value === undefined ? "unknown" : String(value);
+}
+function detailRow(label, value) {
+  return '<div class="row"><span class="muted">' + k.esc(label) + '</span><span class="value">' + k.esc(value) + "</span></div>";
+}
+function bulletList(items, emptyMessage) {
+  var rows = (Array.isArray(items) ? items : []).map(function (item) {
+    if (typeof item === "string") return item;
+    var name = item && (item.label || item.name || item.id || item.summary);
+    if (!name) return "";
+    var extra = item.found === true ? " — found" : item.found === false ? " — missing"
+      : item.required === false ? " — optional" : item.description ? " — " + item.description : "";
+    return name + extra;
+  }).filter(Boolean);
+  if (!rows.length) return k.empty(emptyMessage);
+  return "<ul>" + rows.map(function (row) { return "<li>" + k.esc(row) + "</li>"; }).join("") + "</ul>";
+}
+function when(value) {
+  if (!value) return "never";
+  var d = new Date(typeof value === "number" ? value < 100000000000 ? value * 1000 : value : value);
+  return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+}
+function sourceLine(out) {
+  return '<p class="muted">Answered by <code>' + k.esc(out.dataSource || "bundled") + "</code>"
+    + (out.dataVersion ? " at version <code>" + k.esc(out.dataVersion) + "</code>" : "") + ".</p>";
+}
+function parseValue(value) {
+  if (typeof value !== "string") return value;
+  try { return JSON.parse(value); } catch (err) { return value; }
+}
+function clipped(value, limit) {
+  var text = typeof value === "string" ? value : JSON.stringify(value);
+  if (text === undefined || text === null) text = String(value);
+  return text.length > limit ? text.slice(0, limit) + "…" : text;
+}
+function table(headers, bodyRows, emptyMessage) {
+  if (!bodyRows || !bodyRows.length) return k.empty(emptyMessage);
+  var head = "<tr>" + headers.map(function (h) { return "<th>" + k.esc(h) + "</th>"; }).join("") + "</tr>";
+  return "<table><thead>" + head + "</thead><tbody>" + bodyRows.join("") + "</tbody></table>";
+}
+k.mount(function (out) {
+  wireRefresh({});
+  if (k.stateOf(out) === "error") return k.failure(out) + refreshHtml("Try again");
+  var status = out.status || null;
+  if (!status || !status.state) return k.empty("No Linux Lab status was returned.") + refreshHtml();
+  var requirements = (Array.isArray(status.requirements) ? status.requirements : []).map(function (item) {
+    if (typeof item === "string") return item;
+    var name = item && (item.label || item.name || item.id);
+    if (!name) return "";
+    return name + (item.found === true ? " — found" : item.found === false ? " — missing" : "");
+  }).filter(Boolean);
+  return "<h1>" + k.esc(status.label || "Linux Lab") + " overview "
+    + k.chip(status.state, stateTone(status.state)) + "</h1>"
+    + (status.summary ? '<p class="muted">' + k.esc(status.summary) + "</p>" : "")
+    + '<div class="card"><h2>Details</h2>'
+    + (status.provider ? detailRow("Provider", status.provider) : "")
+    + detailRow("Installed", status.installed === true ? "yes" : "no")
+    + "</div>"
+    + '<div class="card"><h2>Reasons</h2>' + bulletList(status.reasons, "Nothing blocks this lab.") + "</div>"
+    + '<div class="card"><h2>Requirements</h2>' + bulletList(requirements, "No requirements reported.") + "</div>"
+    + '<div class="card"><h2>Actions</h2>' + bulletList(status.actions, "No actions are available on this host.") + "</div>"
+    + '<p class="muted">Setup and lifecycle stay confirm-gated on the dashboard.</p>'
+    + refreshHtml();
+});
+
+</script>
+</body>
+</html>

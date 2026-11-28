@@ -1,21 +1,22 @@
 /**
  * Renders one MCP widget's inline script against a stub host and prints what it produced.
  *
- *   node widget_render.mjs <widget.html> <payload-json> [elementIdToClick]
+ *   node widget_render.mjs <widget.html> <payload-json> [elementIdToClick] [input-json]
  *
  * The stub implements only what a widget is allowed to use: window.__oslabUi.onUpdate,
  * callTool, bytes, and document.getElementById returning a node with innerHTML and onclick.
  * The widget never sees a real browser, but it runs its real parsing, escaping and layout code
- * with real tool output, which is what the render tests need.
+ * with real tool output, which is what the render tests need. `input-json` is the call's
+ * arguments as a host replays them, so an action widget's Refresh can be exercised.
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [file, payloadJson, clickId] = process.argv.slice(2);
+const [file, payloadJson, clickId, inputJson] = process.argv.slice(2);
 if (!file || payloadJson === undefined) {
-  console.error("usage: widget_render.mjs <widget.html> <payload-json> [elementIdToClick]");
+  console.error("usage: widget_render.mjs <widget.html> <payload-json> [elementIdToClick] [input-json]");
   process.exit(2);
 }
 
@@ -92,7 +93,8 @@ if (!listener) {
 }
 
 const payload = JSON.parse(payloadJson);
-listener({ output: payload, input: null, theme: "light" });
+const callInput = inputJson === undefined ? null : JSON.parse(inputJson);
+listener({ output: payload, input: callInput, theme: "light" });
 const root = node("root").innerHTML;
 
 let clicked = null;

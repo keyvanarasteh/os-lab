@@ -3,7 +3,7 @@
 Plan, file references and rules: [PLAN-labs-followup.md](PLAN-labs-followup.md).
 Progress is the sum of finished batch weights: F0 4, F1 14, F2 16, F3 22, F4 12, F5 10, F6 6, F7 10, F8 6.
 
-**Progress: 18%.**
+**Progress: 56%.**
 
 ## F0: verify
 
@@ -101,27 +101,66 @@ Progress is the sum of finished batch weights: F0 4, F1 14, F2 16, F3 22, F4 12,
 
 ## F2: real widget views with render tests (L1, L3)
 
-- [ ] Android: `frida`, `jobs`, `status`
-- [ ] iOS: `devices`, `resources`, `screenshot`, `simulator`, `status`
-- [ ] Source: `analyzer`, `candidates`, `status`
-- [ ] Web: `engine`, `injections`, `profiles`, `status`, `windows`
-- [ ] Apps: Android, iOS, Source and Web `overview`
-- [ ] Shared widget helpers instead of per-file copies
-- [ ] Verification entries set to `verified` only where a render test covers the file
+- [x] Android: `frida`, `jobs`, `status`
+- [x] iOS: `devices`, `resources`, `screenshot`, `simulator`, `status`
+- [x] Source: `analyzer`, `candidates`, `status`
+- [x] Web: `engine`, `injections`, `profiles`, `status`, `windows`
+- [x] Apps: Android, iOS, Source and Web `overview`
+- [x] Shared widget helpers instead of per-file copies
+- [x] Verification entries set to `verified` only where a render test covers the file
+
+### F2 notes (2026-11-28)
+
+The twenty files render named fields instead of a JSON blob: android (status, jobs, frida), ios
+(status, devices, resources, screenshot, simulator), source (status, analyzer, candidates), web
+(status, engine, injections, profiles, windows) and the four lab overview apps. The shared helpers
+moved from `console/mcp_widgets/websec/_kit.js` to `console/mcp_widgets/_kit.js`; the Web Sec
+widgets keep their old placeholder and behaviour, and the kit no longer repeats the placeholder
+text it replaces (that repetition had broken the Web Sec marker test).
+
+`android-lab/lab/tests/test_mcp_widget_render.py` runs each widget's own script under the Node stub
+host (`android-lab/lab/tests/widget_render.mjs`) with real tool output and asserts the visible
+fields, escaped hostile data, the error and empty states, and the exact Refresh call. The four
+section entries and the twenty tool entries in `console/mcp_verification.json` are `verified`.
+Not tried in a real MCP UI host; the harness is a stub.
 
 ## F3: MCP coverage (L4–L9)
 
-- [ ] Windows Lab status tool and widget
-- [ ] Windows Lab doctor tool and widget
-- [ ] Windows Lab plan tool and widget
-- [ ] Windows Lab job tools and widget
-- [ ] Linux Lab job tools
-- [ ] Linux Lab app
-- [ ] Firewall single data source for all tools, source and version reported (FWX-01)
-- [ ] Firewall widgets and app
-- [ ] Windows Apps widgets
-- [ ] UI for the nine Web Lab window tools
-- [ ] Registry, prompts and skills entries
+- [x] Windows Lab status tool and widget
+- [x] Windows Lab doctor tool and widget
+- [x] Windows Lab plan tool and widget
+- [x] Windows Lab job tools and widget
+- [x] Linux Lab job tools
+- [x] Linux Lab app
+- [x] Firewall single data source for all tools, source and version reported (FWX-01)
+- [x] Firewall widgets and app
+- [x] Windows Apps widgets
+- [x] UI for the nine Web Lab window tools
+- [x] Registry, prompts and skills entries
+
+### F3 notes (2026-11-28)
+
+- Windows VM Lab: `console/mcp_windows.py` adds status, doctor, plan, jobs and job, each with a
+  widget. They observe only; `windows_plan` previews the dashboard's guarded flow and no apply
+  exists. This is not the `winapps_*` desktop mirror.
+- Linux: `linux_jobs`, `linux_job` (both render in the jobs widget, which has a single-job branch)
+  and `linux_app_overview`.
+- Firewall: `firewall_status` and `firewall_catalog` read the same `Catalog.load` source as the
+  ranked tools and report `dataSource`/`dataVersion`, closing FWX-01; nine widgets and the app.
+- Windows Apps: five widgets for the read-only mirror; `winapps_screenshot` now returns the PNG
+  beside a text and structured result (`windowId`, `bytes`) so its widget can render.
+- Web: widgets for the seven confirmed actions, events and screenshot. Action widgets re-send the
+  call's own arguments ("Run again"); without replayed host input they say why instead of showing a
+  button that would fail. `web_events` refreshes after the last sequence, and `web_screenshot` now
+  returns structured content and its resource link.
+- Registry: the `windows_lab_flow` prompt and a `windows` section in `mcp_coverage_status`;
+  a new `windows` skill and updated linux, firewall, winapps and web skills; the five host plugins
+  rebuilt from those files; `console/mcp_verification.json` gains a `windows` section and marks
+  every new widget and app `verified` with the render-test proof.
+- Tests: `test_mcp_labs.py` calls the new tools, `test_mcp_ui_hosts.py` covers the new resources,
+  and `test_mcp_widget_render.py` adds 30 views plus the job-detail case, with Refresh, error,
+  empty and hostile-data tests. The touched suites pass (208 render tests, 205 MCP/plugin tests).
+- Unverified: no MCP UI host was opened, and nothing ran on a Windows, Linux or KVM host.
 
 ## F4: Windows Apps element actions (L10)
 

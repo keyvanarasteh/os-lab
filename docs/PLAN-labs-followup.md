@@ -141,3 +141,21 @@ conflict.
 ## Not in scope
 
 As listed in [PLAN-labs-completion.md](PLAN-labs-completion.md#not-in-scope).
+
+## Progress log
+
+2026-11-28. 56% (F0 4, F1 14, F2 16, F3 22). F2 and F3 are recorded item by item in
+[TODO-labs-followup.md](TODO-labs-followup.md#f2-real-widget-views-with-render-tests-l1-l3).
+
+- F2: the twenty remaining widget and app files render named fields with escaped data and error,
+  empty and Refresh states; the shared kit lives in `console/mcp_widgets/_kit.js`; a Node stub host
+  runs each widget's own script against real tool output.
+- F3: `console/mcp_windows.py` (status, doctor, plan, jobs, job) with widgets; Linux jobs, job and
+  overview app; the Firewall tools on one catalog source with nine widgets and the app; five
+  Windows Apps widgets; the nine Web Lab window tools' widgets; the `windows_lab_flow` prompt, a
+  `windows` skill, updated skill text and five rebuilt host plugins; the verification registry's
+  `windows` section.
+
+Checked with local unit tests only (208 widget-render tests and 205 MCP/plugin tests). No MCP UI
+host was opened, nothing ran on a Windows, Linux or KVM host, and no browser run was made; the
+Windows Apps and Web action payloads in the render tests follow the serving code, not a live call.

@@ -60,10 +60,13 @@ def tool(name: str, description: str, input_schema: dict, *,
     return entry
 
 
-def result(value: Any, *, resource_uri: str | None = None) -> dict:
+def result(value: Any, *, resource_uri: str | None = None, extra_content: list | None = None) -> dict:
     """Text fallback for every client plus structuredContent for UI hosts."""
+    content = [{"type": "text", "text": json.dumps(value)}]
+    if extra_content:
+        content.extend(extra_content)
     payload = {
-        "content": [{"type": "text", "text": json.dumps(value)}],
+        "content": content,
         "structuredContent": value if isinstance(value, dict) else {"value": value},
     }
     if resource_uri:
@@ -138,6 +141,11 @@ _UI_SECTIONS = (
     ("source", "widgets", WIDGET_ROOT),
     ("source", "apps", APP_ROOT),
     ("linux", "widgets", WIDGET_ROOT),
+    ("linux", "apps", APP_ROOT),
+    ("windows", "widgets", WIDGET_ROOT),
+    ("firewall", "widgets", WIDGET_ROOT),
+    ("firewall", "apps", APP_ROOT),
+    ("winapps", "widgets", WIDGET_ROOT),
     ("plugin", "widgets", WIDGET_ROOT),
     ("codex-plugin", "widgets", WIDGET_ROOT),
     ("cursor-plugin", "widgets", WIDGET_ROOT),
@@ -259,6 +267,15 @@ WEB_WIDGET = {
     "engine": "ui://os-lab/web/widgets/engine.html",
     "injections": "ui://os-lab/web/widgets/injections.html",
     "profiles": "ui://os-lab/web/widgets/profiles.html",
+    "open": "ui://os-lab/web/widgets/open.html",
+    "close": "ui://os-lab/web/widgets/close.html",
+    "navigate": "ui://os-lab/web/widgets/navigate.html",
+    "click": "ui://os-lab/web/widgets/click.html",
+    "eval": "ui://os-lab/web/widgets/eval.html",
+    "cookies": "ui://os-lab/web/widgets/cookies.html",
+    "storage": "ui://os-lab/web/widgets/storage.html",
+    "events": "ui://os-lab/web/widgets/events.html",
+    "shot": "ui://os-lab/web/widgets/screenshot.html",
 }
 SOURCE_WIDGET = {
     "status": "ui://os-lab/source/widgets/status.html",
@@ -269,6 +286,31 @@ SOURCE_WIDGET = {
 LINUX_WIDGET = {
     "status": "ui://os-lab/linux/widgets/status.html",
     "doctor": "ui://os-lab/linux/widgets/doctor.html",
+    "jobs": "ui://os-lab/linux/widgets/jobs.html",
+}
+WINDOWS_WIDGET = {
+    "status": "ui://os-lab/windows/widgets/status.html",
+    "doctor": "ui://os-lab/windows/widgets/doctor.html",
+    "plan": "ui://os-lab/windows/widgets/plan.html",
+    "jobs": "ui://os-lab/windows/widgets/jobs.html",
+}
+FIREWALL_WIDGET = {
+    "status": "ui://os-lab/firewall/widgets/status.html",
+    "catalog": "ui://os-lab/firewall/widgets/catalog.html",
+    "company": "ui://os-lab/firewall/widgets/company.html",
+    "guides": "ui://os-lab/firewall/widgets/guides.html",
+    "devices": "ui://os-lab/firewall/widgets/devices.html",
+    "device": "ui://os-lab/firewall/widgets/device.html",
+    "products": "ui://os-lab/firewall/widgets/products.html",
+    "compare": "ui://os-lab/firewall/widgets/compare.html",
+    "recommend": "ui://os-lab/firewall/widgets/recommend.html",
+}
+WINAPPS_WIDGET = {
+    "apps": "ui://os-lab/winapps/widgets/apps.html",
+    "screenshot": "ui://os-lab/winapps/widgets/screenshot.html",
+    "doctor": "ui://os-lab/winapps/widgets/doctor.html",
+    "capabilities": "ui://os-lab/winapps/widgets/capabilities.html",
+    "audit": "ui://os-lab/winapps/widgets/audit.html",
 }
 PLUGIN_WIDGET = {
     "status": "ui://os-lab/plugin/widgets/status.html",
@@ -286,4 +328,6 @@ LAB_APP = {
     "ios": "ui://os-lab/ios/apps/overview.html",
     "web": "ui://os-lab/web/apps/overview.html",
     "source": "ui://os-lab/source/apps/overview.html",
+    "linux": "ui://os-lab/linux/apps/overview.html",
+    "firewall": "ui://os-lab/firewall/apps/overview.html",
 }

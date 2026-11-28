@@ -248,7 +248,7 @@ Results a person has to act on link a UI resource: widgets for status, setup,
 catalogue, guides, preferences, review, job, report, reports, compare, history,
 stats, bulk and monitor, and apps for the workbench, scan, reports, history,
 monitor and setup. They share one kit that escapes everything a scan reports
-([[console/mcp_widgets/websec/_kit.js]]), and [[console/mcp_ui.py]] injects it and
+([[console/mcp_widgets/_kit.js]]), and [[console/mcp_ui.py]] injects it and
 the host bridge. [[android-lab/lab/tests/test_mcp_websec_ui.py]] proves each
 resource reads, every action names a real tool, and each widget reads the fields
 its tool sends; [[docs/WEB_SEC_MCP_MATRIX.md]] maps every ability to its tool, UI

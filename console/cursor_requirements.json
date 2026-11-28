@@ -88,7 +88,7 @@
       "usage": "used",
       "check": "skills_generated",
       "source": "skills",
-      "rule": "The ten packaged lab skills match console/mcp_skills/ (run scripts/cursor-plugin.py build)."
+      "rule": "The eleven packaged lab skills match console/mcp_skills/ (run scripts/cursor-plugin.py build)."
     },
     {
       "id": "cache.contained",

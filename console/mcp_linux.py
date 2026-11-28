@@ -21,6 +21,18 @@ TOOLS = common.annotate_ro([
                     "profile": {"type": "string"},
                     "wslDistro": {"type": "string"},
                 }, ["action"]), read_only=True),
+    mcp_ui.tool("linux_jobs",
+                "List Linux Lab console jobs (observe only; does not start or stop the VM). Prefers the running "
+                "console on OSLAB_CONSOLE_PORT.",
+                common.obj(), read_only=True, idempotent=True, resource_uri=W["jobs"]),
+    mcp_ui.tool("linux_job",
+                "Poll one Linux Lab console job by id (observe only).",
+                common.obj({"jobId": {"type": "string"}}, ["jobId"]), read_only=True, idempotent=True,
+                resource_uri=W["jobs"]),
+    mcp_ui.tool("linux_app_overview",
+                "Linux Lab MCP App: the lab status card (readiness, provider, reasons and actions) as one "
+                "overview. Observe only — setup and lifecycle stay confirm-gated on the dashboard.",
+                common.obj(), read_only=True, idempotent=True, resource_uri=mcp_ui.LAB_APP["linux"]),
 ])
 NAMES = {tool["name"] for tool in TOOLS}
 _UI_FOR = {tool["name"]: tool["_meta"]["ui"]["resourceUri"]
@@ -68,4 +80,13 @@ def _dispatch(name, args, root):
         if args.get("wslDistro"):
             request["wslDistro"] = args["wslDistro"]
         return oslab.plan(root, request)
+    if name == "linux_jobs":
+        common.check(args, [])
+        return common.list_console_jobs(root, "linux")
+    if name == "linux_job":
+        common.check(args, ["jobId"], ["jobId"])
+        return common.get_console_job(root, args["jobId"], "linux")
+    if name == "linux_app_overview":
+        common.check(args, [])
+        return {"status": common.lab_status(root, "linux")}
     raise oslab.PlanError("Unknown tool {0}".format(name), code="INVALID_ARGS")
