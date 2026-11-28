@@ -45,6 +45,8 @@ import { hasData, ModulePanel } from "./panels";
 import { GuideModal } from "./guides";
 import { ComparePanel, regressed, runLabel } from "./compare";
 import { intervalLabel, MonitorBanner, MonitorPanel } from "./monitor";
+import { DomainsPanel } from "./domains";
+import { portfolioApi, type WebSecPortfolio } from "./portfolio-client";
 import { HistoryPanel } from "./history";
 
 const SEVERITIES: WebSecSeverity[] = ["critical", "high", "medium", "low", "info"];
@@ -204,6 +206,10 @@ export default function WebSecLabPage() {
   // monitor
   const [monitor, setMonitor] = useState<WebSecMonitorStatus | null>(null);
   const [monitorError, setMonitorError] = useState("");
+  // portfolio (WSD-05)
+  const [portfolio, setPortfolio] = useState<WebSecPortfolio | null>(null);
+  const [portfolioError, setPortfolioError] = useState("");
+  const [portfolioReload, setPortfolioReload] = useState(0);
 
   const report = loadedReport ?? (job?.state === "done" ? job.report : undefined);
   const running = job?.state === "running";
@@ -272,6 +278,15 @@ export default function WebSecLabPage() {
     const timer = window.setInterval(loadMonitor, 30000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    portfolioApi.list()
+      .then((value) => {
+        setPortfolio({ ...value, domains: value.domains ?? [] });
+        setPortfolioError("");
+      })
+      .catch((reason) => setPortfolioError(errorText(reason)));
+  }, [portfolioReload]);
 
   // Saved choices: read once, then every change is written back (debounced). A store from
   // another version is read by the engine; ids the catalogue no longer lists are kept.
@@ -1112,6 +1127,26 @@ export default function WebSecLabPage() {
               labels={moduleLabels}
               severityClass={SEVERITY_CLASS}
             />
+          </CareRow>
+
+          <CareRow
+            id="websec-domains"
+            title="Domains"
+            attention={!!portfolio?.scheduleError}
+            summary={!portfolio
+              ? <span>{portfolioError ? "unavailable" : "…"}</span>
+              : portfolio.domains.length
+                ? <>
+                    <span dir="ltr" className="tabular-nums">{portfolio.domains.length}</span> <span>domains</span> ·
+                    <span dir="ltr" className="tabular-nums">{portfolio.domains.filter((domain) => domain.verified).length}</span> <span>verified</span>
+                    {portfolio.domains.some((domain) => domain.activeAuthorized)
+                      ? <> · <span dir="ltr" className="tabular-nums">{portfolio.domains.filter((domain) => domain.activeAuthorized).length}</span> <span>authorized</span></>
+                      : null}
+                  </>
+                : <span>none yet</span>}
+          >
+            <DomainsPanel reloadKey={portfolioReload}
+              onChanged={() => setPortfolioReload((value) => value + 1)} />
           </CareRow>
 
           <CareRow

@@ -506,6 +506,28 @@ def test_portfolio_add_list_verify_and_remove(tmp_path, monkeypatch):
     assert api.get("/api/websec/portfolio", {})["count"] == 0
 
 
+def test_portfolio_unverify_is_a_console_action(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    api.post("/api/websec/portfolio", {"action": "add", "host": "localhost"})
+    stored = tmp_path / "storage" / "portfolio.json"
+    payload = json.loads(stored.read_text(encoding="utf-8"))
+    payload["domains"][0]["verified"] = {"method": "dns-txt",
+                                         "value": "oslab-websec-k7Qp2vR9xT4mB8nL",
+                                         "at": "2026-12-01T00:00:00Z"}
+    payload["domains"][0]["activeAuthorized"] = True
+    stored.write_text(json.dumps(payload), encoding="utf-8")
+    # The list is the status view now: each domain carries what the scheduler knows.
+    listed = api.get("/api/websec/portfolio", {})
+    assert listed["domains"][0]["summary"]["lastRun"] is None
+    assert listed["domains"][0]["summary"]["certificate"] == {}
+    withdrawn = api.post("/api/websec/portfolio", {"action": "unverify", "host": "localhost"})
+    assert withdrawn["domain"]["verified"] is None
+    assert withdrawn["domain"]["activeAuthorized"] is False
+    with pytest.raises(websec_api.WebSecError) as refused:
+        api.post("/api/websec/portfolio", {"action": "unverify"})
+    assert refused.value.status == 400
+
+
 def test_portfolio_refuses_an_uncovered_host_and_bad_bodies(tmp_path, monkeypatch):
     api = _engine_api(tmp_path, monkeypatch)
     with pytest.raises(websec_api.WebSecError) as refused:

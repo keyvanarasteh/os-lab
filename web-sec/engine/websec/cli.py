@@ -657,6 +657,17 @@ def _portfolio_lines(payload) -> str:
             enabled = [name for name, check in (entry.get("checks") or {}).items()
                        if isinstance(check, dict) and check.get("enabled")]
             label = entry.get("label") or entry.get("host")
+            summary = entry.get("summary") or {}
+            if isinstance(summary, dict) and summary:
+                facts = [f"grade {summary['grade']}"] if summary.get("grade") else []
+                for key, word in (("certificate", "certificate"), ("registration", "registration")):
+                    days = (summary.get(key) or {}).get("daysLeft")
+                    if days is not None:
+                        facts.append(f"{word} {days}d left")
+                if summary.get("lastRun"):
+                    facts.append("checked")
+                if facts:
+                    flags.append(" · ".join(str(fact) for fact in facts))
             lines.append(f"  {entry.get('host')}  {label} · {entry.get('environment')} · "
                          f"{len(enabled)} check(s) · {' '.join(flags) or 'unverified'}")
         return "\n".join(lines)
@@ -690,14 +701,21 @@ def _portfolio_lines(payload) -> str:
 
 
 def portfolio_command(args) -> int:
-    """list | add | update | remove | show | import | verify | record: the domain portfolio."""
-    from . import inventory, portfolio, verify
+    """list | status | add | update | remove | show | import | verify | unverify | record | active."""
+    from . import inventory, portfolio, schedule, verify
     action = args.action
     try:
         if action == "list":
             domains = portfolio.list_domains()
             payload = {"action": "list", "path": portfolio.default_path(), "domains": domains,
                        "count": len(domains)}
+        elif action == "status":
+            # The Domains row: every domain plus what the scheduler knows about it.
+            stored = schedule.load()
+            domains = [{**domain, "summary": schedule.overview(stored, domain["host"])}
+                       for domain in portfolio.list_domains()]
+            payload = {"action": "status", "path": portfolio.default_path(), "domains": domains,
+                       "count": len(domains), "scheduleError": stored.get("configError") or ""}
         elif action == "show":
             if not args.host:
                 _error("portfolio show needs a host")
@@ -765,6 +783,12 @@ def portfolio_command(args) -> int:
                     return 2
                 result = verify.verify(args.host, args.value, args.method)
                 payload = {"action": "verify", **result}
+        elif action == "unverify":
+            # A person withdraws the proof; a failed check never does (verify.py).
+            if not args.host:
+                _error("portfolio unverify needs a host")
+                return 2
+            payload = {"action": "unverify", "domain": portfolio.clear_verification(args.host)}
         else:
             if not args.host or not args.report:
                 _error("portfolio record needs a host and --report FILE")
@@ -971,8 +995,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_portfolio = sub.add_parser("portfolio", help="the domains an owner is responsible for")
     p_portfolio.add_argument("action",
-                             choices=("list", "show", "add", "update", "remove", "import",
-                                      "verify", "record", "active"))
+                             choices=("list", "status", "show", "add", "update", "remove", "import",
+                                      "verify", "unverify", "record", "active"))
     p_portfolio.add_argument("host", nargs="?", help="a bare host name")
     p_portfolio.add_argument("--label", default=None)
     p_portfolio.add_argument("--environment", default=None,

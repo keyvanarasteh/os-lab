@@ -157,6 +157,40 @@ def test_active_needs_one_of_on_or_off(storage):
     assert code == 2 and "--on or --off" in err
 
 
+def test_unverify_withdraws_the_proof_and_intrusive_access(storage):
+    run(["portfolio", "add", HOST])
+    portfolio.mark_verified(HOST, "dns-txt", "oslab-websec-k7Qp2vR9xT4mB8nL")
+    run(["portfolio", "active", HOST, "--on"])
+    assert portfolio.get(HOST)["verified"] and portfolio.get(HOST)["activeAuthorized"]
+    code, out, _ = run(["portfolio", "unverify", HOST, "--json"])
+    assert code == 0, out
+    domain = json.loads(out)["domain"]
+    assert domain["verified"] is None and domain["activeAuthorized"] is False
+    assert portfolio.get(HOST)["verified"] is None
+    code, _, err = run(["portfolio", "unverify"])
+    assert code == 2 and "unverify needs a host" in err
+
+
+def test_status_reports_each_domain_with_what_the_schedule_knows(storage):
+    from websec import schedule
+    run(["portfolio", "add", HOST])
+    schedule.save(schedule.record_run({}, HOST, ["tls"], 1_795_000_000.0, grade="A",
+                                      signals=[{"id": "certificate-expiry", "check": "tls", "kind": "expiry",
+                                                "severity": "medium", "subject": HOST,
+                                                "title": "The certificate expires in 12 day(s)", "detail": "",
+                                                "evidence": "2026-12-10", "at": 1_795_000_000, "daysLeft": 12}]))
+    code, out, _ = run(["portfolio", "status", "--json"])
+    assert code == 0, out
+    payload = json.loads(out)
+    assert payload["count"] == 1 and payload["scheduleError"] == ""
+    summary = payload["domains"][0]["summary"]
+    assert summary["grade"] == "A"
+    assert summary["certificate"]["daysLeft"] == 12
+    assert summary["lastRun"] == 1_795_000_000
+    code, out, _ = run(["portfolio", "status"])
+    assert "grade A" in out and "certificate 12d left" in out
+
+
 def test_record_accepts_a_report_on_stdin(storage, monkeypatch):
     run(["portfolio", "add", HOST])
     document = {"generated_at": "2026-12-01T00:00:00+00:00",

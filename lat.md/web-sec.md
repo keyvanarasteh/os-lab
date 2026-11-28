@@ -153,11 +153,16 @@ A domain is added only when the repository scope guard covers its host, and
 `activeAuthorized` can be set only after a DNS TXT or `/.well-known/` proof is
 recorded by [[web-sec/engine/websec/verify.py]]; every default is passive, and
 `intrusive_for()` is the one place that says which checks may run actively. The
-same rules are reachable from the CLI (`portfolio list|show|add|update|remove|
-import|verify|record|active`), the console (`/api/websec/portfolio`,
+same rules are reachable from the CLI (`portfolio list|status|show|add|update|remove|
+import|verify|unverify|record|active`), the console (`/api/websec/portfolio`,
 [[console/websec_api.py]]) and MCP (`websec_portfolio`,
 `websec_portfolio_edit` and `websec_portfolio_verify`, the last two behind
-`confirm: true`), and none of them re-implements them. The stack inventory is
+`confirm: true`), and none of them re-implements them. `portfolio status` joins
+the store with [[web-sec/engine/websec/schedule.py]] so each domain carries its
+last run, grade and open signals; `portfolio unverify` withdraws a proof and
+turns intrusive checks off together, because authorization without a proof must
+not survive. The workbench row is [[dashboard/src/views/web-sec/domains.tsx]].
+The stack inventory is
 [[web-sec/engine/websec/inventory.py]]: detected (from a scan) and declared
 (CPE/purl) components are kept apart, in the record that CVE matching reads.
 
@@ -184,6 +189,20 @@ Two gates stay with a person. No MCP tool can turn on intrusive checks for a
 domain, and [[web-sec/engine/websec/verify.py#verify]] accepts only a value the lab
 issued (prefix `oslab-websec-`), so text a catch-all page or wildcard record already
 serves proves nothing. A portfolio file that did not load cleanly is never rewritten.
+
+## Scheduled checks
+
+[[web-sec/engine/websec/schedule.py]] answers when each check of each domain is due: interval + a jitter derived from host and check.
+
+The store is `schedule.json` beside the portfolio (atomic, 0600, versioned); it
+holds runtime state only, and a file that failed to load is never rewritten. A
+check that never ran gets a short first slot, a check that missed a whole cycle is
+due now, and the caller takes at most `MAX_SCANS_PER_TICK` domains per tick, oldest
+first, so a restart after a night's sleep cannot stampede. Each domain's due checks
+are grouped into one scan, and [[web-sec/engine/websec/schedule.py#active_checks]]
+holds the three intrusive checks back unless the domain is verified and
+authorized. [[dashboard/src/views/web-sec/domains.tsx]] reads the overview that
+`portfolio status` builds from the same store.
 
 ## MCP tools
 
@@ -225,6 +244,14 @@ Findings, severity filters, per-module drill-down panels and a Guide button per
 finding and check follow the report.
 
 A monitor banner sits above the scan while a monitored target is worse than before.
+
+The **Domains** row ([[dashboard/src/views/web-sec/domains.tsx]]) lists the
+portfolio with each domain's grade, certificate and registration days, last check
+and detected/declared stack chips; add and edit, issue a proof and check it,
+unverify behind a confirmation, the per-domain intrusive switch (enabled only after
+a proof) and the imports from the scope and the monitor live there. It reads
+`/api/websec/portfolio`, which is `portfolio status`, and shows a refusal next to
+the action that caused it.
 
 Everything else is a collapsed row of one list with a live summary: Scan options
 (preset, protocol, pacing, check selection; saved on this computer through the

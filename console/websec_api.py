@@ -37,7 +37,7 @@ MAX_BULK = 20
 MAX_JOBS = 20
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_BODY = 64 * 1024
-PORTFOLIO_ACTIONS = {"add", "update", "remove", "active", "verify", "import"}
+PORTFOLIO_ACTIONS = {"add", "update", "remove", "active", "verify", "unverify", "import"}
 PORTFOLIO_FIELDS = {"action", "host", "label", "environment", "owner", "notes", "tags",
                     "enable", "method", "value", "check", "source"}
 PORTFOLIO_ENVIRONMENTS = {"production", "staging", "development", "internal"}
@@ -698,8 +698,8 @@ class WebSecAPI:
     # ── portfolio (WSD-01…05) ───────────────────────────────────────────────
 
     def portfolio(self) -> dict:
-        """The domains this owner is responsible for, with their stack and checks."""
-        return self._engine(["portfolio", "list", "--json"])
+        """The domains this owner is responsible for, with their stack and schedule."""
+        return self._engine(["portfolio", "status", "--json"])
 
     def portfolio_domain(self, host: str) -> dict:
         return self._engine(["portfolio", "show", _host(host), "--json"])
@@ -713,9 +713,9 @@ class WebSecAPI:
             raise WebSecError(400, f"unknown field(s): {', '.join(sorted(extra))}")
         action = str(payload.get("action") or "")
         if action not in PORTFOLIO_ACTIONS:
-            raise WebSecError(400, "action must be add, update, remove, active, verify or import")
+            raise WebSecError(400, "action must be add, update, remove, active, verify, unverify or import")
         args = ["portfolio", action]
-        if action in ("add", "update", "remove", "active", "verify"):
+        if action in ("add", "update", "remove", "active", "verify", "unverify"):
             args.append(_host(payload.get("host")))
         if action in ("add", "update"):
             for key, limit in PORTFOLIO_TEXT.items():
