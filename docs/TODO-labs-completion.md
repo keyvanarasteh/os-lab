@@ -17,12 +17,16 @@ Runs in parallel with #422. Order: C0 → C4 → C5 → C2 → C3 → C1 → C6 
 
 ## C4: Windows Apps parity
 
-- [ ] Elevated-window refusal, scope guard, session and control audit, frame verification
-- [ ] Paste; element read, set and perform
-- [ ] Menu bar, focused element, child windows and dialogs; diff overlay
+- [x] Elevated-window refusal (`ELEVATED_TARGET` in the gate and at send time) and frame verification in audit rows
+- [x] Paste (clipboard + Ctrl+V, submit-class confirm, dashboard preview)
+- [ ] Scope guard: route app targets through `scope_guard.py` the way macOS input does
+- [ ] Element read, set and perform
+- [ ] Menu bar, focused element, child windows and dialogs (diff overlay already shipped)
 - [ ] Deep-inspect sessions
 - [ ] Mixed DPI and multiple monitors; report capture gaps
-- [ ] CLI wrapper, capabilities entries, dashboard parity, tasks page
+- [x] CLI wrapper and `capabilities.json` entries
+- [ ] Dashboard parity leftovers: session panel, audit panel, not-ready teaser
+- [ ] Bonus tasks page for the Windows lab
 - [ ] Tests on a real Windows CI runner
 
 ## C5–C7

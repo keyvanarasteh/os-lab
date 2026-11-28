@@ -465,7 +465,7 @@ export interface WinAuditRow {
   ok?: boolean;
   reason?: string;
 }
-export type WinInputKind = "type" | "key" | "double_click" | "right_click" | "scroll";
+export type WinInputKind = "type" | "paste" | "key" | "double_click" | "right_click" | "scroll";
 export type WinInputKey = "tab" | "escape" | "backspace" | "delete" | "up" | "down" | "left" | "right" | "enter";
 export interface WinActionBinding {
   windowId: number;
@@ -499,6 +499,7 @@ export type WinInputRequest = WinInputAction | ({
   confirm: true;
 } & (
   | { kind: "type"; text: string }
+  | { kind: "paste"; text: string }
   | { kind: "key"; key: WinInputKey }
   | { kind: "double_click" | "right_click"; x: number; y: number }
   | { kind: "scroll"; x: number; y: number; deltaX: number; deltaY: number }
@@ -1209,7 +1210,8 @@ export const api = {
     post<{ ok: boolean; actionSent: boolean; windowId: number; x: number; y: number; action?: string; actionId?: string }>("/api/labs/winapps/click", input),
   winappsInput: (input: WinInputRequest) =>
     post<{ ok: boolean; actionSent: boolean; windowId: number; kind: WinInputKind; action?: WinInputKind; textLength?: number;
-      key?: WinInputKey; x?: number; y?: number; deltaX?: number; deltaY?: number; actionId?: string }>("/api/labs/winapps/input", input),
+      key?: WinInputKey; x?: number; y?: number; deltaX?: number; deltaY?: number; actionId?: string;
+      frameChanged?: boolean | null }>("/api/labs/winapps/input", input),
   winappsStop: () => post<{ ok: boolean; disarmed: boolean }>("/api/labs/winapps/stop", {}),
   plan: (request: LabRequest) => post<{ plan: LabPlan; token: string }>("/api/labs/plan", { request }),
   start: (request: LabRequest, token: string) => post<LabJob>("/api/labs/start", { request, token }),

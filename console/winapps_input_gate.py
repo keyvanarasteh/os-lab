@@ -119,6 +119,11 @@ def authorize(root: str, window_id: object, kind: object, *, confirm: object = F
     if not verdict.allowed:
         raise _refuse(root, audience, "APP_NOT_ALLOWED", "That app is not on the allowlist, and input is "
                       "refused unless it is (win-lab/winapps-policy.json)", window=window, window_id=hwnd)
+    try:
+        # UIPI drops a lower-integrity console's input into an elevated window without an error.
+        winapps.require_deliverable_input(window)
+    except winapps.WinAppError as error:
+        raise _refuse(root, audience, error.code, str(error), window=window, window_id=hwnd) from None
     key_name = key.strip().casefold() if isinstance(key, str) else ""
     submits = kind == "paste" or (kind == "key" and key_name in _SUBMIT_KEYS)
     if submits and confirm is not True:

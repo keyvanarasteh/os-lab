@@ -127,6 +127,17 @@ state; `POST .../input/arm`, `.../disarm` and `.../panic` need the `X-OSLab` hea
 is no arm tool on MCP, and `winapps_capabilities` reports only the gate's fixed rules:
 the arm state lives in the console's process, so the MCP server never reports a copy of it.
 
+Paste is one more input kind: it replaces the clipboard with the previewed
+text and sends Ctrl+V, so the target receives a paste and not typed keys; like
+Enter it is submit-class and needs `confirm: true`. UIPI drops a lower-integrity
+console's input into an elevated window without an error, so the gate and the
+send path both refuse an elevated target (`ELEVATED_TARGET`) unless this console
+is elevated too. Every confirmed action records a bounded before/after pixel
+fingerprint in its audit row (`frame.changed`); a capture failure is reported as
+a frame error and never fails the action. The read-only CLI wrapper is
+`python console/winapps.py {windows,doctor,policy,audit,capabilities,screenshot}`;
+it deliberately has no input command.
+
 Honest limits: the filter reads process names and titles only, so it is a
 heuristic. The allowlist binds the MCP path; the local HTTP address serves the
 human panel, so an agent that can run commands on this machine can still request

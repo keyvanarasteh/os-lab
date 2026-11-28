@@ -102,7 +102,8 @@ def test_winapps_capabilities_reports_policy_summary_and_input_unsupported(on_wi
     assert payload(result) == {"allowedApps": 2, "restrictedApps": 1, "restrictedTitles": 0, "policyError": None,
                                "exists": True, "audience": "agent", "inputSupported": False,
                                "inputGate": {"armedIn": "console", "allowlistRequired": True,
-                                             "confirmForSubmit": True, "agentCanArm": False}}
+                                             "confirmForSubmit": True, "agentCanArm": False,
+                                             "elevatedTargetsRefused": True}}
     assert "Notepad" not in result["content"][0]["text"]
 
 
@@ -220,5 +221,6 @@ def test_capabilities_report_the_input_gate_rules_but_never_a_live_state_or_owne
     assert result["inputSupported"] is False
     # This process's copy of the lock is not the console's, so no armed/expiry/epoch is reported.
     assert result["inputGate"] == {"armedIn": "console", "allowlistRequired": True,
-                                   "confirmForSubmit": True, "agentCanArm": False}
+                                   "confirmForSubmit": True, "agentCanArm": False,
+                                   "elevatedTargetsRefused": True}
     assert "secret-owner" not in json.dumps(result)

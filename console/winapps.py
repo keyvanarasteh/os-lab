@@ -60,7 +60,12 @@ CONTROL_TIMEOUT_SECONDS = 600
 CONTROL_AUDIT_MAX = 200
 CONTROL_AUDIT_DISPLAY_MAX = 12
 MAX_INPUT_TEXT_CHARS = 200
+MAX_PASTE_TEXT_CHARS = 2000   # a paste may carry lines; a type action may not
 MAX_SCROLL_DELTA = 1200
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+VK_CONTROL = 0x11
+VK_V = 0x56
 MAX_ACTION_CACHE = CONTROL_AUDIT_MAX
 INPUT_KEYS = {
     "tab": 0x09,
@@ -284,6 +289,21 @@ if sys.platform == "win32":
     _user32.GetShellWindow.restype = wintypes.HWND
     _user32.OpenInputDesktop.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     _user32.OpenInputDesktop.restype = wintypes.HANDLE
+    # Clipboard (paste): declare pointer sizes, or ctypes would truncate a 64-bit HGLOBAL.
+    _user32.OpenClipboard.argtypes = [wintypes.HWND]
+    _user32.OpenClipboard.restype = wintypes.BOOL
+    _user32.EmptyClipboard.restype = wintypes.BOOL
+    _user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    _user32.SetClipboardData.restype = wintypes.HANDLE
+    _user32.CloseClipboard.restype = wintypes.BOOL
+    _kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    _kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    _kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    _kernel32.GlobalLock.restype = ctypes.c_void_p
+    _kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    _kernel32.GlobalUnlock.restype = wintypes.BOOL
+    _kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    _kernel32.GlobalFree.restype = wintypes.HGLOBAL
     _user32.CloseDesktop.argtypes = [wintypes.HANDLE]
     _user32.CloseDesktop.restype = wintypes.BOOL
     _user32.GetForegroundWindow.argtypes = []
@@ -406,6 +426,28 @@ def _token_elevated(process: Any) -> bool | None:
         return bool(elevation.value)
     finally:
         _kernel32.CloseHandle(token)
+
+
+def console_elevated() -> bool | None:
+    """Whether this console's own token is elevated; None when Windows will not say."""
+    if sys.platform != "win32" or _kernel32 is None:
+        return None
+    return _token_elevated(_kernel32.GetCurrentProcess())
+
+
+def require_deliverable_input(window: dict[str, Any]) -> None:
+    """Refuse input Windows would silently drop instead of reporting it as sent.
+
+    User Interface Privilege Isolation discards SendInput aimed at a higher-integrity window
+    without an error, so a standard-user console would see a successful action and no effect.
+    The gate calls this for an early, clear refusal and the send path calls it again.
+    """
+    if window.get("elevated") is True and console_elevated() is not True:
+        raise WinAppError(
+            "Windows will not deliver input from this console to an elevated window; "
+            "run os-lab as administrator or choose a window that is not elevated",
+            status=403, code="ELEVATED_TARGET",
+        )
 
 
 def _process_info(pid: int) -> tuple[str, bool | None]:
@@ -1384,7 +1426,7 @@ def _record_audit(kind: str, *, window: dict[str, Any] | None = None,
 
 def _audit_summary_locked() -> list[dict[str, Any]]:
     fields = ("time", "kind", "action", "windowId", "app", "x", "y", "deltaX",
-              "deltaY", "textLength", "key", "ok")
+              "deltaY", "textLength", "key", "ok", "frameChanged")
     return [
         {key: row[key] for key in fields if key in row}
         for row in _AUDIT_ROWS[-CONTROL_AUDIT_DISPLAY_MAX:]
@@ -1411,7 +1453,8 @@ def winapps_control_state() -> dict[str, Any]:
         owner = _CONTROL_STATE["owner"] if armed else None
     with _AUDIT_LOCK:
         audit = [
-            {key: row[key] for key in ("time", "kind", "windowId", "app", "ok", "reason") if key in row}
+            {key: row[key] for key in ("time", "kind", "windowId", "app", "ok", "reason", "frameChanged")
+             if key in row}
             for row in _AUDIT_ROWS[-10:]
         ]
         recent_actions = _audit_summary_locked()
@@ -1676,6 +1719,108 @@ def _send_mouse_click(hwnd: int, x: int, y: int, window: dict[str, Any],
     _send_mouse_action(hwnd, x, y, "click", 0, 0, token)
 
 
+def _verify_input_target(hwnd: int, expected_token: str | None,
+                         expected_element: dict[str, Any] | None) -> str:
+    """Re-read the window and the previewed element right before input is delivered."""
+    token = expected_token
+    if token is None:
+        _current, window = _visible_window(hwnd)
+        token = _window_token(hwnd, window)
+    if expected_element is not None:
+        _current, window = _visible_window(hwnd)
+        elements, _trimmed = _uia_read_elements_bounded(hwnd, window)
+        current = next(
+            (element for element in elements if element["elementId"] == expected_element["elementId"]), None
+        )
+        if current is None or any(current[key] != expected_element[key] for key in (
+            "role", "label", "x", "y", "w", "h", "enabled"
+        )) or not current["enabled"] or not current["focused"]:
+            raise WinAppError("The previewed UI Automation control no longer has focus",
+                              status=409, code="FOCUS_LOST")
+    _ensure_foreground_target(hwnd, token)
+    return token
+
+
+def _set_clipboard_text(text: str) -> None:
+    """Replace the clipboard with `text` (CF_UNICODETEXT); Windows owns the memory on success."""
+    if _user32 is None or _kernel32 is None:
+        raise WinAppError("The Windows clipboard is not available", status=503, code="CLIPBOARD")
+    data = text.encode("utf-16-le") + b"\x00\x00"
+    opened = False
+    for attempt in range(5):
+        if _user32.OpenClipboard(0):
+            opened = True
+            break
+        time.sleep(0.02 * (attempt + 1))
+    if not opened:
+        raise WinAppError("Another program is holding the clipboard; retry when it is free",
+                          status=503, code="CLIPBOARD_BUSY")
+    handle = None
+    try:
+        if not _user32.EmptyClipboard():
+            raise WinAppError("The clipboard could not be cleared", status=503, code="CLIPBOARD")
+        handle = _kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        if not handle:
+            raise WinAppError("The clipboard could not be allocated", status=503, code="CLIPBOARD")
+        pointer = _kernel32.GlobalLock(handle)
+        if not pointer:
+            raise WinAppError("The clipboard could not be locked", status=503, code="CLIPBOARD")
+        try:
+            ctypes.memmove(pointer, data, len(data))
+        finally:
+            _kernel32.GlobalUnlock(handle)
+        if not _user32.SetClipboardData(CF_UNICODETEXT, handle):
+            raise WinAppError("The clipboard rejected the text", status=503, code="CLIPBOARD")
+        handle = None  # the system now owns it
+    finally:
+        _user32.CloseClipboard()
+        if handle:
+            _kernel32.GlobalFree(handle)
+
+
+def _send_ctrl_v() -> None:
+    """Press Ctrl+V once, releasing any key Windows took before a partial failure."""
+    events = (_INPUT * 4)()
+    for index, (vk, flags) in enumerate(((VK_CONTROL, 0), (VK_V, 0), (VK_V, 0x0002), (VK_CONTROL, 0x0002))):
+        events[index].type = 1
+        events[index].ki = _KEYBDINPUT(vk, 0, flags, 0, 0)
+    sent = _user32.SendInput(4, events, ctypes.sizeof(_INPUT))
+    if sent != 4:
+        if 0 < sent < 4:
+            release = (_INPUT * (4 - sent))()
+            for offset in range(4 - sent):
+                release[offset] = events[sent + offset]
+                release[offset].ki.dwFlags |= 0x0002
+            _user32.SendInput(4 - sent, release, ctypes.sizeof(_INPUT))
+        raise WinAppError("Windows accepted only part of the paste shortcut; keys were released",
+                          status=503, code="INPUT_PARTIAL")
+
+
+def _send_paste(hwnd: int, text: str, expected_token: str | None = None,
+                expected_element: dict[str, Any] | None = None) -> None:
+    """Paste through the real clipboard, so the target receives a paste and not typed keys."""
+    _verify_input_target(hwnd, expected_token, expected_element)
+    _set_clipboard_text(text)
+    _send_ctrl_v()
+
+
+def _frame_marker(hwnd: int, window: dict[str, Any]) -> dict[str, Any]:
+    """A cheap pixel fingerprint before and after an action; diagnostics never fail the action."""
+    try:
+        with _physical_dpi_context():
+            png = _capture_window(hwnd, window)
+        return {"sha256": hashlib.sha256(png).hexdigest()[:16], "bytes": len(png)}
+    except Exception as exc:  # a capture failure is evidence, not a reason to lose the row
+        return {"error": str(exc)[:120] or exc.__class__.__name__}
+
+
+def _frame_delta(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    delta: dict[str, Any] = {"before": before, "after": after}
+    if "sha256" in before and "sha256" in after:
+        delta["changed"] = before["sha256"] != after["sha256"]
+    return delta
+
+
 def _send_keyboard_input(
     hwnd: int,
     kind: str,
@@ -1701,22 +1846,7 @@ def _send_keyboard_input(
             events[event_index].ki = _KEYBDINPUT(0, code_unit, 0x0004, 0, 0)  # KEYEVENTF_UNICODE
             events[event_index + 1].type = 1
             events[event_index + 1].ki = _KEYBDINPUT(0, code_unit, 0x0004 | 0x0002, 0, 0)
-    token = expected_token
-    if token is None:
-        _current, window = _visible_window(hwnd)
-        token = _window_token(hwnd, window)
-    if expected_element is not None:
-        _current, window = _visible_window(hwnd)
-        elements, _trimmed = _uia_read_elements_bounded(hwnd, window)
-        current = next(
-            (element for element in elements if element["elementId"] == expected_element["elementId"]), None
-        )
-        if current is None or any(current[key] != expected_element[key] for key in (
-            "role", "label", "x", "y", "w", "h", "enabled"
-        )) or not current["enabled"] or not current["focused"]:
-            raise WinAppError("The previewed UI Automation control no longer has focus",
-                              status=409, code="FOCUS_LOST")
-    _ensure_foreground_target(hwnd, token)
+    token = _verify_input_target(hwnd, expected_token, expected_element)
     sent = _user32.SendInput(len(events), events, ctypes.sizeof(_INPUT))
     if sent != len(events):
         if sent % 2:
@@ -1794,11 +1924,23 @@ def _validated_click(data: dict[str, Any]) -> dict[str, Any]:
     return values
 
 
+def _valid_text(text: object, limit: int, *, allow_lines: bool = False) -> bool:
+    """1..limit printable characters; a paste may carry newlines and tabs, typing may not."""
+    if not isinstance(text, str) or not 1 <= len(text) <= limit:
+        return False
+    for char in text:
+        if allow_lines and char in "\n\t":
+            continue
+        if not char.isprintable() or unicodedata.category(char) in ("Cc", "Cf", "Cs"):
+            return False
+    return True
+
+
 def _validated_input(data: dict[str, Any]) -> dict[str, Any]:
     values = _validated_action_binding(data)
     kind = data.get("kind")
     if not isinstance(kind, str):
-        raise WinAppError("kind must be type, key, double_click, right_click, or scroll")
+        raise WinAppError("kind must be type, paste, key, double_click, right_click, or scroll")
     if kind in ("double", "right"):
         kind = {"double": "double_click", "right": "right_click"}[kind]
     values["kind"] = kind
@@ -1821,12 +1963,12 @@ def _validated_input(data: dict[str, Any]) -> dict[str, Any]:
                 values[k] = value
             if not values["deltaX"] and not values["deltaY"]:
                 raise WinAppError("scroll requires a non-zero deltaX or deltaY")
-    elif values["kind"] == "type":
+    elif values["kind"] in ("type", "paste"):
         text = data.get("text")
-        if not isinstance(text, str) or not 1 <= len(text) <= MAX_INPUT_TEXT_CHARS \
-                or not all(char.isprintable() and unicodedata.category(char) not in ("Cc", "Cf", "Cs")
-                           for char in text):
-            raise WinAppError(f"text must contain 1-{MAX_INPUT_TEXT_CHARS} printable characters")
+        limit = MAX_INPUT_TEXT_CHARS if values["kind"] == "type" else MAX_PASTE_TEXT_CHARS
+        if not _valid_text(text, limit, allow_lines=values["kind"] == "paste"):
+            detail = " with lines" if values["kind"] == "paste" else ""
+            raise WinAppError(f"text must contain 1-{limit} printable characters{detail}")
         values["text"] = text
     elif values["kind"] == "key":
         key = data.get("key")
@@ -1834,7 +1976,7 @@ def _validated_input(data: dict[str, Any]) -> dict[str, Any]:
             raise WinAppError("key must be one of: " + ", ".join(INPUT_KEYS))
         values["key"] = key
     else:
-        raise WinAppError("kind must be type, key, double_click, right_click, or scroll")
+        raise WinAppError("kind must be type, paste, key, double_click, right_click, or scroll")
     return values
 
 
@@ -1945,6 +2087,8 @@ def winapps_control_click(data: dict[str, Any]) -> dict[str, Any]:
                 raise WinAppError("The previewed UI Automation control changed; review it again",
                                   status=409, code="UIA_TARGET_CHANGED")
             _require_control_locked(values["owner"], data.get("confirm"))
+            require_deliverable_input(window)
+            frame_before = _frame_marker(hwnd, window)
             _store_action_locked(key, {"fingerprint": fingerprint, "state": "pending"})
             try:
                 _send_mouse_action(
@@ -1962,10 +2106,12 @@ def winapps_control_click(data: dict[str, Any]) -> dict[str, Any]:
                     _store_action_locked(key, {
                         "fingerprint": fingerprint, "state": "unknown",
                     })
+            frame = _frame_delta(frame_before, _frame_marker(hwnd, window))
             _CONTROL_STATE["armedAt"] = time.monotonic()
             result = {
                 "ok": True, "actionSent": True, "windowId": hwnd, "x": values["x"],
                 "y": values["y"], "action": values["action"], "actionId": values["actionId"],
+                "frameChanged": frame.get("changed"),
             }
             _store_action_locked(key, {
                 "fingerprint": fingerprint, "state": "done", "result": result,
@@ -1977,6 +2123,7 @@ def winapps_control_click(data: dict[str, Any]) -> dict[str, Any]:
             "actionId": values.get("actionId"),
             "deltaX": values.get("deltaX"),
             "deltaY": values.get("deltaY"),
+            "frame": frame,
             "ok": True,
         })
         return result
@@ -2038,6 +2185,8 @@ def winapps_control_input(data: dict[str, Any]) -> dict[str, Any]:
                 raise WinAppError("Windows could not focus the previewed UI Automation control",
                                   status=409, code="FOCUS_FAILED")
             _require_control_locked(values["owner"], data.get("confirm"))
+            require_deliverable_input(window)
+            frame_before = _frame_marker(hwnd, window)
             _store_action_locked(key, {"fingerprint": fingerprint, "state": "pending"})
             try:
                 if is_mouse:
@@ -2046,6 +2195,8 @@ def winapps_control_input(data: dict[str, Any]) -> dict[str, Any]:
                         values.get("deltaX", 0), values.get("deltaY", 0),
                         values["windowToken"], current_element,
                     )
+                elif values["kind"] == "paste":
+                    _send_paste(hwnd, values["text"], values["windowToken"], current_element)
                 else:
                     _send_keyboard_input(
                         hwnd, values["kind"], values.get("text"), values.get("key"),
@@ -2062,6 +2213,7 @@ def winapps_control_input(data: dict[str, Any]) -> dict[str, Any]:
                     _store_action_locked(key, {
                         "fingerprint": fingerprint, "state": "unknown",
                     })
+            frame = _frame_delta(frame_before, _frame_marker(hwnd, window))
             _CONTROL_STATE["armedAt"] = time.monotonic()
             detail = {
                 "kind": values["kind"],
@@ -2074,6 +2226,8 @@ def winapps_control_input(data: dict[str, Any]) -> dict[str, Any]:
                 "deltaX": values.get("deltaX"),
                 "deltaY": values.get("deltaY"),
                 "actionId": values["actionId"],
+                "frame": frame,
+                "frameChanged": frame.get("changed"),
             }
             result = {"ok": True, "actionSent": True, "windowId": hwnd, **detail}
             _store_action_locked(key, {
@@ -2142,16 +2296,84 @@ def doctor(can_probe: Callable[[dict[str, Any]], bool] | None = None,
     return result
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Print the JSON inventory (or `--doctor` probe); useful for a quick native check."""
-    import json
-    if "--doctor" in (sys.argv[1:] if argv is None else argv):
+CLI_USAGE = """usage: python console/winapps.py <command> [options]
+
+Read-only checks and evidence capture for the Windows Apps Lab. Input (click, type,
+paste) is deliberately not available here: it needs the dashboard's arm lock, the
+preview confirmation and the audit trail.
+
+  windows [--json]            Visible windows this machine can mirror
+  doctor [--json]             Desktop session, this console's elevation, one capture
+  policy [--json]             The allowlist/restriction policy in force (no app lists)
+  audit [--json] [--limit N]  Newest audit rows for a person (no titles or text)
+  capabilities [--json]       What this lab supports on this host
+  screenshot <windowId> <file.png>
+                              Save one policy-checked window capture as evidence
+"""
+
+
+def _cli_payload(args: list[str], root: str) -> tuple[int, Any]:
+    """One CLI command as (exit code, payload); JSON on stdout, no input path."""
+    import winapps_guard as guard
+    command = args[0] if args else "windows"
+    rest = [item for item in args[1:] if item != "--json"]
+    if command in ("-h", "--help", "help"):
+        return 0, {"usage": CLI_USAGE.strip()}
+    if command == "windows":
+        result = winapps_windows()
+        return (0 if result["available"] else 1), result
+    if command == "doctor":
         result = doctor()
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 0 if result["available"] and result["capture"] else 1
-    result = winapps_windows()
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if result["available"] else 1
+        return (0 if result["available"] and result["capture"] else 1), result
+    if command == "policy":
+        return 0, guard.policy_summary(root)
+    if command == "audit":
+        limit = 25
+        if "--limit" in rest:
+            index = rest.index("--limit")
+            try:
+                limit = max(1, min(500, int(rest[index + 1])))
+            except (IndexError, ValueError):
+                raise WinAppError("--limit needs a number between 1 and 500") from None
+            del rest[index:index + 2]
+        return 0, guard.audit_rows(limit, audience="human")
+    if command == "capabilities":
+        return 0, {
+            "available": sys.platform == "win32",
+            "input": {"path": "dashboard", "arm": "human", "confirm": "every action"},
+            "elevatedTargets": "refused",
+            "policy": guard.policy_summary(root)["policyError"],
+            "commands": ["windows", "doctor", "policy", "audit", "capabilities", "screenshot"],
+        }
+    if command == "screenshot":
+        if len(rest) != 2:
+            raise WinAppError("screenshot needs <windowId> <file.png>")
+        window_id, target = rest
+        png = guard.screenshot(root, window_id, "human", tool="cli-screenshot")
+        if not target.lower().endswith(".png"):
+            raise WinAppError("the output file must end with .png")
+        with open(target, "wb") as handle:
+            handle.write(png)
+        return 0, {"saved": target, "bytes": len(png), "windowId": int(window_id)}
+    raise WinAppError("unknown command: {0}\n{1}".format(command, CLI_USAGE))
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run one CLI command; JSON on stdout so a terminal and a test read the same thing."""
+    import json
+    args = list(sys.argv[1:] if argv is None else argv)
+    root = str(Path(__file__).resolve().parents[1])
+    try:
+        code, payload = _cli_payload(args, root)
+    except WinAppError as error:
+        print(json.dumps({"error": str(error), "code": error.code}, ensure_ascii=False))
+        return 2 if error.status in (400, 403, 404, 409, 422) else 1
+    except Exception as error:  # a CLI must not print a traceback for a normal refusal
+        print(json.dumps({"error": str(error)[:200]}, ensure_ascii=False))
+        return 1
+    print(payload.get("usage") if isinstance(payload, dict) and "usage" in payload and len(payload) == 1
+          else json.dumps(payload, ensure_ascii=False, indent=2))
+    return code
 
 
 if __name__ == "__main__":
