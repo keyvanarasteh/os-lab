@@ -25,7 +25,7 @@ const out = resolve(here, "..", "src-tauri", "resources", "os-lab");
 // doctor looks for plugins/<host>/os-lab/launcher.py relative to the bundled root.
 export const INCLUDE = [
   "labctl", "console", "source-lab", "cleanup-lab", "android-lab", "linux-lab", "win-lab",
-  "ios-lab", "firewall-lab", "web-lab", "docs/legal", "LICENSE", "plugins",
+  "ios-lab", "firewall-lab", "web-lab", "web-sec", "docs/legal", "LICENSE", "plugins",
   ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json", ".grok-plugin/marketplace.json",
   "scripts/claude-plugin.py", "scripts/codex-plugin.py", "scripts/cursor-plugin.py",
   "scripts/zcode-plugin.py", "scripts/grok-plugin.py",
@@ -61,6 +61,8 @@ export const REQUIRED = [
   "ios-lab/mac/setup-mac.sh", "ios-lab/mac/doctor-mac.sh", "ios-lab/mac/run-simulator.sh",
   "ios-lab/mac/stop-simulator.sh", "ios-lab/mac/appium.sh", "ios-lab/mac/config.env.example",
   "web-lab/Makefile", "web-lab/browser/Cargo.toml", "web-lab/browser/src/main.rs", "console/web_api.py",
+  "web-sec/run.py", "web-sec/engine/websec/__init__.py", "web-sec/engine/websec/cli.py",
+  "web-sec/engine/websec/scope.py",
   "docs/legal/PRIVACY.md",
   "plugins/claude/os-lab/launcher.py", "plugins/codex/os-lab/launcher.py",
   "plugins/cursor/os-lab/launcher.py", "plugins/zcode/os-lab/launcher.py", "plugins/grok/os-lab/launcher.py",

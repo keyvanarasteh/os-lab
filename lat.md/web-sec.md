@@ -53,6 +53,19 @@ clear behind the confirmation dialog) and MCP (`websec_stats`, `websec_favourite
 `websec_delete_runs` and `websec_clear_history`, the last two with `confirm: true`)
 use it.
 
+## Installed app
+
+The app ships `web-sec` with the console, so an installed build runs the lab from its data folder without a checkout.
+
+[[app/scripts/stage-runtime.mjs]] lists it with the other labs, and
+[[app/src-tauri/src/runtime.rs]] requires its entry points, so a release that loses
+the engine fails to stage or installs an incomplete bundle. Two tests keep the lists
+honest. One reads `LABS` from [[console/oslab.py]] and fails when a lab folder the
+console knows is not bundled; the other stages the tracked files into a temporary
+folder and runs `web-sec/run.py status --json` there, which covers what a file list
+cannot: the engine's imports and its load of `console/scope_guard.py`
+([[app/scripts/stage-runtime.test.mjs]]).
+
 ## Console and CLI
 
 `./labctl websec <command>` runs [[web-sec/run.py]]. The console answers `/api/websec/…` behind the localhost guard.
@@ -74,16 +87,41 @@ falls back to defaults with a `configError`. Intrusive mode is deliberately not 
 preference. [[web-sec/engine/websec/guides.py]] holds the guides as data, each naming
 the checks it explains; a test keeps every catalogue check in exactly one guide.
 
+[[console/websec_control.py#ensure_ready]] runs once when the console starts: it
+creates missing storage and, when no manifest exists, a starter scope limited to this
+computer ([[console/websec_control.py#ensure_scope]]). It never overwrites a file and
+leaves a manifest named by `OSLAB_SCOPE_FILE` to the operator. The workbench Scope row
+([[dashboard/src/views/web-sec/scope.tsx]]) lists the allowed hosts and is the only
+editor: [[console/websec_control.py#add_scope_hosts]] requires a statement of who
+authorized testing, validates the whole manifest with the scope guard and replaces it
+atomically with mode 0600. MCP can only read it (`websec_scope`). Tests:
+[[android-lab/lab/tests/test_websec_scope.py]].
+
 [[console/websec_control.py#lab_status]] reports Python, storage and scope
 separately, so the dashboard can say what is missing, and
 [[console/websec_control.py#build_plan]] produces the typed `status|doctor|setup`
-command the operator confirms. [[console/websec_api.py#WebSecAPI]] starts one scan
+command the operator confirms. A prerequisite is reported only when the engine
+actually answered: with no engine the status names that failure instead of
+guessing at Python or storage, and every hint points at an in-app action rather
+than a terminal command. The engine runs on the interpreter the console already
+uses ([[console/websec_control.py#python]]), so the app's own Python 3.11 is
+enough and `WEBSEC_PYTHON` only overrides it. [[console/websec_api.py#WebSecAPI]] starts one scan
 child process at a time, tails the engine's JSONL progress file so a running job
 reports per-check state, runs bounded passive bulk validation through the engine,
 reads the report back with a size cap, and validates every stored report name
 before opening it. It also serves `/api/websec/preferences` (GET, POST),
 `/api/websec/plan` (POST), `/api/websec/compare` and `/api/websec/guides` through
 the engine; an engine usage error answers 400.
+
+## Name resolution
+
+[[web-sec/engine/websec/net/dns.py#system_servers]] reads the resolvers the host has configured: `/etc/resolv.conf` on macOS and Linux, and one fixed `Get-DnsClientServerAddress` command on Windows.
+
+When neither can be read the client keeps working through the public
+`1.1.1.1`/`9.9.9.9`, and the report says so: `resolver.servers`, `resolver.source`
+and `resolver.fallback` record which servers answered ([[web-sec/knowledge/report-schema.md]]).
+`doctor` prints the same line, so sending target names to a third party is never
+silent. Detection runs once per process.
 
 ## Monitor
 
@@ -97,7 +135,12 @@ each run with the previous one: `warning` (a new finding at or above the thresho
 or a grade drop), `critical` (a new critical, or a fall to D/F), `escalated`,
 `reminder` while unresolved, `recovered`, `scope-expiring`/`scope-expired`, and one
 `error` per distinct failure. [[web-sec/engine/websec/notify.py]] sends a native
-notification per actionable event with fixed argv. An idle tick writes nothing,
+notification per actionable event with fixed argv. The text is an argument on
+macOS (osascript) and Linux (notify-send) and goes through the environment to a
+fixed PowerShell toast script on Windows, so no host name or finding title can
+become code or markup. [[web-sec/engine/websec/notify.py#availability]] reports
+whether a notifier exists at all, and the workbench Monitor row says when alerts
+stay in the dashboard. An idle tick writes nothing,
 and [[console/websec_api.py#MonitorRunner]] never overlaps a workbench scan. The
 workbench shows a banner (linked to Compare runs) and a Monitor row; MCP has
 `websec_monitor`, `websec_monitor_config` and `websec_monitor_run`.
@@ -106,17 +149,33 @@ workbench shows a banner (linked to Compare runs) and a Monitor row; MCP has
 
 [[console/mcp_websec.py]] adds the Web Sec Lab to the os-lab MCP server on the same console API, engine and scope guard as the workbench.
 
-Read-only tools cover status, the catalogue (with each check's guide), guides,
-preferences, history, reports, one rendered report, compare and job state.
+Read-only tools cover status, doctor, plugins, the scope, the catalogue (with each check's guide),
+guides, preferences, history, reports, one rendered report, compare and job state.
 `websec_review` is the plan and sends nothing to the target. `websec_scan` runs a
 scope-checked scan as a job; `active: true` also needs `confirm: true`, the
 workbench's confirmation dialog. `websec_bulk` is passive only. Tools take host
 names and report names, never paths, URLs or commands, and are refused inside
 `macos_task`. Tests: [[android-lab/lab/tests/test_mcp_websec.py]].
 
+Results a person has to act on link a UI resource: widgets for status, setup,
+catalogue, guides, preferences, review, job, report, reports, compare, history,
+stats, bulk and monitor, and apps for the workbench, scan, reports, history,
+monitor and setup. They share one kit that escapes everything a scan reports
+([[console/mcp_widgets/websec/_kit.js]]), and [[console/mcp_ui.py]] injects it and
+the host bridge. [[android-lab/lab/tests/test_mcp_websec_ui.py]] proves each
+resource reads, every action names a real tool, and each widget reads the fields
+its tool sends; [[docs/WEB_SEC_MCP_MATRIX.md]] maps every ability to its tool, UI
+and test. No UI host has been tried yet.
+
 ## Dashboard
 
 `/web-sec/` is the workbench (sidebar: Workbench, Monitor, Compare runs, History, Bulk validation, Guides, Readiness & setup; each row link opens its row by hash), implemented in [[dashboard/src/views/web-sec/pages.tsx]] on the one-click standard of [[lat.md/ux-readiness.md#One-click standard]].
+
+Both Web Sec pages use the shared content container
+(`mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6`), and a lab that cannot
+run shows one explanation with a retry and a link to Readiness & setup instead of a
+disabled form followed by empty rows. The workbench asks `/api/host` again when
+readiness changes, so the sidebar badge follows a setup without a reload.
 
 One primary action, **Scan** (shortcut `S` when no field has focus), goes from a
 target to a graded report; a one-line summary names the preset, protocol and check

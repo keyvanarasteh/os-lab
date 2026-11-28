@@ -55,38 +55,86 @@ SCAN = {
                 "description": "Check ids from websec_catalogue; replaces the preset when given"},
     "active": {"type": "boolean", "default": False,
                "description": "Include the intrusive checks; needs written authorization and confirm: true"},
+    "cveLookup": {"type": "boolean", "default": False,
+                  "description": "Also look up the detected technologies in the CVE catalogue (NVD)"},
+    "timeout": {"type": "number", "minimum": 1, "maximum": 30,
+                "description": "Seconds per network request; the engine default is 6"},
+    "deadline": {"type": "number", "minimum": 10, "maximum": 600,
+                 "description": "Whole-scan budget in seconds; the engine default is 60"},
 }
+COVER = {"type": "object", "additionalProperties": False,
+         "description": "Report cover: client, author and title, each one line of at most 120 characters",
+         "properties": {"client": {"type": "string"}, "author": {"type": "string"},
+                        "title": {"type": "string"}}}
+GATE = {"enum": ["none", "info", "low", "medium", "high", "critical"], "default": "none",
+        "description": "Report findings at or above this severity as a failed gate"}
 
 W = mcp_ui.WEBSEC_WIDGET
 A = mcp_ui.WEBSEC_APP
 
 TOOLS = [
-    {"name": "websec_status", "description": "Web Sec Lab readiness: ready / needs-setup / unavailable, requirements, scope summary and storage. Read-only.", "inputSchema": _obj(),
+    {"name": "websec_status", "description": "Web Sec Lab readiness: ready / needs-setup / unavailable, requirements, reasons, notes, scope summary and storage. Read-only.", "inputSchema": _obj(),
      "_meta": mcp_ui.ui_meta(W["status"])},
-    {"name": "websec_catalogue", "description": "Every registered check: id, label, group, weight, whether it is intrusive (active), its upstream module and its SecOps guide id. Read-only.", "inputSchema": _obj()},
-    {"name": "websec_guides", "description": "The SecOps guides: short defensive how-tos and the check ids each one explains. Read-only.", "inputSchema": _obj()},
-    {"name": "websec_preferences", "description": "The saved workbench choices (last target, preset, protocol, check selection, pacing, bulk preset). Intrusive mode is never saved. Read-only.", "inputSchema": _obj()},
-    {"name": "websec_history", "description": "Recent scans, newest first: target, time, grade, score, finding counts and the stored report name. Read-only.", "inputSchema": _obj({"target": TARGET, "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}})},
-    {"name": "websec_reports", "description": "Stored report names for one target, newest first. Read-only.", "inputSchema": _obj({"target": TARGET}, ["target"])},
-    {"name": "websec_report", "description": "One stored report rendered as markdown (default), json, sarif, text or html. Read-only.", "inputSchema": _obj({"target": TARGET, "name": REPORT, "format": {"enum": ["markdown", "json", "sarif", "text", "html"], "default": "markdown"}}, ["target", "name"]),
-     "_meta": mcp_ui.ui_meta(W["report"])},
-    {"name": "websec_compare", "description": "What changed between two stored runs of one target: grade and score delta, new and resolved findings, check status changes. Defaults to the latest two runs. Read-only.", "inputSchema": _obj({"target": TARGET, "old": REPORT, "new": REPORT}, ["target"])},
-    {"name": "websec_job", "description": "Poll one scan or bulk job by id; a finished scan returns its graded summary. Read-only.", "inputSchema": _obj({"jobId": {"type": "string"}}, ["jobId"])},
+    {"name": "websec_doctor", "description": "Required and optional checks: Python, the engine, storage writability, the declared scope, the catalogue, plugins and the resolvers in use. Read-only.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["setup"])},
+    {"name": "websec_setup", "description": "Create the private Web Sec Lab storage tree when it is missing. Downloads nothing, touches no target and changes no scope; idempotent.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["setup"])},
+    {"name": "websec_plugins", "description": "Loaded plugins and every plugin load error. Read-only.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["setup"])},
+    {"name": "websec_scope", "description": "The declared test scope: path, name, authorization statements, expiry and the listed hosts, apps, devices and folders. Read-only: no MCP tool can add to or edit the scope; a person does that in the dashboard.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["setup"])},
+    {"name": "websec_catalogue", "description": "Every registered check: id, label, group, weight, whether it is intrusive (active), its upstream module and its SecOps guide id. Read-only.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["catalogue"])},
+    {"name": "websec_guides", "description": "The SecOps guides: short defensive how-tos, the check ids each one explains, and the reference tables. Read-only.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["guides"])},
+    {"name": "websec_preferences", "description": "The saved workbench choices (last target, preset, protocol, check selection, pacing, bulk preset). Intrusive mode is never saved. Read-only.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["preferences"])},
     {"name": "websec_review", "description": "The review step: normalizes the target, asks the scope guard and lists every check a scan would run (intrusive ones held back unless active). Sends nothing to the target. Show it to the user, then call websec_scan.", "inputSchema": _obj(dict(SCAN), ["target"]),
      "_meta": mcp_ui.ui_meta(W["review"])},
-    {"name": "websec_scan", "description": "Run a scope-checked scan as a job and return its graded summary. A passive scan needs no confirmation; active: true runs the intrusive checks and requires confirm: true after the user approved them with written authorization.", "inputSchema": _obj({**SCAN, "confirm": {"type": "boolean"}, **WAIT}, ["target"])},
-    {"name": "websec_scan_cancel", "description": "Stop a running scan or bulk job.", "inputSchema": _obj({"jobId": {"type": "string"}}, ["jobId"])},
-    {"name": "websec_bulk", "description": "Validate up to 20 targets passively, one job; targets outside the scope come back as refusal rows.", "inputSchema": _obj({"targets": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20}, "preset": {"enum": ["quick", "standard", "full"], "default": "quick"}, **WAIT}, ["targets"])},
-    {"name": "websec_monitor", "description": "The opt-in passive monitor: config (targets, interval, preset, alert threshold, notifications, reminders, scope warning), per-target state, active warnings and recent events. Read-only.", "inputSchema": _obj()},
-    {"name": "websec_monitor_config", "description": "Replace the monitor config: enabled, targets (host names in scope, at most 10), intervalMinutes (60, 360, 1440, 10080), preset (quick or standard), alertOn (critical, high, medium, low), notify, reminderHours (0-168), scopeWarnDays (1-60). Monitor scans are always passive.", "inputSchema": _obj({"config": {"type": "object"}}, ["config"])},
-    {"name": "websec_monitor_run", "description": "Run one monitor check now over every configured target (passive, scope-checked). Refused while a scan is running.", "inputSchema": _obj()},
-    {"name": "websec_stats", "description": "Totals over every stored run: targets, runs, reports and bytes, favourites, the grade of each target's latest run and its finding counts. Read-only.", "inputSchema": _obj()},
-    {"name": "websec_favourite", "description": "Mark (on: true) or unmark a stored run as a favourite; favourites survive history pruning (at most 10 per target).", "inputSchema": _obj({"target": TARGET, "name": REPORT, "on": {"type": "boolean", "default": True}}, ["target", "name"])},
-    {"name": "websec_delete_runs", "description": "Delete stored runs of one target by report name. Irreversible: requires confirm: true after the user approved the list.", "inputSchema": _obj({"target": TARGET, "names": {"type": "array", "items": REPORT, "minItems": 1, "maxItems": 50}, "confirm": {"type": "boolean"}}, ["target", "names", "confirm"])},
-    {"name": "websec_clear_history", "description": "Delete every stored run of one target, or of all targets with all: true. Irreversible: requires confirm: true after the user approved it.", "inputSchema": _obj({"target": TARGET, "all": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["confirm"])},
-    {"name": "websec_preferences_save", "description": "Save the workbench choices on this computer (kept across restarts and app updates). Takes scan {target, preset, scheme, modules, timeout, deadline} and bulk {preset}; there is no intrusive setting.", "inputSchema": _obj({"preferences": {"type": "object", "properties": {"scan": {"type": "object"}, "bulk": {"type": "object"}}, "additionalProperties": False}}, ["preferences"])},
-    {"name": "websec_app_workbench", "description": "Web Sec workbench MCP App: readiness, preferences, recent history and links into review/monitor (dashboard Workbench UX).", "inputSchema": _obj(),
+    {"name": "websec_scan", "description": "Run a scope-checked scan as a job and return its graded summary. A passive scan needs no confirmation; active: true runs the intrusive checks and requires confirm: true after the user approved them with written authorization. baseline compares the new run with a stored one and failOn reports a severity gate.", "inputSchema": _obj({**SCAN, "confirm": {"type": "boolean"}, "baseline": REPORT, "failOn": GATE, **WAIT}, ["target"]),
+     "_meta": mcp_ui.ui_meta(W["job"])},
+    {"name": "websec_job", "description": "Poll one scan or bulk job by id; a running scan reports per-check progress, a finished one its graded summary. Read-only.", "inputSchema": _obj({"jobId": {"type": "string"}}, ["jobId"]),
+     "_meta": mcp_ui.ui_meta(W["job"])},
+    {"name": "websec_scan_cancel", "description": "Stop a running scan or bulk job. Its process tree is stopped (taskkill on Windows, the process group elsewhere).", "inputSchema": _obj({"jobId": {"type": "string"}}, ["jobId"]),
+     "_meta": mcp_ui.ui_meta(W["job"])},
+    {"name": "websec_report", "description": "One stored report rendered as markdown (default), json, sarif, text, html, pdf or docx, with optional cover fields. The result also carries a bounded document (grade, modules, findings, guides) for the report view. Read-only.", "inputSchema": _obj({"target": TARGET, "name": REPORT, "format": {"enum": ["markdown", "json", "sarif", "text", "html", "pdf", "docx"], "default": "markdown"}, "cover": COVER}, ["target", "name"]),
+     "_meta": mcp_ui.ui_meta(W["report"])},
+    {"name": "websec_reports", "description": "Stored report names for one target, newest first. Read-only.", "inputSchema": _obj({"target": TARGET}, ["target"]),
+     "_meta": mcp_ui.ui_meta(W["reports"])},
+    {"name": "websec_compare", "description": "What changed between two stored runs of one target: grade and score delta, new and resolved findings, check status changes. Defaults to the latest two runs. Read-only.", "inputSchema": _obj({"target": TARGET, "old": REPORT, "new": REPORT}, ["target"]),
+     "_meta": mcp_ui.ui_meta(W["compare"])},
+    {"name": "websec_history", "description": "Recent scans, newest first: target, time, grade, score, finding counts, favourite flag and the stored report name. Read-only.", "inputSchema": _obj({"target": TARGET, "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}),
+     "_meta": mcp_ui.ui_meta(W["history"])},
+    {"name": "websec_stats", "description": "Totals over every stored run: targets, runs, reports and bytes, favourites, the grade of each target's latest run and its finding counts. Read-only.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["stats"])},
+    {"name": "websec_favourite", "description": "Mark (on: true) or unmark a stored run as a favourite; favourites survive history pruning (at most 10 per target).", "inputSchema": _obj({"target": TARGET, "name": REPORT, "on": {"type": "boolean", "default": True}}, ["target", "name"]),
+     "_meta": mcp_ui.ui_meta(W["history"])},
+    {"name": "websec_delete_runs", "description": "Delete stored runs of one target by report name. Irreversible: requires confirm: true after the user approved the list.", "inputSchema": _obj({"target": TARGET, "names": {"type": "array", "items": REPORT, "minItems": 1, "maxItems": 50}, "confirm": {"type": "boolean"}}, ["target", "names", "confirm"]),
+     "_meta": mcp_ui.ui_meta(W["history"])},
+    {"name": "websec_clear_history", "description": "Delete every stored run of one target, or of all targets with all: true. Irreversible: requires confirm: true after the user approved it.", "inputSchema": _obj({"target": TARGET, "all": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["confirm"]),
+     "_meta": mcp_ui.ui_meta(W["history"])},
+    {"name": "websec_preferences_save", "description": "Save the workbench choices on this computer (kept across restarts and app updates). Takes scan {target, preset, scheme, modules, timeout, deadline} and bulk {preset}; there is no intrusive setting.", "inputSchema": _obj({"preferences": {"type": "object", "properties": {"scan": {"type": "object"}, "bulk": {"type": "object"}}, "additionalProperties": False}}, ["preferences"]),
+     "_meta": mcp_ui.ui_meta(W["preferences"])},
+    {"name": "websec_bulk", "description": "Validate up to 20 targets passively in one job; targets outside the scope come back as refusal rows. format: csv returns a CSV summary instead of JSON, concurrency sets how many run at once.", "inputSchema": _obj({"targets": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20}, "preset": {"enum": ["quick", "standard", "full"], "default": "quick"}, "format": {"enum": ["json", "csv"], "default": "json"}, "concurrency": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4}, **WAIT}, ["targets"]),
+     "_meta": mcp_ui.ui_meta(W["bulk"])},
+    {"name": "websec_monitor", "description": "The opt-in passive monitor: config (targets, interval, preset, alert threshold, notifications, reminders, scope warning), per-target state, active warnings, recent events and whether a desktop notifier exists. Read-only.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["monitor"])},
+    {"name": "websec_monitor_config", "description": "Replace the monitor config: enabled, targets (host names in scope, at most 10), intervalMinutes (60, 360, 1440, 10080), preset (quick or standard), alertOn (critical, high, medium, low), notify, reminderHours (0-168), scopeWarnDays (1-60). Monitor scans are always passive.", "inputSchema": _obj({"config": {"type": "object"}}, ["config"]),
+     "_meta": mcp_ui.ui_meta(W["monitor"])},
+    {"name": "websec_monitor_run", "description": "Run one monitor check now over every configured target (passive, scope-checked). Refused while a scan is running.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(W["monitor"])},
+    {"name": "websec_app_workbench", "description": "Web Sec workbench MCP App: readiness, saved choices, recent history, monitor state and totals, with links into review, scan, reports and monitor.", "inputSchema": _obj(),
      "_meta": mcp_ui.ui_meta(A["workbench"])},
+    {"name": "websec_app_scan", "description": "Scan MCP App: readiness, saved choices, the check catalogue and presets, with the review, scan and job actions a person needs to start and watch one scan.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(A["scan"])},
+    {"name": "websec_app_reports", "description": "Reports MCP App: stored runs of the current target, the latest graded summary and the exports to open, with deletion behind a confirmation.", "inputSchema": _obj({"target": TARGET}),
+     "_meta": mcp_ui.ui_meta(A["reports"])},
+    {"name": "websec_app_history", "description": "History MCP App: every stored run with its target, grade and totals, and the favourite, compare, open and confirmed-deletion actions.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(A["history"])},
+    {"name": "websec_app_monitor", "description": "Monitor MCP App: the monitor config, per-target state, active warnings and recent events, with save and check-now actions.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(A["monitor"])},
+    {"name": "websec_app_setup", "description": "Setup MCP App: readiness, doctor checks, plugins and the scope summary, with the storage setup action.", "inputSchema": _obj(),
+     "_meta": mcp_ui.ui_meta(A["setup"])},
 ]
 NAMES = {tool["name"] for tool in TOOLS}
 _UI_FOR = {tool["name"]: tool["_meta"]["ui"]["resourceUri"] for tool in TOOLS if tool.get("_meta", {}).get("ui", {}).get("resourceUri")}
@@ -95,12 +143,17 @@ _UI_FOR = {tool["name"]: tool["_meta"]["ui"]["resourceUri"] for tool in TOOLS if
 _RO = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 _RW = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 _DEST = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False}
+# G12: these send requests to the target, so a host must treat them as open world.
+_OPEN_SET = {"websec_scan", "websec_bulk", "websec_monitor_run"}
 _RO_SET = {
     "websec_status", "websec_catalogue", "websec_guides", "websec_preferences", "websec_history",
     "websec_reports", "websec_report", "websec_compare", "websec_job", "websec_review",
-    "websec_monitor", "websec_stats", "websec_app_workbench",
+    "websec_monitor", "websec_stats", "websec_doctor", "websec_plugins", "websec_scope",
+    "websec_app_workbench", "websec_app_scan", "websec_app_reports", "websec_app_monitor",
+    "websec_app_setup", "websec_app_history",
 }
 _DEST_SET = {"websec_delete_runs", "websec_clear_history", "websec_scan_cancel"}
+_IDEMPOTENT_SET = {"websec_setup"}
 for _tool in TOOLS:
     name = _tool["name"]
     if name in _RO_SET:
@@ -109,6 +162,10 @@ for _tool in TOOLS:
         _tool["annotations"] = dict(_DEST)
     else:
         _tool["annotations"] = dict(_RW)
+    if name in _OPEN_SET:
+        _tool["annotations"]["openWorldHint"] = True
+    if name in _IDEMPOTENT_SET:
+        _tool["annotations"]["idempotentHint"] = True
 
 
 
@@ -167,9 +224,104 @@ def _brief(view):
 
 
 def _scan_payload(args):
-    payload = {key: args[key] for key in ("target", "preset", "scheme", "modules", "active") if key in args}
+    keys = ("target", "preset", "scheme", "modules", "active", "cveLookup", "timeout", "deadline")
+    payload = {key: args[key] for key in keys if key in args}
     payload["active"] = bool(args.get("active"))
     return payload
+
+
+MAX_BINARY = 2 * 1024 * 1024
+MAX_FINDINGS = 100
+MAX_TEXT = 800
+SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"]
+
+
+def _clip(value):
+    text = str(value or "")
+    return text if len(text) <= MAX_TEXT else text[:MAX_TEXT] + "…"
+
+
+def _document(text, by_check):
+    """A bounded view of one stored report for the report widget (no raw file, no path)."""
+    document = json.loads(text)
+    if not isinstance(document, dict):
+        raise ValueError("the stored report is not a JSON object")
+    findings = document.get("findings") or []
+    return {
+        "target": document.get("target"), "grade": document.get("grade"),
+        "score": document.get("score"), "summary": document.get("summary") or {},
+        "preset": document.get("preset"), "active": document.get("active"),
+        "started_at": document.get("started_at"), "refused": document.get("refused"),
+        "refusal": document.get("refusal"), "cover": document.get("cover") or {},
+        "modules": [{"id": module.get("id"), "label": module.get("label"),
+                     "status": module.get("status"), "findings": module.get("findings"),
+                     "duration_ms": module.get("duration_ms"),
+                     "guide": by_check.get(module.get("id"), "")}
+                    for module in document.get("modules") or []],
+        "findings": [{"severity": finding.get("severity"), "module": finding.get("module"),
+                      "title": finding.get("title"), "detail": _clip(finding.get("detail")),
+                      "remediation": _clip(finding.get("remediation")), "cwe": finding.get("cwe"),
+                      "owasp": finding.get("owasp")}
+                     for finding in findings[:MAX_FINDINGS]],
+        "omittedFindings": max(0, len(findings) - MAX_FINDINGS),
+    }
+
+
+def _current_target(api):
+    saved = (api.preferences().get("preferences") or {}).get("scan", {}).get("target") or ""
+    if saved:
+        return saved
+    entries = api.history(None, 1).get("entries") or []
+    return str(entries[0].get("target") or "") if entries else ""
+
+
+def _bulk_csv(results):
+    """The engine's `bulk --csv` columns, from the finished job's results."""
+    lines = ["target,grade,score,findings,error"]
+    for item in results.get("targets") or []:
+        graded = bool(item.get("grade"))
+        cells = [str(item.get("target") or ""), str(item.get("grade") or ""),
+                 str(item.get("score")) if graded else "",
+                 str((item.get("summary") or {}).get("total", "")) if graded else "",
+                 str(item.get("error") or "")]
+        lines.append(",".join('"' + cell.replace('"', '""') + '"' for cell in cells))
+    return "\n".join(lines) + "\n"
+
+
+def _gate(report, threshold):
+    """Findings at or above the threshold, so a caller can fail its own check.
+
+    A refused scan checked nothing, so it never passes.
+    """
+    limit = SEVERITY_ORDER.index(threshold)
+    exceeded = [finding for finding in report.get("findings") or []
+                if str(finding.get("severity") or "").lower() in SEVERITY_ORDER
+                and SEVERITY_ORDER.index(str(finding.get("severity")).lower()) <= limit]
+    refused = bool(report.get("refused"))
+    return {"failOn": threshold, "passed": not exceeded and not refused, "refused": refused,
+            "count": len(exceeded),
+            "findings": [{key: finding.get(key) for key in ("severity", "module", "title")}
+                         for finding in exceeded[:TOP_FINDINGS]]}
+
+
+def _require_stored(api, target, name):
+    """Refuse an unknown baseline before any request reaches the target."""
+    stored = [entry.get("name") for entry in api.reports(str(target).strip().lower()).get("reports", [])]
+    if name not in stored:
+        raise oslab.PlanError("The baseline is not a stored run of this target; list them with websec_reports",
+                              code="WEBSEC_404", retry="reobserve")
+
+
+def _diff_with_baseline(api, target, baseline):
+    """Compare the just-stored run with a stored baseline; reports are listed newest first."""
+    names = [entry.get("name") for entry in api.reports(target).get("reports", [])
+             if isinstance(entry.get("name"), str)]
+    if not names:
+        return {"error": "the new run is not stored yet, so it cannot be compared"}
+    newest = names[0]
+    if newest == baseline and len(names) > 1:
+        newest = names[1]
+    return api.compare(target, baseline, newest)
 
 
 def call(name, args, root):
@@ -190,6 +342,18 @@ def _dispatch(api, name, args):
     if name == "websec_status":
         _check(args, [])
         return api.status()
+    if name == "websec_doctor":
+        _check(args, [])
+        return api.doctor()
+    if name == "websec_setup":
+        _check(args, [])
+        return api.setup()
+    if name == "websec_plugins":
+        _check(args, [])
+        return api.plugins()
+    if name == "websec_scope":
+        _check(args, [])
+        return api.scope()
     if name == "websec_catalogue":
         _check(args, [])
         by_check = api.guides().get("byCheck", {})
@@ -211,10 +375,32 @@ def _dispatch(api, name, args):
         _check(args, ["target"], ["target"])
         return api.reports(args["target"])
     if name == "websec_report":
-        _check(args, ["target", "name", "format"], ["target", "name"])
-        content = api.report(args["target"], args["name"], args.get("format", "markdown"))
-        return {"name": args["name"], "format": args.get("format", "markdown"),
-                "content": content[:MAX_REPORT_CHARS], "truncated": len(content) > MAX_REPORT_CHARS}
+        _check(args, ["target", "name", "format", "cover"], ["target", "name"])
+        fmt = args.get("format", "markdown")
+        cover = args.get("cover") or None
+        if fmt in websec_api.BINARY_FORMATS:
+            content = api.binary_report(args["target"], args["name"], fmt, cover)
+            size = len(content) * 3 // 4
+            if size > MAX_BINARY:
+                raise oslab.PlanError(
+                    f"The {fmt} export is {size} bytes; the MCP surface returns at most {MAX_BINARY}. "
+                    "Download it from the dashboard instead.", code="WEBSEC_413")
+            return {"name": args["name"], "format": fmt, "encoding": "base64",
+                    "bytes": size, "content": content}
+        content = api.report(args["target"], args["name"], fmt, cover)
+        result = {"name": args["name"], "format": fmt,
+                  "content": content[:MAX_REPORT_CHARS], "truncated": len(content) > MAX_REPORT_CHARS}
+        try:
+            raw = content if fmt == "json" else api.report(args["target"], args["name"], "json")
+            result["document"] = _document(raw, api.guides().get("byCheck", {}))
+        except (websec_api.WebSecError, ValueError):
+            result["document"] = {}
+        if cover and isinstance(result.get("document"), dict):
+            # the rendered report used the cover from this call; the stored document did not
+            merged = dict(result["document"].get("cover") or {})
+            merged.update({key: value for key, value in cover.items() if isinstance(value, str) and value.strip()})
+            result["document"]["cover"] = merged
+        return result
     if name == "websec_compare":
         _check(args, ["target", "old", "new"], ["target"])
         old, new = args.get("old"), args.get("new")
@@ -235,21 +421,47 @@ def _dispatch(api, name, args):
                         + (" (intrusive checks need confirm: true)." if plan.get("intrusive") else "."))
         return plan
     if name == "websec_scan":
-        _check(args, [*SCAN, "confirm", "timeoutSeconds"], ["target"])
+        _check(args, [*SCAN, "confirm", "timeoutSeconds", "baseline", "failOn"], ["target"])
         limit = _limit(args)
         if args.get("active") and args.get("confirm") is not True:
             raise oslab.PlanError("An active scan needs confirm: true after the user approved the intrusive checks "
                                   "with written authorization; review it with websec_review first",
                                   code="CONFIRM_REQUIRED")
-        return _brief(_wait(api, api.start_scan(_scan_payload(args)), limit))
+        threshold = args.get("failOn")
+        if threshold not in (None, "none") and threshold not in SEVERITY_ORDER:
+            raise oslab.PlanError("failOn must be one of none, info, low, medium, high or critical",
+                                  code="INVALID_ARGS")
+        if args.get("baseline"):
+            _require_stored(api, args.get("target"), str(args["baseline"]))
+        view = _wait(api, api.start_scan(_scan_payload(args)), limit)
+        result = _brief(view)
+        report = view.get("report") if isinstance(view.get("report"), dict) else None
+        if report and args.get("baseline"):
+            result["diff"] = _diff_with_baseline(api, args["target"], str(args["baseline"]))
+        if report and threshold and threshold != "none":
+            result["gate"] = _gate(report, str(threshold))
+        if view["state"] == "running" and (args.get("baseline") or threshold not in (None, "none")):
+            result["note"] = ("The scan outlasted timeoutSeconds, so no baseline comparison or gate was applied. "
+                              "When websec_job reports it done, use websec_compare.")
+        return result
     if name == "websec_scan_cancel":
         _check(args, ["jobId"], ["jobId"])
         return _brief(api.cancel(str(args["jobId"])))
     if name == "websec_bulk":
-        _check(args, ["targets", "preset", "timeoutSeconds"], ["targets"])
+        _check(args, ["targets", "preset", "format", "concurrency", "timeoutSeconds"], ["targets"])
         limit = _limit(args)
         payload = {"targets": args["targets"], "preset": args.get("preset", "quick")}
-        return _brief(_wait(api, api.start_bulk(payload), limit))
+        if "concurrency" in args:
+            concurrency = args["concurrency"]
+            if not isinstance(concurrency, int) or isinstance(concurrency, bool) or not 1 <= concurrency <= 8:
+                raise oslab.PlanError("concurrency must be between 1 and 8", code="INVALID_ARGS")
+            payload["concurrency"] = concurrency
+        view = _wait(api, api.start_bulk(payload), limit)
+        result = _brief(view)
+        if args.get("format") == "csv" and isinstance(view.get("results"), dict):
+            result["csv"] = _bulk_csv(view["results"])
+            result.pop("results", None)
+        return result
     if name == "websec_monitor":
         _check(args, [])
         return api.monitor_status()
@@ -284,4 +496,36 @@ def _dispatch(api, name, args):
             "monitor": api.monitor_status(),
             "stats": api.run_stats(),
         }
+    if name == "websec_app_scan":
+        _check(args, [])
+        described = api.modules()
+        return {"status": api.status(), "preferences": api.preferences(),
+                "presets": described.get("presets") or {},
+                "modules": [{key: module.get(key) for key in ("id", "label", "group", "active")}
+                            for module in described.get("modules", [])]}
+    if name == "websec_app_reports":
+        _check(args, ["target"])
+        target = args.get("target") or _current_target(api)
+        if not target:
+            raise oslab.PlanError("No target yet: pass one, or save one with websec_preferences_save",
+                                  code="INVALID_ARGS")
+        reports = api.reports(target).get("reports", [])
+        payload = {"target": target, "reports": reports, "history": api.history(target, 5),
+                   "latest": {}}
+        if reports:
+            try:
+                payload["latest"] = _document(api.report(target, reports[0]["name"], "json"),
+                                             api.guides().get("byCheck", {}))
+            except (websec_api.WebSecError, ValueError, KeyError):
+                payload["latest"] = {}
+        return payload
+    if name == "websec_app_history":
+        _check(args, [])
+        return {**api.history(None, 50), "stats": api.run_stats()}
+    if name == "websec_app_monitor":
+        _check(args, [])
+        return {"monitor": api.monitor_status()}
+    if name == "websec_app_setup":
+        _check(args, [])
+        return {"status": api.status(), "doctor": api.doctor(), "plugins": api.plugins(), "scope": api.scope()}
     raise oslab.PlanError("Unknown tool {0}".format(name), code="INVALID_ARGS")

@@ -3489,5 +3489,22 @@
   "Remove profile": "Profil entfernen",
   "Save profile": "Profil speichern",
   "Target window": "Zielfenster",
-  "The cookie file must be a JSON array.": "Die Cookie-Datei muss ein JSON-Array sein."
+  "The cookie file must be a JSON array.": "Die Cookie-Datei muss ein JSON-Array sein.",
+  "The Web Sec Lab cannot run on this computer": "Das Web Sec Lab kann auf diesem Computer nicht ausgeführt werden",
+  "Alerts stay in the dashboard on this system.": "Auf diesem System bleiben Warnungen im Dashboard.",
+  "Scope": "Geltungsbereich",
+  "not usable": "nicht nutzbar",
+  "allowed hosts": "erlaubte Hosts",
+  "The scope could not be loaded.": "Der Geltungsbereich konnte nicht geladen werden.",
+  "Loading the scope…": "Geltungsbereich wird geladen…",
+  "os-lab created this scope. It covers only this computer.": "os-lab hat diesen Geltungsbereich angelegt. Er umfasst nur diesen Computer.",
+  "Scope file": "Bereichsdatei",
+  "expires": "läuft ab",
+  "Allowed hosts": "Erlaubte Hosts",
+  "Confirm removal": "Entfernen bestätigen",
+  "No host is listed.": "Kein Host ist aufgeführt.",
+  "Hosts to add": "Hinzuzufügende Hosts",
+  "Who authorized testing these hosts?": "Wer hat das Testen dieser Hosts genehmigt?",
+  "Add only hosts you own or have written permission to test.": "Fügen Sie nur Hosts hinzu, die Ihnen gehören oder für deren Test Sie eine schriftliche Erlaubnis haben.",
+  "Add to the scope": "Zum Geltungsbereich hinzufügen"
 }

@@ -6,6 +6,7 @@ reports what happened: ``sent``, ``skipped`` with a reason, or ``failed``.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,18 @@ NOTIFIABLE = ("warning", "critical", "escalated", "reminder", "scope-expiring", 
 TIMEOUT = 5
 _MAC_SCRIPT = ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)",
                "-e", "end run"]
+# Windows has no osascript or notify-send. This fixed script reads the text from the
+# environment and escapes it for the toast XML, so a host name cannot become markup.
+_WIN_SCRIPT = """
+$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] > $null
+$title = [System.Security.SecurityElement]::Escape($env:OSLAB_NOTIFY_TITLE)
+$message = [System.Security.SecurityElement]::Escape($env:OSLAB_NOTIFY_MESSAGE)
+$document = New-Object Windows.Data.Xml.Dom.XmlDocument
+$document.LoadXml('<toast><visual><binding template="ToastGeneric"><text>' + $title + '</text><text>' + $message + '</text></binding></visual></toast>')
+$toast = New-Object Windows.UI.Notifications.ToastNotification $document
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('os-lab').Show($toast)
+""".strip()
 
 
 def describe(event: Dict[str, object]) -> Optional[Tuple[str, str]]:
@@ -40,9 +53,22 @@ def command(title: str, message: str, platform: Optional[str] = None, which=shut
     platform = platform or sys.platform
     if platform == "darwin":
         return ["osascript", *_MAC_SCRIPT, message, title]
+    if platform in ("win32", "windows"):
+        if not which("powershell"):
+            return None
+        # The text travels in the environment, never in the command line or the script.
+        return ["powershell", "-NoProfile", "-NonInteractive", "-Command", _WIN_SCRIPT]
     if platform.startswith("linux") and which("notify-send"):
         return ["notify-send", "--app-name=os-lab", "--", title, message]
     return None
+
+
+def availability(platform: Optional[str] = None, which=shutil.which) -> Dict[str, object]:
+    """Whether a monitor alert can leave the dashboard on this system."""
+    if command("Web Sec Lab", "", platform=platform, which=which) is None:
+        return {"available": False,
+                "reason": "no desktop notifier on this system; alerts stay in the dashboard"}
+    return {"available": True, "reason": ""}
 
 
 def send(event: Dict[str, object], *, platform: Optional[str] = None, run=subprocess.run,
@@ -53,8 +79,9 @@ def send(event: Dict[str, object], *, platform: Optional[str] = None, run=subpro
     argv = command(*described, platform=platform, which=which)
     if argv is None:
         return {"status": "skipped", "reason": "no notifier on this system"}
+    env = {**os.environ, "OSLAB_NOTIFY_TITLE": described[0], "OSLAB_NOTIFY_MESSAGE": described[1]}
     try:
-        result = run(argv, capture_output=True, timeout=TIMEOUT)
+        result = run(argv, capture_output=True, timeout=TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError) as exc:
         return {"status": "failed", "reason": str(exc)}
     if result.returncode != 0:
@@ -68,4 +95,4 @@ def send_all(events: List[Dict[str, object]], *, enabled: bool = True, **kwargs)
     return [send(event, **kwargs) for event in events if event.get("kind") in NOTIFIABLE]
 
 
-__all__ = ["NOTIFIABLE", "command", "describe", "send", "send_all"]
+__all__ = ["NOTIFIABLE", "availability", "command", "describe", "send", "send_all"]

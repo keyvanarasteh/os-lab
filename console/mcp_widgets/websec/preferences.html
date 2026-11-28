@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Web Sec preferences</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}code{font-size:11px;word-break:break-all}input,select,textarea{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);color:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--color-text-secondary,#5c5c56);padding:4px 2px}td{padding:4px 2px;border-top:1px solid var(--color-border-tertiary,#e6e4dc)}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
+<script>
+
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  var prefs = out.preferences || null;
+  if (!prefs) return k.empty("No saved choices yet; defaults apply.");
+  var scan = prefs.scan || {};
+  var root = document.getElementById("root");
+  root.innerHTML = "<h1>Saved choices</h1>"
+    + (out.configError ? k.notice(out.configError, "warn") : "")
+    + '<p class="muted">Stored by the engine in the private storage folder; kept across restarts and app updates.</p>'
+    + '<div class="grid"><label>Target<br/><input id="p-target" value="' + k.esc(scan.target || "") + '"/></label>'
+    + '<label>Preset<br/><select id="p-preset">' + ["quick", "standard", "full"].map(function (p) {
+        return '<option' + (scan.preset === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select></label>"
+    + '<label>Protocol<br/><select id="p-scheme">' + ["https", "http"].map(function (p) {
+        return '<option' + (scan.scheme === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select></label>"
+    + '<label>Request timeout (s)<br/><input id="p-timeout" type="number" min="1" max="30" value="' + k.esc(scan.timeout == null ? "" : scan.timeout) + '"/></label>'
+    + '<label>Scan budget (s)<br/><input id="p-deadline" type="number" min="10" max="600" value="' + k.esc(scan.deadline == null ? "" : scan.deadline) + '"/></label>'
+    + '<label>Bulk preset<br/><select id="p-bulk">' + ["quick", "standard", "full"].map(function (p) {
+        return '<option' + ((prefs.bulk || {}).preset === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select></label></div>"
+    + '<p class="muted">' + k.esc((scan.modules || []).length) + " chosen check(s); only ids the catalogue still lists are sent with a scan. There is no intrusive setting.</p>"
+    + '<p><button class="primary" id="p-save">Save on this computer</button></p><p id="p-status" class="muted"></p>';
+  document.getElementById("p-save").onclick = function () {
+    var timeout = document.getElementById("p-timeout").value.trim();
+    var deadline = document.getElementById("p-deadline").value.trim();
+    var next = {
+      scan: { target: document.getElementById("p-target").value.trim(),
+              preset: document.getElementById("p-preset").value,
+              scheme: document.getElementById("p-scheme").value,
+              modules: scan.modules || [],
+              timeout: timeout === "" ? null : Number(timeout),
+              deadline: deadline === "" ? null : Number(deadline) },
+      bulk: { preset: document.getElementById("p-bulk").value }
+    };
+    document.getElementById("p-status").textContent = "Saving…";
+    k.callTool("websec_preferences_save", { preferences: next });
+  };
+});
+
+</script>
+</body>
+</html>

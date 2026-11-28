@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { WebSecCompare, WebSecGuides, WebSecJob, WebSecModule, WebSecMonitorConfig, WebSecMonitorStatus, WebSecPreferences, WebSecReport, WebSecStatus } from "../src/lib/api";
+import type { WebSecCompare, WebSecGuides, WebSecJob, WebSecModule, WebSecMonitorConfig, WebSecMonitorStatus, WebSecPreferences, WebSecReport, WebSecScope, WebSecStatus } from "../src/lib/api";
 
 const status: WebSecStatus = {
   state: "ready",
@@ -74,11 +74,18 @@ const job = (state: WebSecJob["state"], extra: Partial<WebSecJob> = {}): WebSecJ
   id: "scan-1", state, target: "example.test", preset: "standard", active: true, started: 1, ...extra
 });
 
+const starterScope: WebSecScope = {
+  path: "/tmp/oslab/scope.json", declared: true, valid: true, name: "This computer only", authorization: "Created by os-lab",
+  expires: null, expired: false, error: "", hosts: ["127.0.0.0/8", "::1", "localhost"], packages: [], devices: [], paths: [],
+  createdByOsLab: true, starter: true, editable: true, readOnlyReason: ""
+};
+
 /** Status, catalogue, empty history and reports, saved choices (GET + POST) and guides. */
 async function mockStatus(page: Page, value: WebSecStatus, saved: WebSecPreferences = defaults) {
   const posted: WebSecPreferences[] = [];
   await page.route("**/api/websec/status", (route) => route.fulfill({ json: value }));
   await page.route("**/api/websec/modules", (route) => route.fulfill({ json: { modules } }));
+  await page.route("**/api/websec/scope", (route) => route.fulfill({ json: starterScope }));
   await page.route("**/api/websec/history*", (route) => route.fulfill({ json: { entries: [] } }));
   await page.route("**/api/websec/reports*", (route) => route.fulfill({ json: { reports: [] } }));
   await page.route("**/api/websec/guides", (route) => route.fulfill({ json: guides }));
@@ -143,16 +150,41 @@ test("a lab without a scope disables scanning and explains why", async ({ page }
     ...status,
     state: "needs-setup",
     provider: null,
-    reasons: ["Copy console/scope.example.json to scope.json and list the hosts you own."],
+    reasons: ["No test scope is declared. Add scope.json to the app data folder (see Environment), or point OSLAB_SCOPE_FILE at a manifest, and list only hosts you own."],
     notes: []
   };
   await mockStatus(page, needsSetup);
   await page.goto("/web-sec/");
   await expect(page.getByRole("main").getByText("Needs setup")).toBeVisible();
-  await expect(page.getByRole("main").getByText("Copy console/scope.example.json to scope.json and list the hosts you own.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("No test scope is declared. Add scope.json to the app data folder (see Environment), or point OSLAB_SCOPE_FILE at a manifest, and list only hosts you own.")).toBeVisible();
   await page.getByRole("main").getByRole("textbox", { name: "Target" }).fill("example.test");
   await expect(page.getByRole("main").getByRole("button", { name: "Scan", exact: true })).toBeDisabled();
   await expect(page.getByRole("main").getByRole("link", { name: "Status" })).toHaveAttribute("href", "/labs/websec/");
+});
+
+test("a lab that cannot run shows one explanation instead of a disabled form", async ({ page }) => {
+  const unavailable: WebSecStatus = {
+    ...status,
+    state: "unavailable",
+    provider: null,
+    requirements: [
+      { id: "python", label: "Python 3.9+", found: false, required: true, hint: "" },
+      { id: "storage", label: "Writable Web Sec Lab storage", found: false, required: true, hint: "" },
+      { id: "scope", label: "Declared test scope", found: false, required: true, hint: "" }
+    ],
+    reasons: ["The Web Sec Lab folder is missing from this installation. Reinstall os-lab, or point OSLAB_ROOT at a checkout."],
+    notes: []
+  };
+  await mockStatus(page, unavailable);
+  await page.goto("/web-sec/");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "The Web Sec Lab cannot run on this computer" })).toBeVisible();
+  await expect(main.getByText("The Web Sec Lab folder is missing from this installation.", { exact: false })).toBeVisible();
+  await expect(main.getByRole("textbox", { name: "Target" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Scan", exact: true })).toHaveCount(0);
+  await expect(main.getByText("Needs setup")).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Readiness & setup" })).toHaveAttribute("href", "/labs/websec/");
+  await expect(main.getByRole("button", { name: "Check again" })).toBeVisible();
 });
 
 test("a stored report opens as rendered Markdown", async ({ page }) => {
@@ -507,6 +539,7 @@ test("every workbench ability is still listed and each row opens", async ({ page
     ["History", "No scans yet."],
     ["Catalogue", "Nmap Zero Day Scan"],
     ["Guides", "Scope and authorization"],
+    ["Scope", "Hosts to add"],
     ["Environment", "History keeps 50 runs and 20 reports per target."]
   ];
   const titles = await page.getByRole("main").locator("details[id^='websec-'] > summary span.font-medium").allTextContents();
@@ -583,6 +616,17 @@ test("the monitor warns in a banner, links to compare, and saves its config", as
   await row.getByRole("button", { name: "Check now" }).click();
   await expect(row.getByText("The check started; results appear here when it finishes.")).toBeVisible();
   expect(ran).toBe(1);
+});
+
+test("the monitor says when alerts stay in the dashboard", async ({ page }) => {
+  await mockStatus(page, status);
+  await page.route("**/api/websec/monitor", (route) => route.fulfill({ json: {
+    ...monitorOff, config: { ...monitorOff.config, enabled: true, targets: ["example.test"] },
+    notifier: { available: false, reason: "no desktop notifier on this system; alerts stay in the dashboard" }
+  } }));
+  await page.goto("/web-sec/");
+  await openRow(page, "Monitor");
+  await expect(page.getByRole("main").getByText("Alerts stay in the dashboard on this system.")).toBeVisible();
 });
 
 test("content, takeover and origin checks get dedicated panels", async ({ page }) => {
@@ -709,4 +753,24 @@ test("the sidebar links straight to the workbench rows", async ({ page }) => {
   await expect(page.locator("#websec-monitor")).toHaveAttribute("open", "");
   await nav.getByRole("button", { name: "Guides" }).click();
   await expect(page.locator("#websec-guides")).toHaveAttribute("open", "");
+});
+
+test("adding a host to the scope needs an authorization statement", async ({ page }) => {
+  await mockStatus(page, status);
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/websec/scope/hosts", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...starterScope, starter: false, hosts: [...starterScope.hosts, "app.test"] } });
+  });
+  await page.goto("/web-sec/");
+  await openRow(page, "Scope");
+  const row = page.locator("#websec-scope");
+  await expect(row.getByText("os-lab created this scope. It covers only this computer.")).toBeVisible();
+  const add = row.getByRole("button", { name: "Add to the scope" });
+  await row.getByRole("textbox", { name: "Hosts to add" }).fill("app.test");
+  await expect(add).toBeDisabled();
+  await row.getByRole("textbox", { name: "Who authorized testing these hosts?" }).fill("I own this host and may test it");
+  await add.click();
+  await expect(row.getByText("app.test", { exact: true })).toBeVisible();
+  expect(sent).toEqual([{ hosts: ["app.test"], statement: "I own this host and may test it" }]);
 });

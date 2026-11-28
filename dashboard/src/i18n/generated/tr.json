@@ -3489,5 +3489,22 @@
   "Remove profile": "Profili kaldır",
   "Save profile": "Profili kaydet",
   "Target window": "Hedef pencere",
-  "The cookie file must be a JSON array.": "Çerez dosyası bir JSON dizisi olmalıdır."
+  "The cookie file must be a JSON array.": "Çerez dosyası bir JSON dizisi olmalıdır.",
+  "The Web Sec Lab cannot run on this computer": "Web Sec Lab bu bilgisayarda çalıştırılamıyor",
+  "Alerts stay in the dashboard on this system.": "Uyarılar bu sistemde panoda kalır.",
+  "Scope": "Kapsam",
+  "not usable": "kullanılamıyor",
+  "allowed hosts": "izinli ana bilgisayar",
+  "The scope could not be loaded.": "Kapsam yüklenemedi.",
+  "Loading the scope…": "Kapsam yükleniyor…",
+  "os-lab created this scope. It covers only this computer.": "Bu kapsamı os-lab oluşturdu. Yalnızca bu bilgisayarı kapsar.",
+  "Scope file": "Kapsam dosyası",
+  "expires": "sona erme",
+  "Allowed hosts": "İzinli ana bilgisayarlar",
+  "Confirm removal": "Kaldırmayı onayla",
+  "No host is listed.": "Listede ana bilgisayar yok.",
+  "Hosts to add": "Eklenecek ana bilgisayarlar",
+  "Who authorized testing these hosts?": "Bu ana bilgisayarların test edilmesine kim izin verdi?",
+  "Add only hosts you own or have written permission to test.": "Yalnızca sahibi olduğunuz veya test için yazılı izniniz bulunan ana bilgisayarları ekleyin.",
+  "Add to the scope": "Kapsama ekle"
 }

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Web Sec compare</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}code{font-size:11px;word-break:break-all}input,select,textarea{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);color:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--color-text-secondary,#5c5c56);padding:4px 2px}td{padding:4px 2px;border-top:1px solid var(--color-border-tertiary,#e6e4dc)}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
+<script>
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  if (!out.grade || !out.score) return k.empty("Pick two stored runs to compare.");
+  var dir = out.score.delta > 0 ? "ok" : out.score.delta < 0 ? "bad" : "";
+  function rows(list, tone) {
+    if (!list || !list.length) return k.empty("None.");
+    return list.map(function (f) {
+      return '<div class="row"><span>' + k.esc(f.title) + ' <code>' + k.esc(f.module) + "</code></span>"
+        + k.chip(f.severity, tone || k.severityTone(f.severity)) + "</div>";
+    }).join("");
+  }
+  var summary = out.summary || {};
+  var deltas = k.SEVERITIES.map(function (sev) {
+    var entry = summary[sev] || {};
+    var change = (entry.current || 0) - (entry.previous || 0);
+    return k.chip(sev + " " + (change > 0 ? "+" : "") + change, change > 0 ? "bad" : change < 0 ? "ok" : "");
+  }).join(" ");
+  return "<h1>Compare " + k.chip(out.target || "", "") + "</h1>"
+    + '<p class="muted">' + k.esc((out.from || {}).name || "previous") + " → " + k.esc((out.to || {}).name || "current") + "</p>"
+    + '<div class="card">' + k.gradeChip(out.grade.previous) + " → " + k.gradeChip(out.grade.current)
+    + ' <span class="muted">' + k.num(out.score.previous) + " → " + k.num(out.score.current)
+    + " (" + (out.score.delta > 0 ? "+" : "") + k.num(out.score.delta) + ")</span></div>"
+    + '<p style="margin:8px 0">' + deltas + "</p>"
+    + "<h2>New findings</h2>" + rows(out.new, "bad")
+    + "<h2>Resolved findings</h2>" + rows(out.resolved, "ok")
+    + "<h2>Checks that changed</h2>"
+    + ((out.modules || []).length ? (out.modules || []).map(function (m) {
+        return '<div class="row"><span><code>' + k.esc(m.id) + "</code></span><span>" + k.esc(m.previous || "—")
+          + " → " + k.esc(m.current || "—") + "</span></div>";
+      }).join("") : k.empty("No check changed state."));
+});
+</script>
+</body>
+</html>
