@@ -4,9 +4,9 @@ Plan and reasoning: [PLAN-websec-installed-app.md](PLAN-websec-installed-app.md)
 
 ## Phase 1: embed (0 → 30%)
 
-- [ ] 1. Bundle `web-sec` in the stage and runtime lists (10%)
-- [ ] 2. Test that every lab folder is bundled (20%)
-- [ ] 3. Test readiness from a staged copy (30%)
+- [x] 1. Bundle `web-sec` in the stage and runtime lists (10%)
+- [x] 2. Test that every lab folder is bundled (20%)
+- [x] 3. Test readiness from a staged copy (30%)
 
 ## Phase 2: automatic setup (30 → 65%)
 

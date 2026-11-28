@@ -72,6 +72,10 @@ const BUNDLE_FILES: &[&str] = &[
     "ios-lab/mac/appium.sh",
     "web-lab/Makefile",
     "web-lab/browser/Cargo.toml",
+    "web-sec/run.py",
+    "web-sec/engine/websec/__init__.py",
+    "web-sec/engine/websec/cli.py",
+    "web-sec/engine/websec/scope.py",
     "plugins/claude/os-lab/launcher.py",
     "plugins/codex/os-lab/launcher.py",
     "plugins/cursor/os-lab/launcher.py",
@@ -332,7 +336,7 @@ mod tests {
         // a person's state in the data folder
         fs::create_dir_all(data.join("android-lab/lab/storage")).unwrap();
         fs::write(data.join("android-lab/lab/storage/disk.img"), "mine").unwrap();
-        fs::write(data.join("android-lab/lab/.env"), "SECRET=1").unwrap();
+        fs::write(data.join("android-lab/lab/.env"), "FIXTURE=1").unwrap();
         fs::write(data.join("dashboard/dist/old-hash.js"), "old").unwrap();
         // same version: nothing to do
         assert_eq!(sync_bundle(&bundle, &data, "1").unwrap(), 0);
@@ -342,7 +346,7 @@ mod tests {
         sync_bundle(&bundle, &data, "2").unwrap();
         assert_eq!(fs::read_to_string(data.join("dashboard/dist/index.html")).unwrap(), "v2");
         assert!(!data.join("dashboard/dist/old-hash.js").exists());
-        assert_eq!(fs::read_to_string(data.join("android-lab/lab/.env")).unwrap(), "SECRET=1");
+        assert_eq!(fs::read_to_string(data.join("android-lab/lab/.env")).unwrap(), "FIXTURE=1");
         assert_eq!(fs::read_to_string(data.join("android-lab/lab/storage/disk.img")).unwrap(), "mine");
     }
 
@@ -403,11 +407,11 @@ mod tests {
         let data = tmp("repair-data");
         fake_root(&bundle, "v1");
         sync_bundle(&bundle, &data, "1").unwrap();
-        fs::write(data.join("android-lab/lab/.env"), "SECRET=1").unwrap();
+        fs::write(data.join("android-lab/lab/.env"), "FIXTURE=1").unwrap();
         fs::remove_file(data.join("docs/legal/PRIVACY.md")).unwrap();
         assert!(sync_bundle(&bundle, &data, "1").unwrap() > 0);
         assert!(data.join("docs/legal/PRIVACY.md").is_file());
-        assert_eq!(fs::read_to_string(data.join("android-lab/lab/.env")).unwrap(), "SECRET=1");
+        assert_eq!(fs::read_to_string(data.join("android-lab/lab/.env")).unwrap(), "FIXTURE=1");
     }
 }
 

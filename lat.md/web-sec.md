@@ -53,6 +53,19 @@ clear behind the confirmation dialog) and MCP (`websec_stats`, `websec_favourite
 `websec_delete_runs` and `websec_clear_history`, the last two with `confirm: true`)
 use it.
 
+## Installed app
+
+The app ships `web-sec` with the console, so an installed build runs the lab from its data folder without a checkout.
+
+[[app/scripts/stage-runtime.mjs]] lists it with the other labs, and
+[[app/src-tauri/src/runtime.rs]] requires its entry points, so a release that loses
+the engine fails to stage or installs an incomplete bundle. Two tests keep the lists
+honest. One reads `LABS` from [[console/oslab.py]] and fails when a lab folder the
+console knows is not bundled; the other stages the tracked files into a temporary
+folder and runs `web-sec/run.py status --json` there, which covers what a file list
+cannot: the engine's imports and its load of `console/scope_guard.py`
+([[app/scripts/stage-runtime.test.mjs]]).
+
 ## Console and CLI
 
 `./labctl websec <command>` runs [[web-sec/run.py]]. The console answers `/api/websec/…` behind the localhost guard.
