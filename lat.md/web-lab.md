@@ -25,7 +25,9 @@ Like [[source-lab]], Web Lab boots no VM: `./labctl web <command>` execs
 cargo is missing, then builds the engine with `cargo build --release`.
 For desktop distribution, [[app/scripts/stage-runtime.mjs]] bundles the Web Lab
 manifest and pre-built engine binary into the staged app resources, enabling
-ready-to-use in-app browsing without requiring host Cargo installation.
+ready-to-use in-app browsing without requiring host Cargo installation. macOS
+releases pass `--engine-target`, so a universal app carries an engine merged for
+both processors, and a failed engine build stops the release.
 
 Profiles are webview data directories (or incognito for `ephemeral`);
 [[web-lab/knowledge/sessions.md]] documents the per-platform isolation limits

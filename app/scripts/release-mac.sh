@@ -102,7 +102,7 @@ npm ci --no-audit --no-fund >/dev/null
 say "installing dashboard build tools"
 npm ci --no-audit --no-fund --prefix "$APP_DIR/../dashboard" >/dev/null
 say "staging the runtime and dashboard"
-node scripts/stage-runtime.mjs
+node scripts/stage-runtime.mjs --engine-target "$TARGET"
 [ -n "${APPLE_SIGNING_IDENTITY:-}" ] || die "bundled Python helpers need a Developer ID identity in the keychain; import APPLE_CERTIFICATE before building"
 node scripts/stage-python-helper.mjs
 # The Web Lab engine ships as a nested resource binary (staged under

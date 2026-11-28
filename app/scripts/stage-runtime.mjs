@@ -8,6 +8,8 @@
 //
 //   node scripts/stage-runtime.mjs            build the dashboard, then stage
 //   node scripts/stage-runtime.mjs --no-build stage the committed dashboard/dist instead
+//   ... --engine-target <triple>              build the Web Lab engine for that Rust target;
+//                                             universal-apple-darwin covers both Mac processors
 
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, copyFileSync, writeFileSync, chmodSync } from "node:fs";
@@ -118,6 +120,35 @@ function listFiles(dir) {
   return found;
 }
 
+export const UNIVERSAL_MAC = "universal-apple-darwin";
+
+export function engineTargets(target) {
+  return target === UNIVERSAL_MAC ? ["aarch64-apple-darwin", "x86_64-apple-darwin"] : [target];
+}
+
+// A release names its target, so any failure here stops it: an engine for the wrong
+// processor would install and then never start.
+export function stageTargetEngine(outDir, target, run = execFileSync) {
+  const weblabDir = join(repo, "web-lab", "browser");
+  const suffix = target.includes("windows") ? ".exe" : "";
+  const binaries = engineTargets(target).map((triple) => {
+    console.log(`building web-lab engine for ${triple}...`);
+    run("cargo", ["build", "--release", "--target", triple], {
+      cwd: weblabDir, stdio: "inherit", shell: process.platform === "win32",
+    });
+    return join(weblabDir, "target", triple, "release", `weblab${suffix}`);
+  });
+  const dest = join(outDir, "web-lab", "browser", "target", "release", `weblab${suffix}`);
+  mkdirSync(dirname(dest), { recursive: true });
+  if (binaries.length === 1) {
+    copyFileSync(binaries[0], dest);
+  } else {
+    run("lipo", ["-create", "-output", dest, ...binaries], { stdio: "inherit" });
+    run("lipo", [dest, "-verify_arch", "arm64", "x86_64"], { stdio: "inherit" });
+  }
+  return true;
+}
+
 export function stageWebLabEngine(outDir, noBuild = false) {
   const weblabDir = join(repo, "web-lab", "browser");
   const suffix = process.platform === "win32" ? ".exe" : "";
@@ -147,15 +178,18 @@ export function stageWebLabEngine(outDir, noBuild = false) {
 
 function main() {
   const noBuild = process.argv.includes("--no-build");
+  const flag = process.argv.indexOf("--engine-target");
+  const engineTarget = flag < 0 ? "" : process.argv[flag + 1];
+  if (flag >= 0 && !engineTarget) throw new Error("--engine-target needs a Rust target");
   const dist = noBuild ? join(repo, "dashboard", "dist") : buildDashboard();
   try {
-    stage(dist, noBuild);
+    stage(dist, noBuild, engineTarget);
   } finally {
     if (!noBuild) rmSync(dist, { recursive: true, force: true });
   }
 }
 
-function stage(dist, noBuild = false) {
+function stage(dist, noBuild = false, engineTarget = "") {
   if (!existsSync(join(dist, "index.html"))) throw new Error(`no dashboard build at ${dist}`);
 
   const selected = trackedFiles();
@@ -174,7 +208,7 @@ function stage(dist, noBuild = false) {
     copyFileSync(from, to); // copyFileSync keeps the mode, so labctl stays executable
     count++;
   }
-  if (stageWebLabEngine(out, noBuild)) {
+  if (engineTarget ? stageTargetEngine(out, engineTarget) : stageWebLabEngine(out, noBuild)) {
     count++;
   }
   const distOut = join(out, "dashboard", "dist");
