@@ -21,7 +21,8 @@ EXPECTED = {"websec_status", "websec_catalogue", "websec_guides", "websec_prefer
             "websec_monitor_config", "websec_monitor_run", "websec_stats", "websec_favourite",
             "websec_delete_runs", "websec_clear_history", "websec_doctor", "websec_setup", "websec_plugins", "websec_scope",
             "websec_app_workbench", "websec_app_scan", "websec_app_reports", "websec_app_history",
-            "websec_app_monitor", "websec_app_setup"}
+            "websec_app_monitor", "websec_app_setup", "websec_portfolio", "websec_portfolio_edit",
+            "websec_portfolio_verify"}
 
 
 def rpc(name, args=None, key="arguments"):
@@ -303,3 +304,27 @@ def test_an_unknown_baseline_is_refused_before_the_scan_starts(lab, monkeypatch)
 def test_a_refused_scan_never_passes_a_gate():
     gate = mcp_websec._gate({"refused": True, "findings": []}, "high")
     assert gate["passed"] is False and gate["refused"] is True
+
+
+def test_portfolio_tools_list_edit_and_verify(lab):
+    is_error, payload = rpc("websec_portfolio")
+    assert not is_error and payload["count"] == 0
+    is_error, refused = rpc("websec_portfolio_edit", {"action": "add", "host": "localhost"})
+    assert is_error and "confirm" in json.dumps(refused).lower()
+    is_error, added = rpc("websec_portfolio_edit",
+                          {"action": "add", "host": "localhost", "label": "Local", "confirm": True})
+    assert not is_error, added
+    is_error, listed = rpc("websec_portfolio")
+    assert not is_error and listed["count"] == 1
+    is_error, one = rpc("websec_portfolio", {"target": "localhost"})
+    assert not is_error and one["domain"]["label"] == "Local"
+    is_error, proof = rpc("websec_portfolio_verify", {"host": "localhost"})
+    assert not is_error and proof["proof"]["location"] == "TXT _oslab-websec.localhost"
+    is_error, refused = rpc("websec_portfolio_verify",
+                            {"host": "localhost", "check": True, "value": "k7Qp2vR9xT4mB8nL1sW6yZ3d"})
+    assert is_error and "confirm" in json.dumps(refused).lower()
+    is_error, refused = rpc("websec_portfolio_edit", {"action": "add", "host": "example.test", "confirm": True})
+    assert is_error and "not covered" in json.dumps(refused)
+    is_error, removed = rpc("websec_portfolio_edit",
+                            {"action": "remove", "host": "localhost", "confirm": True})
+    assert not is_error and removed["removed"] == "localhost"

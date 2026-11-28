@@ -151,8 +151,13 @@ workbench shows a banner (linked to Compare runs) and a Monitor row; MCP has
 
 A domain is added only when the repository scope guard covers its host, and
 `activeAuthorized` can be set only after a DNS TXT or `/.well-known/` proof is
-recorded; every default is passive, and `intrusive_for()` is the one place that
-says which checks may run actively. The stack inventory is
+recorded by [[web-sec/engine/websec/verify.py]]; every default is passive, and
+`intrusive_for()` is the one place that says which checks may run actively. The
+same rules are reachable from the CLI (`portfolio list|show|add|update|remove|
+import|verify|record|active`), the console (`/api/websec/portfolio`,
+[[console/websec_api.py]]) and MCP (`websec_portfolio`,
+`websec_portfolio_edit` and `websec_portfolio_verify`, the last two behind
+`confirm: true`), and none of them re-implements them. The stack inventory is
 [[web-sec/engine/websec/inventory.py]]: detected (from a scan) and declared
 (CPE/purl) components are kept apart, in the record that CVE matching reads.
 

@@ -482,3 +482,65 @@ def test_cancel_stops_the_process_group_elsewhere(monkeypatch):
     monkeypatch.setattr(websec_api.os, "getpgid", lambda pid: pid)
     assert websec_api.stop_process_tree(FakeProcess(), platform="posix") == ""
     assert killed and killed[0][1] == websec_api.signal.SIGTERM
+
+
+def test_portfolio_add_list_verify_and_remove(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    assert api.get("/api/websec/portfolio", {})["count"] == 0
+    added = api.post("/api/websec/portfolio", {"action": "add", "host": "localhost", "label": "Local",
+                                               "environment": "staging", "tags": ["test"]})
+    assert added["domain"]["host"] == "localhost"
+    assert added["domain"]["activeAuthorized"] is False
+    listed = api.get("/api/websec/portfolio", {})
+    assert listed["count"] == 1 and listed["domains"][0]["label"] == "Local"
+    shown = api.get("/api/websec/portfolio/domain", {"host": ["localhost"]})
+    assert shown["domain"]["environment"] == "staging"
+    proof = api.post("/api/websec/portfolio", {"action": "verify", "host": "localhost"})
+    assert proof["proof"]["location"] == "TXT _oslab-websec.localhost"
+    assert proof["proof"]["value"]
+    with pytest.raises(websec_api.WebSecError) as refused:
+        api.post("/api/websec/portfolio", {"action": "active", "host": "localhost", "enable": True})
+    assert refused.value.status == 400 and "verify the domain" in str(refused.value)
+    removed = api.post("/api/websec/portfolio", {"action": "remove", "host": "localhost"})
+    assert removed["removed"] == "localhost"
+    assert api.get("/api/websec/portfolio", {})["count"] == 0
+
+
+def test_portfolio_refuses_an_uncovered_host_and_bad_bodies(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    with pytest.raises(websec_api.WebSecError) as refused:
+        api.post("/api/websec/portfolio", {"action": "add", "host": "example.test"})
+    assert refused.value.status == 400 and "not covered by scope.json" in str(refused.value)
+    for body in ({"action": "shout"},
+                 {"action": "add"},
+                 {"action": "add", "host": "not a host"},
+                 {"action": "add", "host": "localhost", "environment": "loud"},
+                 {"action": "add", "host": "localhost", "tags": "test"},
+                 {"action": "add", "host": "localhost", "label": "x" * 201},
+                 {"action": "add", "host": "localhost", "unknown": 1},
+                 {"action": "active", "host": "localhost"},
+                 {"action": "import", "source": "csv"},
+                 {"action": "verify", "host": "localhost", "method": "email"}):
+        with pytest.raises(websec_api.WebSecError) as refused:
+            api.post("/api/websec/portfolio", body)
+        assert refused.value.status == 400, body
+
+
+def test_a_scan_fills_the_detected_stack_of_a_portfolio_domain(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    api.post("/api/websec/portfolio", {"action": "add", "host": "localhost"})
+    api._record_stack({"target": "localhost", "generated_at": "2026-12-01T00:00:00+00:00",
+                       "modules": [{"id": "web_technologies", "status": "ok",
+                                    "data": {"server": "nginx/1.24.0"}}]})
+    stored = api.get("/api/websec/portfolio/domain", {"host": ["localhost"]})["domain"]
+    assert any(entry["product"] == "nginx" and entry["version"] == "1.24.0"
+               for entry in stored["stack"]["detected"])
+    assert stored["stack"]["declared"] == []
+
+
+def test_a_scan_of_an_unknown_host_leaves_the_portfolio_alone(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    api._record_stack({"target": "localhost", "generated_at": "2026-12-01T00:00:00+00:00",
+                       "modules": [{"id": "web_technologies", "status": "ok",
+                                    "data": {"server": "nginx/1.24.0"}}]})
+    assert api.get("/api/websec/portfolio", {})["count"] == 0

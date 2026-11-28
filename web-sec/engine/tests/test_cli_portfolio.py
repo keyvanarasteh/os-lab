@@ -133,3 +133,39 @@ def test_the_portfolio_file_is_private(storage):
     run(["portfolio", "add", HOST])
     path = portfolio.default_path()
     assert oct(portfolio.os.stat(path).st_mode)[-3:] == "600"
+
+
+def test_active_needs_a_verified_domain(storage):
+    run(["portfolio", "add", HOST])
+    code, _, err = run(["portfolio", "active", HOST, "--on"])
+    assert code == 2 and "verify the domain" in err
+    portfolio.mark_verified(HOST, "dns-txt", "k7Qp2vR9xT4mB8nL1sW6yZ3d")
+    code, out, _ = run(["portfolio", "active", HOST, "--on", "--json"])
+    assert code == 0, out
+    assert json.loads(out)["domain"]["activeAuthorized"] is True
+    # Passive by default: authorization alone runs nothing until a check is enabled.
+    assert portfolio.intrusive_for(portfolio.get(HOST)) == ()
+    portfolio.update(HOST, {"checks": {"ports": {"enabled": True}}})
+    assert portfolio.intrusive_for(portfolio.get(HOST)) == ("ports",)
+    code, out, _ = run(["portfolio", "active", HOST, "--off", "--json"])
+    assert json.loads(out)["domain"]["activeAuthorized"] is False
+
+
+def test_active_needs_one_of_on_or_off(storage):
+    run(["portfolio", "add", HOST])
+    code, _, err = run(["portfolio", "active", HOST])
+    assert code == 2 and "--on or --off" in err
+
+
+def test_record_accepts_a_report_on_stdin(storage, monkeypatch):
+    run(["portfolio", "add", HOST])
+    document = {"generated_at": "2026-12-01T00:00:00+00:00",
+                "modules": [{"id": "web_technologies", "status": "ok",
+                             "data": {"server": "Apache/2.4.58"}}]}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(document)))
+    code, out, _ = run(["portfolio", "record", HOST, "--report", "-", "--json"])
+    assert code == 0, out
+    assert json.loads(out)["components"] >= 1
+    detected = portfolio.get(HOST)["stack"]["detected"]
+    assert any(entry["product"] == "apache_httpd" and entry["version"] == "2.4.58"
+               for entry in detected)

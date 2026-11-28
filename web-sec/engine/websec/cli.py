@@ -745,6 +745,14 @@ def portfolio_command(args) -> int:
                 domains = portfolio.from_scope(hosts)
             report = portfolio.import_domains(domains, guard=_scope_guard())
             payload = {"action": "import", **report}
+        elif action == "active":
+            if not args.host:
+                _error("portfolio active needs a host")
+                return 2
+            if args.enable is None:
+                _error("portfolio active needs --on or --off")
+                return 2
+            payload = {"action": "active", "domain": portfolio.set_active(args.host, args.enable)}
         elif action == "verify":
             if not args.host:
                 _error("portfolio verify needs a host")
@@ -761,11 +769,14 @@ def portfolio_command(args) -> int:
             if not args.host or not args.report:
                 _error("portfolio record needs a host and --report FILE")
                 return 2
-            if not os.path.isfile(args.report) or os.path.getsize(args.report) > MAX_DOCUMENT:
+            if args.report == "-":
+                document = json.load(sys.stdin)
+            elif not os.path.isfile(args.report) or os.path.getsize(args.report) > MAX_DOCUMENT:
                 _error(f"{args.report} is not a readable Web Sec Lab JSON report")
                 return 2
-            with open(args.report, encoding="utf-8") as handle:
-                document = json.load(handle)
+            else:
+                with open(args.report, encoding="utf-8") as handle:
+                    document = json.load(handle)
             components = 0
             for component in inventory.from_report(document):
                 portfolio.add_component(args.host, component, "detected")
@@ -961,7 +972,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_portfolio = sub.add_parser("portfolio", help="the domains an owner is responsible for")
     p_portfolio.add_argument("action",
                              choices=("list", "show", "add", "update", "remove", "import",
-                                      "verify", "record"))
+                                      "verify", "record", "active"))
     p_portfolio.add_argument("host", nargs="?", help="a bare host name")
     p_portfolio.add_argument("--label", default=None)
     p_portfolio.add_argument("--environment", default=None,
@@ -978,7 +989,11 @@ def build_parser() -> argparse.ArgumentParser:
                              help="with verify --check: the value you published")
     p_portfolio.add_argument("--check", action="store_true", help="with verify: look it up now")
     p_portfolio.add_argument("--report", default=None,
-                             help="with record: a stored Web Sec Lab JSON report")
+                             help="with record: a stored Web Sec Lab JSON report, or - for stdin")
+    p_portfolio.add_argument("--on", dest="enable", action="store_true", default=None,
+                             help="with active: allow intrusive checks (the domain must be verified)")
+    p_portfolio.add_argument("--off", dest="enable", action="store_false",
+                             help="with active: back to passive only")
     p_portfolio.add_argument("--json", action="store_true")
     p_portfolio.set_defaults(func=portfolio_command)
 

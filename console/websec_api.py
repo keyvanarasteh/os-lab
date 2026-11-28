@@ -37,6 +37,20 @@ MAX_BULK = 20
 MAX_JOBS = 20
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_BODY = 64 * 1024
+PORTFOLIO_ACTIONS = {"add", "update", "remove", "active", "verify", "import"}
+PORTFOLIO_FIELDS = {"action", "host", "label", "environment", "owner", "notes", "tags",
+                    "enable", "method", "value", "check", "source"}
+PORTFOLIO_ENVIRONMENTS = {"production", "staging", "development", "internal"}
+PORTFOLIO_METHODS = {"dns-txt", "well-known"}
+PORTFOLIO_SOURCES = {"scope", "monitor"}
+PORTFOLIO_TEXT = {"label": 200, "owner": 120, "notes": 500}
+
+
+def _host(value) -> str:
+    text = str(value or "").strip()
+    if not TARGET.match(text):
+        raise WebSecError(400, "host must be a bare host name")
+    return text
 
 
 class WebSecError(ValueError):
@@ -176,13 +190,14 @@ class WebSecAPI:
 
     # ── process helpers ──────────────────────────────────────────────────────
 
-    def _run(self, args: List[str], timeout: float = 20.0) -> subprocess.CompletedProcess:
+    def _run(self, args: List[str], timeout: float = 20.0,
+             stdin_text: Optional[str] = None) -> subprocess.CompletedProcess:
         if not self.runner.is_file():
             raise WebSecError(501, "The web-sec lab is not installed in this checkout")
         try:
             return subprocess.run([self.python, str(self.runner), *args],
                                   capture_output=True, text=True, timeout=timeout,
-                                  cwd=self.root, check=False)
+                                  cwd=self.root, check=False, input=stdin_text)
         except subprocess.TimeoutExpired:
             raise WebSecError(504, "The Web Sec Lab engine did not answer in time") from None
         except OSError as exc:
@@ -412,6 +427,7 @@ class WebSecAPI:
                         job["results"] = payload
                     else:
                         job["report"] = payload
+                        self._record_stack(payload)
         return self._job_view(job)
 
     def _progress(self, job: dict) -> dict:
@@ -581,9 +597,9 @@ class WebSecAPI:
 
     # ── workbench: saved choices, review plan, compare, guides ───────────────
 
-    def _engine(self, args: List[str], ok=(0,)) -> dict:
+    def _engine(self, args: List[str], ok=(0,), stdin_text: Optional[str] = None) -> dict:
         """Run an engine command whose usage errors (exit 2) are the caller's fault."""
-        result = self._run(args, timeout=20)
+        result = self._run(args, timeout=20, stdin_text=stdin_text)
         if result.returncode == 2:
             message = (result.stderr or "the request was refused").strip().splitlines()[-1][:500]
             raise WebSecError(400, message.split(": ", 1)[-1] if message.startswith("invalid ") else message)
@@ -679,6 +695,82 @@ class WebSecAPI:
         """Start the background runner (console only; idempotent)."""
         self.monitor.ensure_started()
 
+    # ── portfolio (WSD-01…05) ───────────────────────────────────────────────
+
+    def portfolio(self) -> dict:
+        """The domains this owner is responsible for, with their stack and checks."""
+        return self._engine(["portfolio", "list", "--json"])
+
+    def portfolio_domain(self, host: str) -> dict:
+        return self._engine(["portfolio", "show", _host(host), "--json"])
+
+    def save_portfolio(self, payload: dict) -> dict:
+        """Add, update, remove, authorize, verify or import — the engine enforces the rules."""
+        if not isinstance(payload, dict):
+            raise WebSecError(400, "send a JSON object")
+        extra = set(payload) - PORTFOLIO_FIELDS
+        if extra:
+            raise WebSecError(400, f"unknown field(s): {', '.join(sorted(extra))}")
+        action = str(payload.get("action") or "")
+        if action not in PORTFOLIO_ACTIONS:
+            raise WebSecError(400, "action must be add, update, remove, active, verify or import")
+        args = ["portfolio", action]
+        if action in ("add", "update", "remove", "active", "verify"):
+            args.append(_host(payload.get("host")))
+        if action in ("add", "update"):
+            for key, limit in PORTFOLIO_TEXT.items():
+                if key in payload:
+                    value = payload[key]
+                    if not isinstance(value, str) or len(value) > limit:
+                        raise WebSecError(400, f"{key} must be text up to {limit} characters")
+                    args += [f"--{key}", value]
+            if "environment" in payload:
+                if payload["environment"] not in PORTFOLIO_ENVIRONMENTS:
+                    raise WebSecError(400, "environment must be production, staging, development or internal")
+                args += ["--environment", payload["environment"]]
+            if "tags" in payload:
+                tags = payload["tags"]
+                if not isinstance(tags, list) or len(tags) > 12 or any(
+                        not isinstance(tag, str) or len(tag) > 40 for tag in tags):
+                    raise WebSecError(400, "tags must be up to 12 short strings")
+                args += ["--tags", ",".join(tags)]
+        elif action == "active":
+            if not isinstance(payload.get("enable"), bool):
+                raise WebSecError(400, "active needs enable: true or false")
+            args.append("--on" if payload["enable"] else "--off")
+        elif action == "verify":
+            method = payload.get("method") or "dns-txt"
+            if method not in PORTFOLIO_METHODS:
+                raise WebSecError(400, "method must be dns-txt or well-known")
+            args += ["--method", method]
+            if payload.get("check"):
+                value = payload.get("value")
+                if not isinstance(value, str) or not 8 <= len(value) <= 128:
+                    raise WebSecError(400, "check needs value: the proof string you published")
+                args += ["--check", "--value", value]
+        else:
+            source = payload.get("source") or "scope"
+            if source not in PORTFOLIO_SOURCES:
+                raise WebSecError(400, "import reads scope or monitor; a CSV file is a CLI action")
+            args += ["--from", source]
+        args.append("--json")
+        return self._engine(args)
+
+    def _record_stack(self, report: dict) -> None:
+        """A scan of a portfolio domain fills its detected stack (WSD-03); best effort."""
+        host = str((report or {}).get("target") or "")
+        if not host or not TARGET.match(host):
+            return
+        try:
+            self._engine(["portfolio", "show", host, "--json"], ok=(0, 2))
+        except WebSecError:
+            return                                  # not in the portfolio, or no engine
+        try:
+            self._engine(["portfolio", "record", host, "--report", "-", "--json"],
+                         stdin_text=json.dumps(report, allow_nan=False))
+        except (WebSecError, ValueError):
+            return                                  # a stack write never fails a finished scan
+
     def monitor_status(self) -> dict:
         payload = self._engine(["monitor", "status", "--json"])
         payload["runner"] = {"alive": self.monitor.alive(), "running": self.monitor_running,
@@ -760,6 +852,10 @@ class WebSecAPI:
             return self.guides()
         if path == "/api/websec/monitor":
             return self.monitor_status()
+        if path == "/api/websec/portfolio":
+            return self.portfolio()
+        if path == "/api/websec/portfolio/domain":
+            return self.portfolio_domain((query.get("host") or [""])[0])
         if path == "/api/websec/runs/stats":
             return self.run_stats()
         if path == "/api/websec/compare":
@@ -807,6 +903,8 @@ class WebSecAPI:
             return self.start_bulk(data)
         if path == "/api/websec/preferences":
             return self.save_preferences(data)
+        if path == "/api/websec/portfolio":
+            return self.save_portfolio(data)
         if path == "/api/websec/plan":
             return self.plan(data)
         if path == "/api/websec/monitor/config":

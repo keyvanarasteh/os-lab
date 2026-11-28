@@ -10,7 +10,7 @@ engine + console + dashboard + MCP + tests (one-click standard), in its own PR.
 - [ ] **WSD-02** Ownership: scope.json coverage required; optional DNS TXT / `.well-known` verification; `activeAuthorized` per domain, never a default. — **enforced in the store**: `add`/`import_domains` ask the guard and refuse an uncovered host, `set_active` refuses an unverified domain, `intrusive_for()` lists what may run. The on-demand check is `websec/verify.py`: `portfolio verify HOST` prints the value and the exact location, `--check --value` looks it up (TXT or `/.well-known/`) and records the proof only when it holds. The UI for it is part of WSD-05.
 - [ ] **WSD-03** Stack inventory: detected (from scans) and declared (CPE/purl) components, kept apart. — **schema (`inventory.py`), extraction from a report and `add_component` done**, and `portfolio record HOST --report FILE` writes a scan's detected stack into the domain. Writing it after every console scan is part of the console batch.
 - [x] **WSD-04** Import from scope.json, CSV and the monitor's targets; merge duplicates. — `portfolio import --from scope|csv|monitor`, merging duplicates and listing every refused host with its reason.
-- [ ] **WSD-05** Domains row/page in the workbench and `websec_portfolio_*` MCP tools.
+- [ ] **WSD-05** Domains row/page in the workbench and `websec_portfolio_*` MCP tools. — **console and MCP done**: `/api/websec/portfolio` and `/api/websec/portfolio/domain` (`console/websec_api.py`), `websec_portfolio`, `websec_portfolio_edit` and `websec_portfolio_verify` (the two writes behind `confirm: true`), and a finished scan of a portfolio domain fills its detected stack. The workbench row is what is left.
 
 ## Phase 2 — Scheduled checks
 
@@ -55,7 +55,7 @@ Batches, file ownership and percentages are in the plan under "Parallel implemen
 - [x] P1. CVE-01, 02, 06, 09 (25%)
 - [x] P2. CVE-03, 04 (35%)
 - [x] P3. New engine modules: portfolio store, RDAP, expiry and signal evaluation (45%). — **done: 65 tests across `portfolio.py`, `net/rdap.py` and `signals.py`.**
-- [ ] P4. After #422: WSD-01–05 wired (60%). — **engine side done**: CLI, verification, import and record; console API, MCP tools and the workbench row pending.
+- [ ] P4. After #422: WSD-01–05 wired (60%). — **engine, console and MCP done**; only the workbench row is left.
 - [ ] P5. After #422: WSD-08–10 (70%)
 - [ ] P6. After #422: WSD-12–16 (82%)
 - [ ] P7. After #422: CVE-05, 07, 08 and lab integration (95%)
@@ -108,6 +108,17 @@ a value and the exact location, `--check --value` looks it up over DNS TXT or
 `/.well-known/` through the ordinary guarded transports, and a proof is recorded
 only when it holds — a failed check never clears an earlier one. 25 new tests
 (12 CLI, 13 verification); the Web Sec engine suite is 253.
+- **P4 — console and MCP, 2026-11-28 (57%).** `/api/websec/portfolio` lists the
+domains and `/api/websec/portfolio/domain?host=` returns one;
+`POST /api/websec/portfolio` takes `{action: add|update|remove|active|verify|import}`
+with every field typed and bounded, and hands the work to the engine, so the
+console cannot loosen what the store enforces. A scan that finishes for a host in
+the portfolio now writes its detected stack (`portfolio record` over stdin, best
+effort, never failing the scan). MCP adds `websec_portfolio` (read),
+`websec_portfolio_edit` and `websec_portfolio_verify`, the last two behind
+`confirm: true`; a CSV import stays a CLI action because a browser cannot name a
+local path. Tests: 4 console cases and 1 MCP case, 37 + 22 in those files.
+
 Deviation: the plan proposed listing the RDAP hosts in `Context.INFRA_HOSTS`.
 `net/rdap.py` keeps its own allowlist instead — the bootstrap plus the registry
 base URLs it names — because that list is data and stricter than a fixed
