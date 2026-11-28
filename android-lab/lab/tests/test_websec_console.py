@@ -566,3 +566,43 @@ def test_a_scan_of_an_unknown_host_leaves_the_portfolio_alone(tmp_path, monkeypa
                        "modules": [{"id": "web_technologies", "status": "ok",
                                     "data": {"server": "nginx/1.24.0"}}]})
     assert api.get("/api/websec/portfolio", {})["count"] == 0
+
+
+def test_notifications_are_readable_configurable_and_move_through_the_inbox(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    view = api.get("/api/websec/notifications", {})
+    assert view["inbox"]["items"] == [] and "passwordEnv" not in json.dumps(view)
+    api.post("/api/websec/notifications",
+             {"action": "config", "config": {"quietHours": {"from": "22:00", "to": "07:00"}}})
+    api.post("/api/websec/notifications",
+             {"action": "config", "config": {"channels": {"desktop": {"enabled": False}}}})
+    saved = api.get("/api/websec/notifications", {})["config"]
+    assert saved["quietHours"]["from"] == "22:00" and saved["channels"]["desktop"]["enabled"] is False
+    (tmp_path / "storage" / "inbox.json").write_text(json.dumps({"version": 1, "state": {}, "items": [
+        {"id": "ntf-0123456789", "at": 1, "target": "localhost", "severity": "high", "message": "worse",
+         "signal": "monitor|localhost", "status": "open"}]}), encoding="utf-8")
+    assert api.post("/api/websec/notifications", {"action": "ack", "ids": ["ntf-0123456789"]})["acknowledged"] == 1
+    assert api.get("/api/websec/notifications", {"status": ["open"]})["inbox"]["items"] == []
+    assert len(api.get("/api/websec/notifications", {"status": ["all"]})["inbox"]["items"]) == 1
+    api.post("/api/websec/notifications", {"action": "resolve", "id": "ntf-0123456789"})
+    assert api.get("/api/websec/notifications", {"status": ["resolved"]})["inbox"]["items"]
+    for body in ({"action": "shout"}, {"action": "ack"}, {"action": "ack", "ids": ["--all"]},
+                 {"action": "snooze", "id": "ntf-0123456789", "days": 99}, {"action": "test", "channel": "inbox"},
+                 {"action": "config", "config": {"channels": {"email": {"passwordEnv": "HOME"}}}}):
+        with pytest.raises(websec_api.WebSecError) as refused:
+            api.post("/api/websec/notifications", body)
+        assert refused.value.status == 400
+
+
+def test_domain_checks_queue_one_behind_another(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    ran = []
+    monkeypatch.setattr(api, "_run", lambda args, **kwargs: ran.append(args) or
+                        websec_api.subprocess.CompletedProcess(args, 0, "{}", ""))
+    runner = websec_api.MonitorRunner(api)
+    runner.wake(domain="a.test")
+    runner.wake(domain="b.test")
+    runner.wake(force=True)
+    for _ in range(3):
+        assert runner.tick_once()
+    assert [args[3:] for args in ran] == [["--domain", "a.test"], ["--domain", "b.test"], ["--force"]]

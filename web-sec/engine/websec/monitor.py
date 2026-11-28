@@ -303,8 +303,9 @@ def tick(force: bool = False, root: Optional[str] = None, clock: Callable[[], fl
                    [:schedule_module.MAX_SCANS_PER_TICK])
     legacy_due = [] if force_domain else due_targets(config, state, now, force)
     if not (config["enabled"] or force or force_domain) and not due_domains:
-        # off: touch nothing, so the console can tick every minute for free
-        return {"newEvents": [], "notifications": [], "activeWarnings": active_warnings(state),
+        # off: nothing is scanned; only held notifications and reminders may still leave
+        return {"newEvents": [], "notifications": _deliver([], config, root, now, notifier),
+                "activeWarnings": active_warnings(state),
                 "scanned": [], "portfolioScanned": [], "scheduleError": schedule_error}
     before = json.dumps(state, sort_keys=True)
     events: List[Dict[str, object]] = []
@@ -341,23 +342,28 @@ def tick(force: bool = False, root: Optional[str] = None, clock: Callable[[], fl
         _write({"config": config, "state": state}, root)
     if due_domains:
         schedule_module.save(schedule_state, root)
-    deliveries: object = []
-    if events:
-        if notifier is not None:
-            deliveries = notifier(events, enabled=bool(config["notify"]))
-        else:
-            from . import channels as channels_module
-            try:
-                settings = channels_module.load_config(root)["config"]
-                if not config["notify"]:
-                    settings = {**settings, "channels": {**settings["channels"],
-                                                         "desktop": {**settings["channels"]["desktop"],
-                                                                     "enabled": False}}}
-                deliveries = channels_module.deliver(events, config=settings, root=root, now=now)
-            except Exception as exc:  # a broken inbox never breaks a tick
-                deliveries = {"error": str(exc)[:300]}
+    deliveries = _deliver(events, config, root, now, notifier)
     return {"newEvents": events, "notifications": deliveries, "activeWarnings": active_warnings(state),
             "scanned": scanned, "portfolioScanned": portfolio_scanned, "scheduleError": schedule_error}
+
+
+def _deliver(events: List[Dict[str, object]], config: Dict[str, object], root: Optional[str],
+             now: float, notifier: Optional[Callable]) -> object:
+    """Hand the events to the inbox and channels; with none, release what is waiting."""
+    if notifier is not None:
+        return notifier(events, enabled=bool(config["notify"])) if events else []
+    from . import channels as channels_module
+    try:
+        settings = channels_module.load_config(root)
+        if settings.get("configError"):
+            raise channels_module.ChannelError(str(settings["configError"]))
+        chosen = settings["config"]
+        if not config["notify"]:
+            chosen = {**chosen, "channels": {**chosen["channels"],
+                                             "desktop": {**chosen["channels"]["desktop"], "enabled": False}}}
+        return channels_module.deliver(events, config=chosen, root=root, now=now)
+    except Exception as exc:  # a broken inbox never breaks a tick
+        return {"error": str(exc)[:300]}
 
 
 def _run_domain(item: Dict[str, object], domain: Dict[str, object], schedule_state: Dict[str, object],
@@ -389,7 +395,8 @@ def _run_domain(item: Dict[str, object], domain: Dict[str, object], schedule_sta
             grade = str(document.get("grade") or "")
             ran = modules
             data = _module_data(document, "ssl_san")
-            if data is not None:
+            # An unreachable certificate keeps the last good answer, not a false recovery.
+            if isinstance(data, Mapping) and not data.get("error") and data.get("available") is not False:
                 results["ssl_san"] = data
         except Exception as exc:
             status = "error"
@@ -398,9 +405,10 @@ def _run_domain(item: Dict[str, object], domain: Dict[str, object], schedule_sta
         try:
             record = (registration or _registration)(host)
             data = record.as_dict() if hasattr(record, "as_dict") else dict(record or {})
-            results["registration"] = data
-            if data.get("error"):
+            if data.get("error"):          # the last good record stays; nothing "recovers"
                 status, error = "error", str(data["error"])[:300]
+            else:
+                results["registration"] = data
         except Exception as exc:
             status, error = "error", (str(exc) or exc.__class__.__name__)[:300]
     previous_results = entry.get("results") if isinstance(entry.get("results"), Mapping) else {}
@@ -408,7 +416,10 @@ def _run_domain(item: Dict[str, object], domain: Dict[str, object], schedule_sta
     stored_signals = entry.get("signals") if isinstance(entry.get("signals"), Mapping) else {}
     produced = signals_module.changes(list(stored_signals.values()), open_signals, now, host)
     if error and entry.get("error") != error:
-        produced.append(_event(now, "error", host, error))
+        produced.append(_event(now, "error", host, error, signal=f"scan-error|{host}"))
+    elif not error and entry.get("error"):
+        produced.append(_event(now, "recovered", host, "The scheduled checks run again.",
+                               signal=f"scan-error|{host}"))
     schedule_state = schedule_module.record_run(
         schedule_state, host, check_ids, now, status=status, error=error, grade=grade,
         report=report_name, signals=open_signals,

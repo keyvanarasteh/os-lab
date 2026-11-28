@@ -624,10 +624,7 @@ def monitor_command(args) -> int:
                 _error(f"cannot save the monitor config: {exc}")
                 return 1
     else:
-        if args.domain and not args.force and args.action == "tick":
-            payload = monitor.tick(force_domain=args.domain)
-        else:
-            payload = monitor.tick(force=args.force)
+        payload = monitor.tick(force=args.force, force_domain=args.domain)
     if args.json:
         _print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0
@@ -865,6 +862,9 @@ def _read_text(path: str) -> str:
         return handle.read()
 
 
+MAX_EVENT_BYTES = 512 * 1024
+
+
 def notify_command(args) -> int:
     """status | config | inbox | ack | snooze | resolve | test | deliver: the notification surface."""
     from . import channels
@@ -877,8 +877,7 @@ def notify_command(args) -> int:
                 payload = channels.save_config(json.loads(args.save), merge=bool(args.merge))
                 payload = {**channels.public_view(), "saved": True}
         elif action == "inbox":
-            status = "open" if args.status == "all" else args.status
-            payload = channels.inbox_view(status=status, target=args.target)
+            payload = channels.inbox_view(None, status=args.status, target=args.target)
         elif action == "ack":
             ids = [part.strip() for part in (args.ids or args.id).split(",") if part.strip()]
             if not ids and not args.all:
@@ -901,9 +900,16 @@ def notify_command(args) -> int:
                 return 2
             payload = channels.test_channel(args.channel)
         elif action == "deliver":
-            payload = channels.deliver([], now=time.time())
+            events = []
+            if args.stdin:
+                events = json.loads(sys.stdin.read(MAX_EVENT_BYTES + 1) or "[]")
+                if not isinstance(events, list) or len(events) > 600 or \
+                        not all(isinstance(event, dict) for event in events):
+                    _error("notify deliver --stdin takes a JSON list of at most 600 events")
+                    return 2
+            payload = channels.deliver(events, now=time.time())
         else:
-            payload = {**channels.public_view(), "inbox": channels.inbox_view()}
+            payload = {**channels.public_view(), "inbox": channels.inbox_view(None)}
     except channels.ChannelError as exc:
         _error(str(exc))
         return 2
@@ -1158,6 +1164,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_notify.add_argument("--channel", default="", choices=("desktop", "email", "webhook", ""))
     p_notify.add_argument("--status", default="open", choices=("open", "acknowledged", "resolved", "all"))
     p_notify.add_argument("--target", default="")
+    p_notify.add_argument("--stdin", action="store_true", help="with deliver: read events as JSON from stdin")
     p_notify.add_argument("--json", action="store_true")
     p_notify.set_defaults(func=notify_command)
 

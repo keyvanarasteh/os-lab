@@ -82,7 +82,7 @@ class MonitorRunner:
         self.stop = threading.Event()
         self.woken = threading.Event()
         self.force = False
-        self.domain = ""
+        self.domains: List[str] = []                # "test everything" requests, oldest first
         self.thread: Optional[threading.Thread] = None
         self.last = {"at": 0.0, "error": "", "events": 0, "scanned": 0, "domains": 0, "domain": ""}
 
@@ -97,7 +97,8 @@ class MonitorRunner:
 
     def wake(self, force: bool = False, domain: str = "") -> None:
         self.force = self.force or force
-        self.domain = domain or self.domain
+        if domain and domain not in self.domains:
+            self.domains.append(domain)
         self.woken.set()
 
     def _loop(self) -> None:
@@ -114,11 +115,13 @@ class MonitorRunner:
                                           for job in api.jobs.values()):
                 return False
             api.monitor_running = True
-            force, self.force = self.force, False
-            domain, self.domain = self.domain, ""
+            domain = self.domains.pop(0) if self.domains else ""
+            force = False
+            if not domain:                          # a forced tick waits behind a domain check
+                force, self.force = self.force, False
         try:
             arguments = ["monitor", "tick", "--json"]
-            if force and not domain:
+            if force:
                 arguments.append("--force")
             if domain:
                 arguments += ["--domain", domain]
@@ -134,6 +137,8 @@ class MonitorRunner:
         finally:
             with api.lock:
                 api.monitor_running = False
+            if self.domains or self.force:
+                self.woken.set()
         return True
 
 

@@ -143,9 +143,8 @@ export function NotificationsPanel({ reloadKey, onChanged }: { reloadKey?: numbe
           </div>
         </div>
         <div className="space-y-1">
-          <ChannelToggle name="inbox" label="In-app inbox" enabled={channel("inbox").enabled !== false}
-            onToggle={(value) => updateChannel("inbox", "enabled", value)} />
-          <p className="text-xs text-(--iux-muted-foreground)">Every routed item is stored here, whether or not it leaves the machine.</p>
+          <p className="font-medium">In-app inbox</p>
+          <p className="text-xs text-(--iux-muted-foreground)">Every alert is kept here, whether or not it leaves this computer.</p>
         </div>
 
         <fieldset className="space-y-2 rounded border border-(--iux-border) p-2">
@@ -177,12 +176,7 @@ export function NotificationsPanel({ reloadKey, onChanged }: { reloadKey?: numbe
             The password comes from the OS keychain or an env-referenced file; it is never stored here.
             {email.secretConfigured ? " A password is configured." : " No password is configured yet."}
           </p>
-          <input type="hidden" value="" />
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={email.starttls !== false}
-              onChange={(event) => updateChannel("email", "starttls", event.target.checked)} />
-            <span>STARTTLS (required)</span>
-          </label>
+          <p className="text-xs text-(--iux-muted-foreground)">The connection always uses STARTTLS.</p>
           <button type="button" className="iux-btn" data-variant="outline" disabled={busy} onClick={() => void test("email")}>Send test</button>
         </fieldset>
 
@@ -263,6 +257,12 @@ export function NotificationsPanel({ reloadKey, onChanged }: { reloadKey?: numbe
         </fieldset>
       </div>
 
+      <label className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-(--iux-muted-foreground)">Remind about open items after this many hours (0 turns reminders off)</span>
+        <input type="number" min={0} max={168} className="iux-input w-20" value={text(draft.reminderHours) || "24"}
+          onChange={(event) => setDraft({ ...draft, reminderHours: Number(event.target.value) || 0 })} />
+      </label>
+
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="iux-btn" data-variant="primary" disabled={busy} onClick={() => void save()}>
           Save notifications
@@ -332,8 +332,8 @@ export function InboxPanel({ reloadKey, changed, onInspect }: {
           <span dir="ltr" className="tabular-nums">{counts.snoozed ?? 0}</span> snoozed ·{" "}
           <span dir="ltr" className="tabular-nums">{counts.acknowledged ?? 0}</span> acknowledged
         </span>
-        <button type="button" className="iux-btn" data-variant="outline" disabled={busy}
-          onClick={() => void act({ action: "ack", ids: chosen }, `Acknowledged ${chosen.length} item(s).`).valueOf()}>
+        <button type="button" className="iux-btn" data-variant="outline" disabled={busy || chosen.length === 0}
+          onClick={() => void act({ action: "ack", ids: chosen }, "Acknowledged.")}>
           Acknowledge selected
         </button>
         <button type="button" className="iux-btn" data-variant="outline" disabled={busy}

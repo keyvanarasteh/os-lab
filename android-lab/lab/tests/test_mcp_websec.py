@@ -22,7 +22,8 @@ EXPECTED = {"websec_status", "websec_catalogue", "websec_guides", "websec_prefer
             "websec_delete_runs", "websec_clear_history", "websec_doctor", "websec_setup", "websec_plugins", "websec_scope",
             "websec_app_workbench", "websec_app_scan", "websec_app_reports", "websec_app_history",
             "websec_app_monitor", "websec_app_setup", "websec_portfolio", "websec_portfolio_edit",
-            "websec_portfolio_verify"}
+            "websec_portfolio_verify", "websec_notify", "websec_notify_ack",
+            "websec_notify_snooze", "websec_notify_config"}
 
 
 def rpc(name, args=None, key="arguments"):
@@ -334,3 +335,25 @@ def test_mcp_cannot_authorize_intrusive_checks(lab):
     rpc("websec_portfolio_edit", {"action": "add", "host": "localhost", "confirm": True})
     failed, refusal = rpc("websec_portfolio_edit", {"action": "active", "host": "localhost", "confirm": True})
     assert failed and refusal["code"] == "INVALID_ARGS"
+
+
+def test_notification_tools_need_confirmation_and_never_choose_where_a_secret_goes(lab):
+    is_error, view = rpc("websec_notify")
+    assert not is_error and view["inbox"]["items"] == [] and "passwordEnv" not in json.dumps(view)
+    for name, args in (("websec_notify_ack", {"all": True}),
+                       ("websec_notify_snooze", {"id": "ntf-0123456789", "days": 1}),
+                       ("websec_notify_config", {"config": {}})):
+        is_error, refused = rpc(name, args)
+        assert is_error and "confirm" in json.dumps(refused).lower()
+    for channels in ({"email": {"host": "smtp.example.com"}}, {"email": {"username": "someone"}},
+                     {"email": {"passwordEnv": "OSLAB_WEBSEC_SMTP_OTHER"}},
+                     {"webhook": {"urlEnv": "OSLAB_WEBSEC_WEBHOOK_OTHER"}}):
+        is_error, refused = rpc("websec_notify_config", {"config": {"channels": channels}, "confirm": True})
+        assert is_error and refused["code"] == "PERSON_ONLY"
+    is_error, saved = rpc("websec_notify_config",
+                          {"config": {"quietHours": {"from": "23:00", "to": "06:00"}}, "confirm": True})
+    assert not is_error, saved
+    is_error, acknowledged = rpc("websec_notify_ack", {"all": True, "confirm": True})
+    assert not is_error and acknowledged["acknowledged"] == 0
+    is_error, refused = rpc("websec_notify_snooze", {"id": "ntf-0123456789", "days": 1, "confirm": True})
+    assert is_error and "not in the inbox" in json.dumps(refused)

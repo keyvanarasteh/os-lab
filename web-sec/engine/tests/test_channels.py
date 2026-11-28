@@ -56,9 +56,10 @@ def storage(tmp_path, monkeypatch):
     ({"routes": {"shop.test": {"channels": ["inbox"], "minimum": "loud"}}}, "minimum"),
     ({"shout": True}, "unknown key"),
 ])
-def test_config_refuses_what_cannot_work(config, message):
+def test_config_refuses_what_cannot_work(config, message, monkeypatch):
+    monkeypatch.setattr(vault, "configured", lambda name, **kwargs: False)
     with pytest.raises(channels.ChannelError, match=message):
-        channels.validate_config(config)
+        channels.validate_config(config, check_secrets=True)
 
 
 def test_defaults_are_off_for_the_channels_that_leave_the_machine():
@@ -67,7 +68,7 @@ def test_defaults_are_off_for_the_channels_that_leave_the_machine():
     assert config["channels"]["inbox"]["enabled"] is True
     assert config["channels"]["email"]["enabled"] is False
     assert config["channels"]["webhook"]["enabled"] is False
-    assert config["route"] == {"channels": ["inbox", "desktop"], "minimum": "high"}
+    assert config["route"] == {"channels": ["inbox", "desktop"], "minimum": "medium"}
 
 
 def test_a_per_domain_route_wins_over_the_default():
@@ -159,7 +160,7 @@ def test_routing_minimum_filters_what_leaves_the_machine(storage):
     channels.deliver([{**EVENT, "kind": "reminder", "severity": "medium"}], config=config,
                      root=str(storage), now=NOW, senders=senders, local=at(12, 0))
     assert calls == []                     # below the route's minimum
-    assert channels.inbox_view(str(storage), now=NOW)["items"] == []
+    assert len(channels.inbox_view(str(storage), now=NOW)["items"]) == 1
 
 
 # ── lifecycle ───────────────────────────────────────────────────────────────
@@ -222,3 +223,124 @@ def test_a_test_message_uses_the_injected_sender_and_no_store(storage):
     with pytest.raises(channels.ChannelError):
         channels.test_channel("pager", root=str(storage), now=NOW, senders=senders)
 
+
+
+# ── regressions ─────────────────────────────────────────────────────────────
+
+def send(storage, events, at_hour=12, offset=0, config=None):
+    calls, senders = recorder()
+    result = channels.deliver(events, config=config, root=str(storage), now=NOW + offset,
+                              senders=senders, local=at(at_hour))
+    return calls, result
+
+
+@pytest.mark.parametrize("channel", [
+    {"email": {"passwordEnv": "AWS_SECRET_ACCESS_KEY"}},
+    {"email": {"passwordEnv": "OSLAB_WEBSEC_WEBHOOK_URL"}},
+    {"email": {"starttls": False}},
+    {"webhook": {"urlEnv": "GITHUB_TOKEN"}},
+])
+def test_a_config_cannot_name_another_programs_secret(channel):
+    with pytest.raises(channels.ChannelError):
+        channels.validate_config({"channels": channel})
+
+
+def test_a_missing_webhook_secret_blocks_saving_but_not_delivery(storage, monkeypatch):
+    monkeypatch.setattr(vault, "configured", lambda name, **kwargs: True)
+    channels.save_config({"channels": {"webhook": {"enabled": True}}}, root=str(storage), merge=True)
+    monkeypatch.setattr(vault, "configured", lambda name, **kwargs: False)
+    calls, result = send(storage, [EVENT])
+    assert result["stored"] == 1 and "desktop" in [name for name, _, _ in calls]
+    with pytest.raises(channels.ChannelError):
+        channels.save_config({"channels": {"webhook": {"enabled": True}}}, root=str(storage), merge=True)
+
+
+def test_a_merge_keeps_what_the_change_leaves_out(storage):
+    channels.save_config({"quietHours": {"from": "22:00", "to": "07:00"}}, root=str(storage), merge=True)
+    saved = channels.save_config({"channels": {"desktop": {"enabled": False}}}, root=str(storage), merge=True)
+    assert saved["config"]["quietHours"] == {"from": "22:00", "to": "07:00"}
+
+
+def test_a_recovery_without_a_signal_closes_only_that_target(storage):
+    other = {"at": int(NOW), "kind": "warning", "target": "other.test", "message": "worse"}
+    mine = {**other, "target": "shop.test"}
+    send(storage, [other, mine])
+    _, result = send(storage, [{"at": int(NOW), "kind": "recovered", "target": "shop.test", "message": "ok"}])
+    assert result["resolved"] == 1
+    assert [item["target"] for item in channels.inbox_view(str(storage), now=NOW)["items"]] == ["other.test"]
+
+
+def test_an_acknowledged_item_is_not_repeated_but_a_worse_one_reopens_it(storage):
+    warning = {"at": int(NOW), "kind": "warning", "target": "shop.test", "message": "worse"}
+    send(storage, [warning])
+    channels.acknowledge(str(storage), [], all_open=True, now=NOW)
+    calls, result = send(storage, [{**warning, "kind": "reminder"}])
+    assert calls == [] and result["stored"] == 0
+    calls, _ = send(storage, [{**warning, "kind": "escalated"}])
+    assert [name for name, _, _ in calls] == ["desktop"]
+    assert channels.inbox_view(str(storage), now=NOW)["counts"] == {"open": 1}
+
+
+def test_a_reminder_never_makes_a_critical_item_milder(storage):
+    send(storage, [{"at": int(NOW), "kind": "critical", "target": "shop.test", "message": "bad"}])
+    send(storage, [{"at": int(NOW), "kind": "reminder", "target": "shop.test", "message": "still"}])
+    assert channels.inbox_view(str(storage), now=NOW)["items"][0]["severity"] == "critical"
+
+
+def test_an_escalation_in_quiet_hours_is_held_not_lost(storage):
+    config = channels.validate_config({"quietHours": {"from": "22:00", "to": "07:00"}})
+    warning = {**EVENT, "kind": "warning", "severity": "medium"}
+    send(storage, [warning], config=config)
+    calls, result = send(storage, [{**warning, "kind": "escalated", "severity": "high"}], 23, config=config)
+    assert calls == [] and result["held"] == 1
+    calls, result = send(storage, [], 8, 3600, config=config)
+    assert [name for name, _, _ in calls] == ["desktop"] and result["held"] == 0
+
+
+def test_ordinary_events_travel_with_a_critical_one(storage):
+    calls, _ = send(storage, [EVENT, {**EVENT, "kind": "warning", "severity": "high", "signal": "other|shop.test"}])
+    assert calls[0][1] == 2
+
+
+def test_an_unhandled_signal_is_reminded_once_per_period(storage):
+    warning = {**EVENT, "kind": "warning", "severity": "high"}
+    send(storage, [warning])
+    calls, _ = send(storage, [], offset=3600)
+    assert calls == []
+    calls, _ = send(storage, [], offset=86400)
+    assert calls == [("desktop", 1, ["reminder"])]
+    calls, _ = send(storage, [], offset=86400 + 60)
+    assert calls == []
+
+
+@pytest.mark.parametrize("url, addresses", [
+    ("http://hooks.example.com/x", ["93.184.216.34"]),
+    ("https://2130706433/x", ["127.0.0.1"]),
+    ("https://intranet/x", ["10.0.0.2"]),
+    ("https://hooks.example.com/x", ["127.0.0.1"]),
+    ("https://hooks.example.com/x", ["93.184.216.34", "169.254.169.254"]),
+    ("https://hooks.example.com:8443/x", ["93.184.216.34"]),
+])
+def test_a_webhook_to_a_private_or_odd_address_is_refused(url, addresses, monkeypatch):
+    monkeypatch.setattr(vault, "read", lambda name, **kwargs: url)
+    posted = []
+    result = channels.send_webhook([EVENT], {"format": "slack"}, NOW, post=posted.append,
+                                   resolve=lambda *a, **k: [(0, 0, 0, "", (address, 443)) for address in addresses])
+    assert result["status"] == "failed" and posted == []
+
+
+def test_a_webhook_never_follows_a_redirect():
+    assert channels._NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://elsewhere.test") is None
+
+
+def test_the_command_line_takes_another_labs_warnings_on_stdin(storage, monkeypatch, capsys):
+    import io
+
+    from websec import cli
+    event = {**EVENT, "kind": "warning", "severity": "medium", "signal": "cve|shop.test|CVE-2024-0001|nginx"}
+    monkeypatch.setattr(channels, "DEFAULT_SENDERS", recorder()[1])
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps([event])))
+    assert cli.main(["notify", "deliver", "--stdin", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["stored"] == 1
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"not": "a list"})))
+    assert cli.main(["notify", "deliver", "--stdin", "--json"]) == 2

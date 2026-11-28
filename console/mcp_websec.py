@@ -129,7 +129,7 @@ TOOLS = [
     {"name": "websec_notify", "description": "Notification channels, routing and the in-app inbox. The channel config reports whether a secret is configured, never the secret; items can be filtered by status (open, acknowledged, resolved, all) and by target. Read-only.", "inputSchema": _obj({"status": {"enum": ["open", "acknowledged", "resolved", "all"], "default": "open"}, "target": TARGET})},
     {"name": "websec_notify_ack", "description": "Acknowledge open inbox items, so a reminder stops repeating. Takes ids or all: true. Requires confirm: true after the user approved it.", "inputSchema": _obj({"ids": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "all": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["confirm"])},
     {"name": "websec_notify_snooze", "description": "Snooze one inbox item for 1-30 days, or until its check recovers (untilResolved: true). Requires confirm: true after the user approved it.", "inputSchema": _obj({"id": {"type": "string"}, "days": {"type": "integer", "minimum": 1, "maximum": 30}, "untilResolved": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["id", "confirm"])},
-    {"name": "websec_notify_config", "description": "Replace the notification config: channels (desktop, email with STARTTLS, webhook, inbox), routing per domain and severity, quiet hours (critical is never held) and the digest. Secrets come from the OS keychain or an env-referenced file and are never sent here; the result never returns one. Requires confirm: true.", "inputSchema": _obj({"config": {"type": "object"}, "confirm": {"type": "boolean"}}, ["config", "confirm"])},
+    {"name": "websec_notify_config", "description": "Change the notification config, keeping what is left out: channels (desktop, email with STARTTLS, webhook, inbox), routing per domain and severity, quiet hours (critical is never held) and the digest. Secrets come from the OS keychain or an env-referenced file and are never sent here; the result never returns one. The SMTP server, account and secret names are set by a person, not through this tool. Requires confirm: true.", "inputSchema": _obj({"config": {"type": "object"}, "confirm": {"type": "boolean"}}, ["config", "confirm"])},
     {"name": "websec_app_workbench", "description": "Web Sec workbench MCP App: readiness, saved choices, recent history, monitor state and totals, with links into review, scan, reports and monitor.", "inputSchema": _obj(),
      "_meta": mcp_ui.ui_meta(A["workbench"])},
     {"name": "websec_app_scan", "description": "Scan MCP App: readiness, saved choices, the check catalogue and presets, with the review, scan and job actions a person needs to start and watch one scan.", "inputSchema": _obj(),
@@ -346,6 +346,11 @@ def call(name, args, root):
                               retry="reobserve" if exc.status in (404, 409) else None) from exc
 
 
+#: Config keys that choose a secret or the server it travels to.
+_NOTIFY_PERSON_ONLY = {"email": {"host", "port", "username", "starttls", "passwordEnv"},
+                       "webhook": {"urlEnv"}}
+
+
 def _dispatch(api, name, args):
     if name == "websec_status":
         _check(args, [])
@@ -474,6 +479,14 @@ def _dispatch(api, name, args):
         _check(args, ["config", "confirm"], ["config", "confirm"])
         if args.get("confirm") is not True:
             raise oslab.PlanError("Changing the notification config needs confirm: true", code="CONFIRM_REQUIRED")
+        channels = args["config"].get("channels") if isinstance(args["config"], dict) else None
+        for name, fields in _NOTIFY_PERSON_ONLY.items():
+            entry = channels.get(name) if isinstance(channels, dict) else None
+            blocked = sorted(set(entry) & fields) if isinstance(entry, dict) else []
+            if blocked:
+                raise oslab.PlanError(f"channels.{name}.{blocked[0]} decides where a stored secret is sent; "
+                                      "a person changes it in the dashboard or the command line",
+                                      code="PERSON_ONLY")
         return api.save_notifications({"action": "config", "config": args["config"]})
     if name == "websec_job":
         _check(args, ["jobId"], ["jobId"])

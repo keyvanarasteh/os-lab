@@ -309,7 +309,9 @@ def changes(previous: Sequence[Mapping[str, Any]], current: Sequence[Mapping[str
             produced.append({"at": _at(now), "kind": "escalated", "target": target or str(signal.get("subject") or ""),
                              "message": f"{signal.get('title')}. Worse than before: {was.get('title')}."[:400],
                              "signal": key, "severity": str(signal.get("severity") or "info")})
-    gone = [signal for key, signal in before.items() if key not in after]
+    # A status change is news once; its absence on the next run resolves nothing.
+    gone = [signal for key, signal in before.items()
+            if key not in after and signal.get("id") != "registration-status-change"]
     produced.extend(recovered(gone, current, now, target))
     return produced
 

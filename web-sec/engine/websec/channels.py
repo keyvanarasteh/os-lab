@@ -14,14 +14,17 @@ how*, and keeps the in-app copy that never leaves the machine:
   the inbox immediately and their outside delivery waits, then flushes when the
   window closes; critical events are never held;
 * **digest** — ``immediate`` or one message a day at a chosen hour;
-* **lifecycle** — every actionable event becomes one inbox item that can be
-  acknowledged, snoozed (a number of days or until the check recovers), reminded
-  while unresolved and resolved. ``recovered`` from the monitor resolves the
-  matching items by signal, so a fixed certificate closes its own warning.
+* **lifecycle** — every actionable event becomes one inbox item, whatever the
+  routes say, that can be acknowledged, snoozed (a number of days or until the
+  check recovers), reminded while unresolved and resolved. A worse event reopens
+  an acknowledged or snoozed item. ``recovered`` from the monitor resolves the
+  matching items, so a fixed certificate closes its own warning.
 
 Secrets (SMTP password, webhook URL) are read through :mod:`websec.vault` at send
-time and are never stored here. :func:`public_view` is what the UI and MCP see:
-whether a secret is configured, never its value or its source.
+time and are never stored here. A config may only name a source inside this lab's
+own namespace (:data:`SMTP_PREFIX`, :data:`WEBHOOK_PREFIX`), so it cannot send
+another program's secret to a server it also names. :func:`public_view` is what
+the UI and MCP see: whether a secret is configured, never its value or its source.
 
 Everything that talks to the outside world goes through an injectable sender, so
 tests pass fakes and no test opens a socket.
@@ -29,10 +32,12 @@ tests pass fakes and no test opens a socket.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import smtplib
+import socket
 import ssl
 import time
 import urllib.error
@@ -40,7 +45,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 from email.message import EmailMessage
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from . import notify, vault
 from .config import default_storage
@@ -58,6 +63,11 @@ KIND_SEVERITY = {"critical": "critical", "warning": "high", "escalated": "high",
 NOTIFIABLE = ("warning", "critical", "escalated", "reminder", "scope-expiring", "scope-expired", "error")
 DIGESTS = ("immediate", "daily")
 WEBHOOK_FORMATS = ("slack", "teams", "json")
+SMTP_PREFIX = "OSLAB_WEBSEC_SMTP"
+WEBHOOK_PREFIX = "OSLAB_WEBSEC_WEBHOOK"
+MAX_REMINDER_HOURS = 168
+#: Reported once: its disappearance on the next run is not a recovery.
+ONE_SHOT = ("registration-status-change",)
 
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _MAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
@@ -73,7 +83,8 @@ def _now_stamp(now: float) -> int:
 
 
 def default_route() -> Dict[str, Any]:
-    return {"channels": ["inbox", "desktop"], "minimum": "high"}
+    # "medium" keeps what the monitor always sent to the desktop: errors and reminders.
+    return {"channels": ["inbox", "desktop"], "minimum": "medium"}
 
 
 def default_config() -> Dict[str, Any]:
@@ -93,10 +104,19 @@ def default_config() -> Dict[str, Any]:
         "routes": {},
         "quietHours": {"from": "", "to": ""},
         "digest": {"every": "immediate", "hour": 8},
+        "reminderHours": 24,
     }
 
 
-def _clean_channels(raw: Any) -> Dict[str, Dict[str, Any]]:
+def _source(value: Any, prefix: str, label: str) -> str:
+    """A secret's source name, limited to this lab's own namespace."""
+    name = str(value or prefix).strip()
+    if not re.fullmatch(re.escape(prefix) + r"[A-Z0-9_]{0,64}", name):
+        raise ChannelError(f"{label} must be a name starting with {prefix}")
+    return name
+
+
+def _clean_channels(raw: Any, check_secrets: bool = False) -> Dict[str, Dict[str, Any]]:
     if not isinstance(raw, Mapping):
         raise ChannelError("channels must be an object")
     unknown = sorted(set(raw) - {"desktop", "inbox", "email", "webhook"})
@@ -126,17 +146,19 @@ def _clean_channels(raw: Any) -> Dict[str, Dict[str, Any]]:
             if not isinstance(item.get("starttls"), bool):
                 raise ChannelError("channels.email.starttls must be true or false")
             item["username"] = str(item.get("username") or "").strip()
-            item["passwordEnv"] = str(item.get("passwordEnv") or vault.DEFAULT_SMTP).strip()
+            item["passwordEnv"] = _source(item.get("passwordEnv") or vault.DEFAULT_SMTP, SMTP_PREFIX,
+                                          "channels.email.passwordEnv")
             if item["enabled"] and not (item["to"] and item["host"]):
                 raise ChannelError("enable e-mail only with a recipient and an SMTP host")
-            if item["enabled"] and not item["starttls"]:
+            if not item["starttls"]:
                 raise ChannelError("e-mail needs STARTTLS; a plaintext SMTP login is refused")
         if name == "webhook":
             item["format"] = str(item.get("format") or "slack")
             if item["format"] not in WEBHOOK_FORMATS:
                 raise ChannelError(f"channels.webhook.format must be one of {', '.join(WEBHOOK_FORMATS)}")
-            item["urlEnv"] = str(item.get("urlEnv") or vault.DEFAULT_WEBHOOK).strip()
-            if item["enabled"] and not vault.configured(item["urlEnv"]):
+            item["urlEnv"] = _source(item.get("urlEnv") or vault.DEFAULT_WEBHOOK, WEBHOOK_PREFIX,
+                                     "channels.webhook.urlEnv")
+            if check_secrets and item["enabled"] and not vault.configured(item["urlEnv"]):
                 raise ChannelError("the webhook URL is not configured; put it in the named secret")
         cleaned[name] = item
     return cleaned
@@ -165,17 +187,18 @@ def _clean_route(raw: Any, label: str) -> Dict[str, Any]:
     return {"channels": cleaned, "minimum": minimum}
 
 
-def validate_config(raw: Any) -> Dict[str, Any]:
+def validate_config(raw: Any, check_secrets: bool = False) -> Dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise ChannelError("config must be an object")
-    unknown = sorted(set(raw) - {"version", "enabled", "channels", "route", "routes", "quietHours", "digest"})
+    unknown = sorted(set(raw) - {"version", "enabled", "channels", "route", "routes", "quietHours", "digest",
+                                 "reminderHours"})
     if unknown:
         raise ChannelError(f"unknown key(s): {', '.join(unknown)}")
     base = default_config()
     if "enabled" in raw and not isinstance(raw["enabled"], bool):
         raise ChannelError("enabled must be true or false")
     config = {"version": VERSION, "enabled": bool(raw.get("enabled", base["enabled"])),
-              "channels": _clean_channels(raw.get("channels", base["channels"])),
+              "channels": _clean_channels(raw.get("channels", base["channels"]), check_secrets),
               "route": _clean_route(raw.get("route", base["route"]), "route")}
     routes = raw.get("routes") or {}
     if not isinstance(routes, Mapping) or len(routes) > 200:
@@ -202,6 +225,10 @@ def validate_config(raw: Any) -> Dict[str, Any]:
     if isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23:
         raise ChannelError("digest.hour must be 0-23")
     config["digest"] = {"every": every, "hour": hour}
+    reminder = raw.get("reminderHours", base["reminderHours"])
+    if isinstance(reminder, bool) or not isinstance(reminder, int) or not 0 <= reminder <= MAX_REMINDER_HOURS:
+        raise ChannelError(f"reminderHours must be 0-{MAX_REMINDER_HOURS} (0 turns reminders off)")
+    config["reminderHours"] = reminder
     return config
 
 
@@ -246,14 +273,24 @@ def load_config(root: Optional[str] = None) -> Dict[str, Any]:
 
 
 def save_config(raw: Any, root: Optional[str] = None, merge: bool = False) -> Dict[str, Any]:
+    """Validate and store a config. ``merge`` keeps every key the change leaves out."""
     if merge and isinstance(raw, Mapping):
-        current = load_config(root)["config"]
+        loaded = load_config(root)
+        if loaded.get("configError"):
+            raise ChannelError(f"{loaded['configError']} Fix {config_path(root)} or replace the whole config.")
+        current = loaded["config"]
         channels = {name: dict(entry) for name, entry in (current.get("channels") or {}).items()}
-        for name, entry in (raw.get("channels") or {}).items():
-            if isinstance(entry, Mapping):
-                channels[str(name)] = {**channels.get(str(name), {}), **dict(entry)}
-        raw = {**raw, "channels": channels}
-    config = validate_config(raw)
+        changed = raw.get("channels") or {}
+        if not isinstance(changed, Mapping):
+            raise ChannelError("channels must be an object")
+        for name, entry in changed.items():
+            if not isinstance(entry, Mapping):
+                raise ChannelError(f"channels.{name} must be an object")
+            # The public view adds ``secretConfigured``; saving it back is not a change.
+            channels[str(name)] = {**channels.get(str(name), {}),
+                                   **{key: value for key, value in entry.items() if key != "secretConfigured"}}
+        raw = {**current, **raw, "channels": channels}
+    config = validate_config(raw, check_secrets=True)
     _atomic(config_path(root), config)
     return {"config": config, "configError": None}
 
@@ -284,8 +321,18 @@ def load_inbox(root: Optional[str] = None) -> Dict[str, Any]:
 
 def _save_inbox(payload: Mapping[str, Any], root: Optional[str] = None) -> None:
     items = list(payload.get("items") or [])
-    _atomic(inbox_path(root), {"version": VERSION, "items": items[-MAX_ITEMS:],
+    _atomic(inbox_path(root), {"version": VERSION, "items": _trim(items),
                                "state": dict(payload.get("state") or {})})
+
+
+def _trim(items: List[Any]) -> List[Any]:
+    """At most :data:`MAX_ITEMS`, dropping the oldest resolved items first."""
+    excess = len(items) - MAX_ITEMS
+    if excess <= 0:
+        return list(items)
+    resolved = [index for index, item in enumerate(items) if item.get("status") == "resolved"][:excess]
+    kept = [item for index, item in enumerate(items) if index not in set(resolved)]
+    return kept[-MAX_ITEMS:]
 
 
 # ── routing, quiet hours and digests (pure) ─────────────────────────────────
@@ -361,34 +408,41 @@ def open_items(inbox: Mapping[str, Any], now: float) -> List[Dict[str, Any]]:
             if isinstance(item, Mapping) and effective_status(item, now) in ("open", "snoozed")]
 
 
-def _append(inbox: Dict[str, Any], item: Dict[str, Any]) -> None:
-    items = [entry for entry in inbox.get("items") or [] if isinstance(entry, Mapping)]
-    items.append(item)
-    inbox["items"] = items[-MAX_ITEMS:]
+def signal_key(event: Mapping[str, Any]) -> str:
+    """What makes two events the same problem.
+
+    Portfolio signals carry their own key. The monitor's events do not, so theirs
+    is derived: one open warning and one scan error per target, one scope notice.
+    """
+    signal = str(event.get("signal") or "")
+    if signal:
+        return signal
+    kind = str(event.get("kind") or "")
+    if kind.startswith("scope-"):
+        return "scope"
+    prefix = "scan-error" if kind == "error" else "monitor"
+    return f"{prefix}|{event.get('target') or ''}"
 
 
 def _resolve_signal(inbox: Dict[str, Any], signal: str, now: float) -> int:
-    """Close the open items for one signal; returns how many were resolved."""
+    """Close the unresolved items for one signal; returns how many were resolved."""
     closed = 0
     for item in inbox.get("items") or []:
         if not isinstance(item, dict) or item.get("signal") != signal:
             continue
-        if str(item.get("status")) in ("resolved",):
+        if str(item.get("status")) == "resolved":
             continue
         item["status"] = "resolved"
         item["resolvedAt"] = int(now)
+        item.pop("pending", None)
         closed += 1
     return closed
 
 
-def _lifecycle(inbox: Dict[str, Any], event: Mapping[str, Any], now: float) -> Optional[Dict[str, Any]]:
-    """The open item an update belongs to (same signal), if any."""
-    signal = str(event.get("signal") or "")
-    if not signal:
-        return None
+def _lifecycle(inbox: Dict[str, Any], signal: str) -> Optional[Dict[str, Any]]:
+    """The unresolved item an update belongs to (same signal), if any."""
     for item in reversed(inbox.get("items") or []):
-        if isinstance(item, dict) and item.get("signal") == signal and \
-                effective_status(item, now) in ("open", "snoozed"):
+        if isinstance(item, dict) and item.get("signal") == signal and str(item.get("status")) != "resolved":
             return item
     return None
 
@@ -429,34 +483,50 @@ def send_email(events: Sequence[Mapping[str, Any]], channel: Mapping[str, Any],
     return {"status": "sent", "reason": ""}
 
 
-def _check_webhook(url: str) -> str:
-    """The webhook URL is user-supplied, so it gets the same care as a target."""
-    parts = urllib.parse.urlsplit(str(url or ""))
+def _check_webhook(url: str, resolve: Callable = socket.getaddrinfo) -> str:
+    """The webhook URL is user-supplied: HTTPS on 443, to a public address only."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+        port = parts.port
+    except ValueError:
+        return "the webhook URL is not valid"
     if parts.scheme != "https":
         return "the webhook URL must use https"
     if parts.username or parts.password:
         return "the webhook URL cannot carry credentials"
-    host = (parts.hostname or "").lower()
-    if not host or part_is_ip(host) or host in ("localhost",) or host.endswith(".local"):
+    host = (parts.hostname or "").lower().rstrip(".")
+    labels = host.split(".")
+    if len(labels) < 2 or not re.search(r"[a-z]", labels[-1]) or labels[-1] in ("local", "localhost", "internal"):
         return "the webhook URL must name a public host"
-    if parts.port not in (None, 443):
+    if port not in (None, 443):
         return "the webhook URL must use port 443"
+    try:
+        addresses = [ipaddress.ip_address(str(entry[4][0]).split("%")[0])
+                     for entry in resolve(host, 443, type=socket.SOCK_STREAM)]
+    except (OSError, ValueError):
+        return "the webhook host could not be resolved"
+    if not addresses or not all(address.is_global for address in addresses):
+        return "the webhook URL must name a public host"
     return ""
 
 
-def part_is_ip(host: str) -> bool:
-    parts = host.split(".")
-    if len(parts) == 4 and all(part.isdigit() and 0 <= int(part) <= 255 for part in parts):
-        return True
-    return ":" in host
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would move the message to an address nobody checked."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _post(request: urllib.request.Request):
+    return urllib.request.build_opener(_NoRedirect).open(request, timeout=10)
 
 
 def send_webhook(events: Sequence[Mapping[str, Any]], channel: Mapping[str, Any],
-                 now: float) -> Dict[str, str]:
+                 now: float, resolve: Callable = socket.getaddrinfo, post: Callable = _post) -> Dict[str, str]:
     url = vault.read(str(channel.get("urlEnv") or vault.DEFAULT_WEBHOOK))
     if not url:
         return {"status": "failed", "reason": "the webhook URL is not configured"}
-    problem = _check_webhook(url)
+    problem = _check_webhook(url, resolve)
     if problem:
         return {"status": "failed", "reason": problem}
     text = _summary(events)
@@ -471,11 +541,13 @@ def send_webhook(events: Sequence[Mapping[str, Any]], channel: Mapping[str, Any]
     request = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
                                      headers={"Content-Type": "application/json"}, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with post(request) as response:
             response.read(2048)
-            if response.status >= 400:
+            if response.status >= 300:
                 return {"status": "failed", "reason": f"the webhook answered HTTP {response.status}"}
-    except (OSError, urllib.error.URLError) as exc:
+    except urllib.error.HTTPError as exc:
+        return {"status": "failed", "reason": f"the webhook answered HTTP {exc.code}"}
+    except (OSError, ValueError) as exc:
         return {"status": "failed", "reason": f"the webhook failed: {type(exc).__name__}"}
     return {"status": "sent", "reason": ""}
 
@@ -498,14 +570,93 @@ DEFAULT_SENDERS: Dict[str, Callable] = {"desktop": send_desktop, "email": send_e
 
 # ── delivery ────────────────────────────────────────────────────────────────
 
+def _rank(severity: str) -> int:
+    """Lower is worse; an unknown severity counts as the mildest."""
+    return SEVERITIES.index(severity) if severity in SEVERITIES else len(SEVERITIES)
+
+
+def _actionable(event: Mapping[str, Any]) -> bool:
+    kind = str(event.get("kind") or "")
+    # A signal at the mildest step is "info": it belongs in the inbox all the same.
+    return kind in NOTIFIABLE or (kind == "info" and bool(event.get("signal")))
+
+
+def _record(inbox: Dict[str, Any], event: Mapping[str, Any], now: float) -> tuple:
+    """Merge one event into the inbox: ``(item, is_new, should_tell)``."""
+    kind = str(event.get("kind") or "")
+    key = signal_key(event)
+    explicit = str(event.get("severity") or "").lower() in SEVERITIES
+    severity = severity_of(event)
+    item = _lifecycle(inbox, key)
+    if item is None:
+        item = {"id": _item_id(now, event, len(inbox["items"])), "at": _now_stamp(now), "lastAt": _now_stamp(now),
+                "kind": kind, "severity": severity, "target": str(event.get("target") or ""),
+                "message": str(event.get("message") or "")[:MAX_MESSAGE], "signal": key, "status": "open",
+                "acknowledgedAt": 0, "snoozedUntil": 0, "resolvedAt": 0, "escalations": 0, "remindedAt": 0}
+        inbox["items"].append(item)
+        return item, True, True
+    stored = str(item.get("severity") or "info")
+    # The monitor's reminder and escalation carry no severity of their own, so they
+    # never make an item milder than it already is.
+    if not explicit and _rank(stored) < _rank(severity):
+        severity = stored
+    worse = _rank(severity) < _rank(stored) or kind == "escalated"
+    item.update({"lastAt": _now_stamp(now), "severity": severity,
+                 "message": str(event.get("message") or "")[:MAX_MESSAGE]})
+    if kind != "reminder":
+        item["kind"] = kind
+    if worse:
+        item["escalations"] = int(item.get("escalations") or 0) + 1
+        item.update({"status": "open", "snoozedUntil": 0, "untilResolved": False, "acknowledgedAt": 0})
+        return item, False, True
+    if kind == "reminder":
+        item["remindedAt"] = _now_stamp(now)
+    return item, False, effective_status(item, now) == "open" and kind in ("reminder", "scope-expiring",
+                                                                           "scope-expired", "error")
+
+
+def _event_of(item: Mapping[str, Any], kind: str = "") -> Dict[str, Any]:
+    return {"at": int(item.get("lastAt") or item.get("at") or 0),
+            "kind": kind or str(item.get("kind") or "warning"), "target": str(item.get("target") or ""),
+            "message": str(item.get("message") or ""), "signal": str(item.get("signal") or ""),
+            "severity": str(item.get("severity") or "high")}
+
+
+def _reminders(inbox: Mapping[str, Any], settings: Mapping[str, Any], now: float) -> List[Dict[str, Any]]:
+    """Open items nobody has handled for a whole reminder period.
+
+    The monitor reminds about its own warnings, so only portfolio signals and
+    other keyed events are repeated here.
+    """
+    hours = int(settings.get("reminderHours") or 0)
+    found: List[Dict[str, Any]] = []
+    if not hours:
+        return found
+    for item in inbox.get("items") or []:
+        key = str(item.get("signal") or "")
+        if effective_status(item, now) != "open" or item.get("pending") or key == "scope":
+            continue
+        if key.startswith(("monitor|", "scan-error|")) or key.split("|")[0] in ONE_SHOT:
+            continue
+        route = route_for(settings, str(item.get("target") or ""))
+        if not at_least(str(item.get("severity") or "info"), str(route.get("minimum") or "high")):
+            continue
+        told = max(float(item.get("at") or 0), float(item.get("lastAt") or 0), float(item.get("remindedAt") or 0))
+        if now - told >= hours * 3600:
+            found.append(item)
+    return found
+
+
 def deliver(events: Sequence[Mapping[str, Any]], config: Optional[Mapping[str, Any]] = None,
             root: Optional[str] = None, now: Optional[float] = None,
             senders: Optional[Mapping[str, Callable]] = None,
             local: Optional[Callable[[float], datetime]] = None) -> Dict[str, Any]:
     """Store every actionable event, then send what routing allows right now.
 
-    Returns ``{"stored": n, "delivered": {channel: result}, "held": n, "resolved": n}``
-    and never raises: a channel that fails reports why and the inbox copy stays.
+    Called with no events it releases held items and sends due reminders. Returns
+    ``{"stored": n, "delivered": {channel: result}, "held": n, "resolved": n}``. A
+    channel that fails reports why and the inbox copy stays. A damaged config or
+    inbox raises :class:`ChannelError` and is left untouched.
     """
     moment = time.time() if now is None else float(now)
     loaded = load_config(root) if config is None else {"config": validate_config(config), "configError": None}
@@ -515,108 +666,84 @@ def deliver(events: Sequence[Mapping[str, Any]], config: Optional[Mapping[str, A
     inbox = load_inbox(root)
     if inbox.get("configError"):
         raise ChannelError(f"{inbox['configError']} Fix {inbox_path(root)} before notifying.")
+    before = json.dumps(inbox, sort_keys=True)
     senders = {**DEFAULT_SENDERS, **dict(senders or {})}
-    stored = 0
-    resolved = 0
-    results: Dict[str, Any] = {}
-    ready: List[Dict[str, Any]] = []
+    quiet_now = quiet(settings.get("quietHours") or {}, moment, local)
+    daily = str((settings.get("digest") or {}).get("every")) == "daily"
+    digesting = daily and digest_due(settings, moment, inbox.get("state") or {}, local)
+    holding = quiet_now or daily
+    stored = resolved = 0
+    ready: Dict[str, Dict[str, Any]] = {}
+
+    def queue(item: Dict[str, Any], event: Mapping[str, Any]) -> None:
+        severity = str(item.get("severity") or "info")
+        if holding and not _is_critical(severity):
+            item["pending"] = True
+            return
+        item.pop("pending", None)
+        ready[str(item["id"])] = {**dict(event), "severity": severity}
+
     for event in events or []:
         kind = str(event.get("kind") or "")
         if kind == "recovered":
-            resolved += _resolve_signal(inbox, str(event.get("signal") or ""), moment)
+            signal = str(event.get("signal") or "")
+            keys = [signal] if signal else [f"monitor|{event.get('target') or ''}",
+                                            f"scan-error|{event.get('target') or ''}"]
+            if signal.split("|")[0] not in ONE_SHOT:
+                resolved += sum(_resolve_signal(inbox, key, moment) for key in keys)
             continue
-        if kind not in NOTIFIABLE:
+        if not _actionable(event):
             continue
-        severity = severity_of(event)
-        host = str(event.get("target") or "")
-        route = route_for(settings, host)
-        if not at_least(severity, str(route.get("minimum") or "high")):
-            continue
-        item = _lifecycle(inbox, event, moment)
-        if item is not None and kind in ("warning", "critical", "escalated", "reminder"):
-            item["escalations"] = int(item.get("escalations") or 0) + (1 if kind in ("escalated", "critical") else 0)
-            item["lastAt"] = _now_stamp(moment)
-            item["severity"] = severity
-            item["message"] = str(event.get("message") or "")[:MAX_MESSAGE]
-            if kind == "reminder":
-                item["remindedAt"] = _now_stamp(moment)
-            ready.append(event)
-            continue
-        record = {"id": _item_id(moment, event, len(inbox["items"])), "at": _now_stamp(moment),
-                  "kind": kind, "severity": severity, "target": host,
-                  "message": str(event.get("message") or "")[:MAX_MESSAGE],
-                  "signal": str(event.get("signal") or ""), "status": "open",
-                  "acknowledgedAt": 0, "snoozedUntil": 0, "resolvedAt": 0,
-                  "escalations": 0, "remindedAt": 0,
-                  "channels": list(route.get("channels") or [])}
-        _append(inbox, record)
-        stored += 1
-        if not _is_critical(severity) and (quiet(settings.get("quietHours") or {}, moment, local)
-                                           or str((settings.get("digest") or {}).get("every")) == "daily"):
-            record["pending"] = True
-            continue
-        ready.append(event)
-    # A pending item is released outside quiet hours, and a digest is one message.
-    pending = [item for item in inbox.get("items") or []
-               if isinstance(item, dict) and item.get("pending") and effective_status(item, moment) in ("open", "snoozed")]
-    digesting = digest_due(settings, moment, inbox.get("state") or {}, local)
-    daily = str((settings.get("digest") or {}).get("every")) == "daily"
-    if pending and not quiet(settings.get("quietHours") or {}, moment, local) and (not daily or digesting):
-        for event in _pending_events(pending):
-            if event.get("kind") in NOTIFIABLE:
-                ready.append(event)
-        for item in pending:
-            item.pop("pending", None)
-    if not settings.get("enabled") or not ready:
+        item, is_new, tell = _record(inbox, event, moment)
+        stored += 1 if is_new else 0
+        if tell:
+            queue(item, event)
+    for item in _reminders(inbox, settings, moment):
+        item["remindedAt"] = int(moment)
+        queue(item, _event_of(item, "reminder"))
+    # Held items leave outside quiet hours; under a daily digest, only at its hour.
+    if not quiet_now and (not daily or digesting):
+        for item in inbox.get("items") or []:
+            if item.get("pending") and effective_status(item, moment) == "open":
+                item.pop("pending", None)
+                ready[str(item["id"])] = _event_of(item)
+        if digesting:
+            inbox.setdefault("state", {}).update({"lastDigest": int(moment),
+                                                  "lastDigestDay": _day(moment, local)})
+    inbox["items"] = _trim(inbox["items"])
+    held = sum(1 for item in inbox["items"] if item.get("pending"))
+    # Saved before anything is sent: a slow server never overwrites a person's
+    # acknowledgement made while it was answering.
+    if json.dumps(inbox, sort_keys=True) != before:
         _save_inbox(inbox, root)
-        return {"stored": stored, "delivered": results, "held": len(pending), "resolved": resolved,
-                "configError": loaded.get("configError") or ""}
-    forced: Dict[str, Any] = {}
-    for name in CHANNELS:
-        channel = (settings.get("channels") or {}).get(name) or {}
-        if not channel.get("enabled"):
-            continue
-        chosen = [event for event in ready if name in (route_for(settings, str(event.get("target") or ""))
-                                                       .get("channels") or [])]
-        if name in ("email", "webhook"):
-            chosen = [event for event in chosen if at_least(severity_of(event), str(channel.get("minimum") or "high"))]
-        critical = [event for event in chosen if _is_critical(severity_of(event))]
-        ordinary = [event for event in chosen if not _is_critical(severity_of(event))]
-        if not critical:
-            if quiet(settings.get("quietHours") or {}, moment, local):
+    results: Dict[str, Any] = {}
+    if settings.get("enabled"):
+        for name in CHANNELS:
+            channel = (settings.get("channels") or {}).get(name) or {}
+            if not channel.get("enabled"):
                 continue
-            if str((settings.get("digest") or {}).get("every")) == "daily" and not digesting:
+            batch = []
+            for event in ready.values():
+                route = route_for(settings, str(event.get("target") or ""))
+                if name not in (route.get("channels") or []):
+                    continue
+                if not at_least(severity_of(event), str(route.get("minimum") or "high")):
+                    continue
+                if name in ("email", "webhook") and not at_least(severity_of(event),
+                                                                 str(channel.get("minimum") or "high")):
+                    continue
+                batch.append(event)
+            if not batch:
                 continue
-        batch = critical + (ordinary if digesting or not critical else [])
-        if not batch:
-            continue
-        try:
-            results[name] = senders[name](batch, channel, moment)
-        except Exception as exc:  # a channel can never break the tick
-            results[name] = {"status": "failed", "reason": type(exc).__name__}
-        forced[name] = results[name]
-    state = inbox.setdefault("state", {})
-    if digesting and any(name in ("desktop", "email", "webhook") for name in results):
-        state["lastDigest"] = int(moment)
-        state["lastDigestDay"] = _day(moment, local)
-    _save_inbox(inbox, root)
-    return {"stored": stored, "delivered": results, "held": 0, "resolved": resolved,
-            "configError": loaded.get("configError") or ""}
+            try:
+                results[name] = senders[name](batch, channel, moment)
+            except Exception as exc:  # a channel can never break the tick
+                results[name] = {"status": "failed", "reason": type(exc).__name__}
+    return {"stored": stored, "delivered": results, "held": held, "resolved": resolved, "configError": ""}
 
 
 def _is_critical(severity: str) -> bool:
     return severity == "critical"
-
-
-def _pending_events(items: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    events = []
-    for item in items:
-        events.append({"at": int(item.get("at") or 0), "kind": str(item.get("kind") or "warning"),
-                       "target": str(item.get("target") or ""),
-                       "message": str(item.get("message") or ""),
-                       "signal": str(item.get("signal") or ""),
-                       "severity": str(item.get("severity") or "high")})
-    return events
 
 
 # ── lifecycle ───────────────────────────────────────────────────────────────
@@ -650,6 +777,8 @@ def snooze(root: Optional[str], item_id: str, days: int = 0, until_resolved: boo
     for item in inbox.get("items") or []:
         if not isinstance(item, dict) or item.get("id") != item_id:
             continue
+        if item.get("status") == "resolved":
+            raise ChannelError(f"{item_id} is already resolved")
         item["status"] = "snoozed"
         item["untilResolved"] = bool(until_resolved)
         item["snoozedUntil"] = 0 if until_resolved else int(moment + days * 86400)
@@ -737,7 +866,7 @@ def test_channel(name: str, root: Optional[str] = None, now: Optional[float] = N
     return {"channel": name, **result}
 
 
-__all__ = ["CHANNELS", "CONFIG_STORE", "ChannelError", "DEFAULT_SENDERS", "INBOX_STORE", "KIND_SEVERITY",
+__all__ = ["CHANNELS", "CONFIG_STORE", "ChannelError", "DEFAULT_SENDERS", "INBOX_STORE", "KIND_SEVERITY", "SMTP_PREFIX", "WEBHOOK_PREFIX", "signal_key",
            "MAX_ITEMS", "NOTIFIABLE", "SEVERITIES", "acknowledge", "at_least", "config_path",
            "default_config", "deliver", "digest_due", "effective_status", "inbox_path", "inbox_view",
            "load_config", "load_inbox", "open_items", "public_view", "quiet", "resolve", "route_for",
