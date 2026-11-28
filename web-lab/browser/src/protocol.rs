@@ -151,18 +151,16 @@ pub fn parse_route(method: &str, path: &str) -> Route {
             .parse()
             .map(|id| Route::WindowDelete { id })
             .unwrap_or(Route::Unknown),
-        ("POST", ["api", "web", "windows", id, "viewport"]) => {
-            id.parse()
-                .ok()
-                .map(|id| Route::WindowViewport { id })
-                .unwrap_or(Route::Unknown)
-        }
-        ("GET", ["api", "web", "windows", id, "screenshot"]) => {
-            id.parse()
-                .ok()
-                .map(|id| Route::WindowScreenshot { id })
-                .unwrap_or(Route::Unknown)
-        }
+        ("POST", ["api", "web", "windows", id, "viewport"]) => id
+            .parse()
+            .ok()
+            .map(|id| Route::WindowViewport { id })
+            .unwrap_or(Route::Unknown),
+        ("GET", ["api", "web", "windows", id, "screenshot"]) => id
+            .parse()
+            .ok()
+            .map(|id| Route::WindowScreenshot { id })
+            .unwrap_or(Route::Unknown),
         ("POST", ["api", "web", "windows", id, action]) => {
             let Some(id) = id.parse().ok() else {
                 return Route::Unknown;
@@ -286,22 +284,34 @@ mod tests {
 
     #[test]
     fn viewport_requests_resolve_labels_and_sizes() {
-        let (label, width, height) =
-            ViewportRequest::default().resolve().unwrap();
-        assert_eq!((label.as_str(), width, height), ("responsive", 1024.0, 720.0));
-        let (label, width, height) =
-            ViewportRequest { viewport: Some(Viewport::Mobile), width: None, height: None }
-                .resolve()
-                .unwrap();
+        let (label, width, height) = ViewportRequest::default().resolve().unwrap();
+        assert_eq!(
+            (label.as_str(), width, height),
+            ("responsive", 1024.0, 720.0)
+        );
+        let (label, width, height) = ViewportRequest {
+            viewport: Some(Viewport::Mobile),
+            width: None,
+            height: None,
+        }
+        .resolve()
+        .unwrap();
         assert_eq!((label.as_str(), width, height), ("mobile", 390.0, 844.0));
-        let (label, width, height) =
-            ViewportRequest { viewport: None, width: Some(10_000), height: Some(390) }
-                .resolve()
-                .unwrap();
+        let (label, width, height) = ViewportRequest {
+            viewport: None,
+            width: Some(10_000),
+            height: Some(390),
+        }
+        .resolve()
+        .unwrap();
         assert_eq!((label.as_str(), width, height), ("custom", 4000.0, 390.0));
-        let error = ViewportRequest { viewport: None, width: Some(390), height: None }
-            .resolve()
-            .unwrap_err();
+        let error = ViewportRequest {
+            viewport: None,
+            width: Some(390),
+            height: None,
+        }
+        .resolve()
+        .unwrap_err();
         assert_eq!(error, "resize needs both width and height");
     }
 }

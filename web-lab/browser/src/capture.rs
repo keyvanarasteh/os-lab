@@ -102,15 +102,29 @@ pub mod active {
 
     /// Standard base64 (RFC 4648, padded) so the crate needs no new dependency.
     fn base64_encode(bytes: &[u8]) -> String {
-        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
         for chunk in bytes.chunks(3) {
-            let bytes = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-            let word = (u32::from(bytes[0]) << 16) | (u32::from(bytes[1]) << 8) | u32::from(bytes[2]);
+            let bytes = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
+            let word =
+                (u32::from(bytes[0]) << 16) | (u32::from(bytes[1]) << 8) | u32::from(bytes[2]);
             encoded.push(ALPHABET[(word >> 18) as usize & 63] as char);
             encoded.push(ALPHABET[(word >> 12) as usize & 63] as char);
-            encoded.push(if chunk.len() > 1 { ALPHABET[(word >> 6) as usize & 63] as char } else { '=' });
-            encoded.push(if chunk.len() > 2 { ALPHABET[word as usize & 63] as char } else { '=' });
+            encoded.push(if chunk.len() > 1 {
+                ALPHABET[(word >> 6) as usize & 63] as char
+            } else {
+                '='
+            });
+            encoded.push(if chunk.len() > 2 {
+                ALPHABET[word as usize & 63] as char
+            } else {
+                '='
+            });
         }
         encoded
     }
@@ -153,8 +167,8 @@ pub mod active {
     }
 }
 
-pub use active::CaptureSlot;
 #[cfg(target_os = "macos")]
 pub use active::begin_webview_jpeg;
 #[cfg(not(target_os = "macos"))]
 pub use active::begin_webview_jpeg;
+pub use active::CaptureSlot;

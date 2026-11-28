@@ -8,6 +8,7 @@
 //!   weblab version              print the version
 
 mod app;
+mod auth;
 mod bootstrap;
 mod capture;
 mod protocol;
@@ -58,14 +59,10 @@ fn main() -> ExitCode {
                 eprintln!("weblab: open needs a URL");
                 return ExitCode::from(2);
             };
-            command_running_engine(
-                port,
-                "/api/web/windows",
-                &format!(r#"{{"url":"{url}"}}"#),
-                "open",
-            )
+            let body = serde_json::json!({ "url": url }).to_string();
+            command_running_engine(port, "/api/web/windows", Some(&body), "open")
         }
-        "health" => command_running_engine(port, "/healthz", "", "health"),
+        "health" => command_running_engine(port, "/healthz", None, "health"),
         "version" | "--version" => {
             println!("weblab {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
@@ -90,7 +87,8 @@ fn serve(port: u16) -> ExitCode {
     // The control API lives on a worker thread; every webview is created and used
     // on the main thread inside the event loop, connected through the proxy.
     let server_state = Arc::clone(&state);
-    std::thread::spawn(move || server::serve(port, server_state, proxy));
+    let token_path = auth::token_path(&data_root, port);
+    std::thread::spawn(move || server::serve(port, server_state, proxy, &token_path));
 
     println!(
         "weblab {} engine on http://127.0.0.1:{port} (data: {})",
@@ -113,26 +111,40 @@ fn serve(port: u16) -> ExitCode {
     })
 }
 
-fn command_running_engine(port: u16, path: &str, body: &str, label: &str) -> ExitCode {
+fn command_running_engine(port: u16, path: &str, body: Option<&str>, label: &str) -> ExitCode {
+    // Absent when no engine has run from this data directory; the engine then answers 401.
+    let token = std::fs::read_to_string(auth::token_path(&data_root(), port)).unwrap_or_default();
     let address = format!("http://127.0.0.1:{port}{path}");
-    let client = match minimal_post(&address, body) {
-        Ok(response) => response,
+    let (status, response) = match minimal_request(&address, body, token.trim()) {
+        Ok(answer) => answer,
         Err(error) => {
             eprintln!("weblab: engine not reachable on 127.0.0.1:{port} ({error})");
             eprintln!("weblab: start it first with `weblab serve` or `./labctl web setup && ./labctl web up`");
             return ExitCode::FAILURE;
         }
     };
-    println!("{label}: {client}");
+    if status != 200 {
+        eprintln!("weblab: {label} failed with HTTP {status}: {response}");
+        return ExitCode::FAILURE;
+    }
+    println!("{label}: {response}");
     ExitCode::SUCCESS
 }
 
-/// Std-only JSON POST so the CLI subcommands avoid an HTTP client dependency.
-fn minimal_post(address: &str, body: &str) -> Result<String, String> {
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", address_port(address)?))
-        .map_err(|error| error.to_string())?;
+/// Std-only JSON request (POST with a body, GET without) so the CLI subcommands avoid
+/// an HTTP client dependency. Returns the status code and the response body.
+fn minimal_request(
+    address: &str,
+    body: Option<&str>,
+    token: &str,
+) -> Result<(u16, String), String> {
+    let port = address_port(address)?;
+    let mut stream =
+        std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|error| error.to_string())?;
+    let method = if body.is_some() { "POST" } else { "GET" };
+    let body = body.unwrap_or_default();
     let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}",
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}",
         path = address_path(address),
         length = body.len(),
     );
@@ -145,11 +157,16 @@ fn minimal_post(address: &str, body: &str) -> Result<String, String> {
     stream
         .read_to_string(&mut response)
         .map_err(|error| error.to_string())?;
-    Ok(response
-        .split("\r\n\r\n")
+    let status = response
+        .split_whitespace()
         .nth(1)
-        .unwrap_or_default()
-        .to_string())
+        .and_then(|code| code.parse().ok())
+        .ok_or_else(|| "the engine sent no HTTP status".to_string())?;
+    let payload = response
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body.to_string())
+        .unwrap_or_default();
+    Ok((status, payload))
 }
 
 fn address_port(address: &str) -> Result<u16, String> {

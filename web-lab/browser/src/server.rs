@@ -3,6 +3,7 @@
 //! thread. Binds to 127.0.0.1 only — the console is the single client.
 
 use std::io::Read;
+use std::path::Path;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,6 +13,7 @@ use tao::event_loop::EventLoopProxy;
 use tiny_http::{Header, Method, Response, Server};
 
 use crate::app::UserEvent;
+use crate::auth::{self, RequestHeaders};
 use crate::protocol::{
     normalize_url, parse_route, EvalRequest, InjectionRequest, NavigateRequest, OpenWindowRequest,
     ProfileRequest, Route, ViewportRequest, WindowAction,
@@ -58,7 +60,12 @@ impl ApiError {
 }
 
 /// Blocks serving control requests until the process exits. Run on a worker thread.
-pub fn serve(port: u16, state: Arc<Mutex<SharedState>>, proxy: EventLoopProxy<UserEvent>) {
+pub fn serve(
+    port: u16,
+    state: Arc<Mutex<SharedState>>,
+    proxy: EventLoopProxy<UserEvent>,
+    token_path: &Path,
+) {
     let address = format!("127.0.0.1:{port}");
     let server = match Server::http(&address) {
         Ok(server) => server,
@@ -67,19 +74,56 @@ pub fn serve(port: u16, state: Arc<Mutex<SharedState>>, proxy: EventLoopProxy<Us
             std::process::exit(1);
         }
     };
+    // Written only after the bind succeeded, so a second engine that loses the port
+    // cannot replace the running engine's token.
+    let token = match auth::generate_token().and_then(|token| {
+        auth::write_token(token_path, &token)
+            .map(|()| token)
+            .map_err(|error| format!("cannot write {}: {error}", token_path.display()))
+    }) {
+        Ok(token) => token,
+        Err(error) => {
+            eprintln!("weblab: {error}");
+            std::process::exit(1);
+        }
+    };
     for mut request in server.incoming_requests() {
         let method = request.method().clone();
         let raw_url = request.url().to_string();
         let (path, query) = split_query(&raw_url);
-        let mut body = String::new();
-        let _ = request
-            .as_reader()
-            .take(MAX_BODY_BYTES as u64)
-            .read_to_string(&mut body);
+        let header = |name: &'static str| {
+            request
+                .headers()
+                .iter()
+                .find(|header| header.field.equiv(name))
+                .map(|header| header.value.as_str().to_string())
+        };
+        let (host, origin, authorization) =
+            (header("Host"), header("Origin"), header("Authorization"));
+        let verdict = auth::authorize(
+            path,
+            &RequestHeaders {
+                host: host.as_deref(),
+                origin: origin.as_deref(),
+                authorization: authorization.as_deref(),
+            },
+            port,
+            &token,
+        );
 
-        let (status, payload) = match handle(&method, path, query, &body, &state, &proxy) {
-            Ok(payload) => (200, payload),
-            Err(error) => (error.status, json!({ "error": error.message })),
+        let (status, payload) = match verdict {
+            Err(refusal) => (refusal.status, json!({ "error": refusal.message })),
+            Ok(()) => {
+                let mut body = String::new();
+                let _ = request
+                    .as_reader()
+                    .take(MAX_BODY_BYTES as u64)
+                    .read_to_string(&mut body);
+                match handle(&method, path, query, &body, &state, &proxy) {
+                    Ok(payload) => (200, payload),
+                    Err(error) => (error.status, json!({ "error": error.message })),
+                }
+            }
         };
         let response = Response::from_string(payload.to_string())
             .with_status_code(status)
@@ -113,6 +157,7 @@ fn handle(
             Ok(json!({
                 "ok": true,
                 "engine": "weblab",
+                "auth": true,
                 "version": env!("CARGO_PKG_VERSION"),
                 "port": state.port,
                 "windows": state.windows.len(),
@@ -212,12 +257,10 @@ fn handle(
             })?;
             // The main thread fills the slot and pings exactly once, whether the
             // capture succeeded or not; this thread only waits.
-            receiver
-                .recv_timeout(REPLY_TIMEOUT)
-                .map_err(|_| ApiError {
-                    status: 503,
-                    message: "the capture did not answer in time".into(),
-                })?;
+            receiver.recv_timeout(REPLY_TIMEOUT).map_err(|_| ApiError {
+                status: 503,
+                message: "the capture did not answer in time".into(),
+            })?;
             let outcome = slot
                 .lock()
                 .expect("capture slot poisoned")

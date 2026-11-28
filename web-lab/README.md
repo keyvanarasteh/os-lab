@@ -25,6 +25,20 @@ The Rust engine (`browser/`, crate `weblab`) hosts webview windows and exposes
 a small JSON control API (`/api/web/*`) that the console proxies. The console
 dashboard renders the workbench; the engine does the work.
 
+### Control API access
+
+A loopback port is reachable from every page open on this computer, including
+pages inside lab windows, so the engine checks each request:
+
+- `Host` must be `127.0.0.1`, `localhost` or `[::1]` with the engine's port;
+- a request with a browser `Origin` header is refused;
+- everything except `/healthz` needs `Authorization: Bearer <token>`. Each run
+  writes a new token to `storage/engine-<port>.token` (owner-only on macOS and
+  Linux). The console, `weblab open` and the Makefile read it for you.
+
+After updating os-lab, stop a running engine and run `./labctl web setup`: the
+console refuses an engine that does not require the token.
+
 ### Injection abilities
 
 | Ability | Mechanism | Notes |

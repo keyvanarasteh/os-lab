@@ -57,6 +57,18 @@ Pages deploy keep-list nor the public navigation.
 
 ## Safety stance
 
-The engine binds to loopback only, starts no privilege, and keeps captures in
+The engine binds to loopback only, starts no privilege, and checks every
+request ([[web-lab#Control API access]]). It keeps captures in
 memory (capped ring buffer, 8 KiB per string). Targets must be owned or
 explicitly authorized — the same ground rules as every lab.
+
+## Control API access
+
+Loopback is reachable by any web page on the host, so [[web-lab/browser/src/auth.rs#authorize]] checks Host, refuses browser origins and requires a per-run token.
+
+`/healthz` alone needs no token and reports `auth: true`. The token is written
+after the port is bound, to `engine-<port>.token` in the data folder (mode 0600
+on Unix). [[console/web_api.py#WebLabAPI]] presents it and refuses an engine
+that does not report `auth`, except to stop it. `cargo fmt`, clippy and the
+engine tests run in the `web-lab` workflow.
+
