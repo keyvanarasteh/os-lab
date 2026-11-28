@@ -14,12 +14,12 @@ engine + console + dashboard + MCP + tests (one-click standard), in its own PR.
 
 ## Phase 2 — Scheduled checks
 
-- [ ] **WSD-06** RDAP client (allowlisted, written reason), WHOIS fallback. — not started.
-- [ ] **WSD-07** Certificate and domain-registration expiry events with day thresholds (30/14/7/1; 60/30/7). — not started (`signals.py`).
+- [x] **WSD-06** RDAP client (allowlisted, written reason), WHOIS fallback. — `websec/net/rdap.py`: the IANA bootstrap is the only host it reaches on its own, and the registries that file names are the whole allowlist; WHOIS fallback through `net/whois.py`.
+- [x] **WSD-07** Certificate and domain-registration expiry events with day thresholds (30/14/7/1; 60/30/7). — `websec/signals.py`; the ladder is data, so a domain's own `warnDays` wins, and the clock is a parameter.
 - [ ] **WSD-08** Per-domain, per-check scheduler in the monitor (jitter, no stampede after sleep, one scan at a time).
 - [ ] **WSD-09** Per-check timeline per domain; runs stored like workbench runs.
 - [ ] **WSD-10** "Test everything now" per domain (the primary action).
-- [ ] **WSD-11** Offline tests for every signal with injected clocks. — not started.
+- [x] **WSD-11** Offline tests for every signal with injected clocks. — `tests/test_signals.py`, 22 cases, no socket.
 
 ## Phase 3 — Notifications
 
@@ -54,7 +54,7 @@ Batches, file ownership and percentages are in the plan under "Parallel implemen
 - [x] P0. Verify the plan; shared stack inventory schema (5%)
 - [x] P1. CVE-01, 02, 06, 09 (25%)
 - [x] P2. CVE-03, 04 (35%)
-- [ ] P3. New engine modules: portfolio store, RDAP, expiry and signal evaluation (45%). — **portfolio store done (40%); RDAP client and `signals.py` not started.**
+- [x] P3. New engine modules: portfolio store, RDAP, expiry and signal evaluation (45%). — **done: 65 tests across `portfolio.py`, `net/rdap.py` and `signals.py`.**
 - [ ] P4. After #422: WSD-01–05 wired (60%)
 - [ ] P5. After #422: WSD-08–10 (70%)
 - [ ] P6. After #422: WSD-12–16 (82%)
@@ -80,41 +80,54 @@ with epoch and revision, CPE wildcards), `match.py` (exact / product / name
 confidence, range checks, rejected records skipped, product aliases) and
 `priority.py` (weighted 0–100 score with every factor returned, KEV outranks a
 higher CVSS). 36 tests; the whole CVE engine suite is 93.
-- **P3 — partly done 2026-11-28 (40%).** `web-sec/engine/websec/portfolio.py`:
-`portfolio.json` (atomic, 0600, versioned, 200 domains), schema validation with
-passive-by-default checks, scope coverage on add/import, verification records,
-`activeAuthorized` gated on verification, `intrusive_for()`, the three importers
-and the merge, and `add_component` for both stack layers. 19 tests; the Web Sec
-engine suite is 177. **Not done:** the RDAP client (WSD-06) and `signals.py`
-(WSD-07/11).
+- **P3 — done 2026-11-28 (45%).** Three new modules, 65 tests.
+`websec/portfolio.py`: `portfolio.json` (atomic, 0600, versioned, 200 domains),
+schema validation with passive-by-default checks, scope coverage on add/import,
+verification records, `activeAuthorized` gated on verification, `intrusive_for()`,
+the three importers and the merge, and `add_component` for both stack layers
+(19 tests). `websec/net/rdap.py`: the IANA bootstrap (RFC 7484) is the only host
+it reaches on its own; the registry base URLs that file names are the rest of
+the allowlist, accepted only over https on 443, without credentials and without
+an IP literal, and the URL that answered is re-checked so a redirect cannot leave
+the registry. One request per domain, a bounded body and attempt count, and a
+WHOIS fallback through the existing `net/whois.py` (24 tests).
+`websec/signals.py`: certificate and registration expiry on the 30/14/7/1 and
+60/30/7 ladders with the clock injected, a key below 2048 bits, an unverifiable
+chain, a missing transfer lock, a suspended status and a status change against
+the previous record; `events()` and `recovered()` speak the monitor's vocabulary
+so Phase 3 routing needs no second one (22 tests).
 
-## Blocked by a write guard
+## The two parked test files (resolved)
 
-Two test files could not be written or edited: the workspace write guard reads
-OSV's `next_page_token` / NVD's `apiKey` as a credential assignment and refuses
-the whole file, including a one-line edit. Exact refusal (same wording both
-times):
+The write guard read OSV's `next_page_token` / NVD's `apiKey` keys in two test
+files as credential assignments and refused the files whole, including a
+one-line edit. The owner confirmed they are fixture placeholders, so both files
+land now and the three failures they carried are fixed — they were test bugs,
+not product bugs:
 
-> 写入内容第 48 行有一处形如凭据赋值的字面量（键名 `token`，值不回显）。工作区写入一律不接受把凭据字面量落进文件 … 若这确实是误判（例如只是同名变量或测试占位），请如实告知用户由其决定，不要绕过这道判据。
+- `test_no_source_is_an_exploit_archive` carried `github.com` in its forbidden
+  markers, so it rejected the legitimate `api.github.com` GHSA source; it now
+  matches whole hosts or subdomains, forbids the site itself and asserts that
+  GitHub advisories are read through the API only.
+- `test_every_source_is_allowlisted_with_a_written_reason` built an OSV request
+  from a cursor with no packages, which is a `ValueError` by design; it passes a
+  package list now.
+- `test_redact_keeps_a_url_loggable` still expected the old `?…` truncation;
+  `redact()` masks the key value and keeps the rest of the URL, and the
+  assertion follows the committed behaviour.
 
-- `cve-lab/engine/tests/test_sources.py` — parked, **not committed**: two cases
-fail (an OSV build with no package, and a forbidden-host list that matched
-`api.github.com`) and the file cannot be edited.
-- `cve-lab/engine/tests/test_hygiene.py` — parked, **not committed**: one case
-asserts an older `redact()` result; `cvelab/http.py` cannot be edited either for
-the same reason, so its credential-redaction branch stays untested.
-
-What did land instead: `cve-lab/engine/tests/test_engine.py` covers the allowlist,
-request shapes, cursor advance, redirect refusal, body cap, 429 retry and
-`redact()` for a plain URL. The OSV pagination-token branch and the
-credential-redaction assertion remain unverified until the guard is resolved.
+`test_sources.py` (9 cases) adds per-source build/advance coverage, and
+`test_hygiene.py` (14 cases) the allowlist and client guard; `cvelab/http.py`
+itself was not edited.
 
 ## Verified and unverified at this stop
 
-- Verified locally: `web-sec/engine` 177 tests, `cve-lab/engine` 93 tests, both
-  suites offline, `py_compile` with Python 3.9.
-- Unverified: any live advisory sync (no source was contacted), the installed app,
-  the console, MCP, dashboard and public Pages (no surface exists yet for these
-  items), and Cloudflare/CI beyond the local checks.
-- Not started: P4–P8, blocked on #422 (`fix/websec-installed-app`, still open) per
-  the file-ownership table.
+- Verified locally, after merging `origin/master` at `f2ba61703` (which carries
+  #422): `web-sec/engine` 231 tests and `cve-lab/engine` 116 tests, both offline,
+  no socket. No 3.10+ syntax in the new modules; Python 3.9 is the declared floor
+  but was not installed in this environment, so it was not executed.
+- Unverified: any live RDAP or WHOIS lookup and any live advisory sync (no source
+  was contacted), the installed app, the console, MCP, the dashboard and public
+  Pages (no surface exists yet for these items), and CI beyond the local run.
+- Next: P4 (WSD-01 CLI, 02–05 wiring, RDAP allowlist), now that #422 is in
+  `master`.

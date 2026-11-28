@@ -145,6 +145,36 @@ and [[console/websec_api.py#MonitorRunner]] never overlaps a workbench scan. The
 workbench shows a banner (linked to Compare runs) and a Monitor row; MCP has
 `websec_monitor`, `websec_monitor_config` and `websec_monitor_run`.
 
+## Portfolio, RDAP and signals
+
+[[web-sec/engine/websec/portfolio.py]] is the list of domains an owner is responsible for, in `web-sec/storage/portfolio.json` (atomic, 0600, versioned, at most 200).
+
+A domain is added only when the repository scope guard covers its host, and
+`activeAuthorized` can be set only after a DNS TXT or `/.well-known/` proof is
+recorded; every default is passive, and `intrusive_for()` is the one place that
+says which checks may run actively. The stack inventory is
+[[web-sec/engine/websec/inventory.py]]: detected (from a scan) and declared
+(CPE/purl) components are kept apart, in the record that CVE matching reads.
+
+[[web-sec/engine/websec/net/rdap.py]] answers "when does the registration
+expire". It reaches exactly one host on its own — `data.iana.org`, which
+publishes the RFC 7484 bootstrap — and then only the registry base URLs that
+file names, over https on 443, without credentials or an IP literal, re-checking
+the URL that answered so a redirect cannot leave the registry. One request per
+domain, a bounded body and attempt count, and a WHOIS fallback through
+[[web-sec/engine/websec/net/whois.py#query]]. Its guard is separate from the
+target scope guard because a registry endpoint is not the domain under
+assessment; the allowlist is what keeps it honest.
+
+[[web-sec/engine/websec/signals.py]] turns a stored result into a signal the
+grade does not express: certificate expiry on the 30/14/7/1 ladder, registration
+expiry on 60/30/7, a key below 2048 bits, an unverifiable chain, a missing
+transfer lock, a suspended registry status and a status change. The ladders are
+data (a domain's own `warnDays` wins) and the clock is a parameter, so
+[[web-sec/engine/tests/test_signals.py]] runs offline. `events()` and
+`recovered()` return the monitor's event shape. Nothing calls these yet: the
+scheduler, the notifications and the UI are P5–P7.
+
 ## MCP tools
 
 [[console/mcp_websec.py]] adds the Web Sec Lab to the os-lab MCP server on the same console API, engine and scope guard as the workbench.

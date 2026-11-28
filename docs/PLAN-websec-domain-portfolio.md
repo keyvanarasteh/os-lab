@@ -238,20 +238,20 @@ Lab and #423 the other labs at the same time.
 | P0 | Check this plan against current code; fix names and assumptions; define the stack inventory schema shared by WSD-03 and CVE-03 | now | 0 → 5 | done 2026-11-28 |
 | P1 | CVE-01, 02, 06, 09: `cve-lab/engine`, sources, normalised records, bounded store, offline fixtures | now | 5 → 25 | done 2026-11-28 |
 | P2 | CVE-03, 04: matching and priority as pure code over the inventory schema | now | 25 → 35 | done 2026-11-28 |
-| P3 | New engine modules only: portfolio store (WSD-01), RDAP client (WSD-06), expiry and signal evaluation (WSD-07, 11), with injected transports and clocks | now | 35 → 45 | partly: portfolio store done (40%); RDAP and signals not started |
+| P3 | New engine modules only: portfolio store (WSD-01), RDAP client (WSD-06), expiry and signal evaluation (WSD-07, 11), with injected transports and clocks | now | 35 → 45 | done 2026-11-28 |
 | P4 | Merge #422, then wire portfolio, ownership, inventory and import: WSD-01 CLI, 02–05; RDAP allowlist | after #422 | 45 → 60 | not started |
 | P5 | Scheduler, timeline, "test everything": WSD-08–10 | after #422 | 60 → 70 | not started |
 | P6 | Notifications: WSD-12–16 | after #422 | 70 → 82 | not started |
 | P7 | CVE Lab console, readiness, bundle, dashboard, warnings and MCP: CVE-05, 07, 08 | after #422 | 82 → 95 | not started |
 | P8 | `lat.md`, translations, scope entries, CI on all platforms | after #422 | 95 → 100 | not started |
 
-Progress at the 2026-11-28 stop: **40%**. #422 (`fix/websec-installed-app`) is
-still open, so no existing file under `web-sec/**`, no console or dashboard file
-and no `lat.md/web-sec.md` was touched; P4–P8 wait for it, as the ownership table
-below requires. What landed is the new-file work: the engine-only CVE Lab (P1, P2)
-and the portfolio store (P3, partly). Per-item notes, the two test files a write
-guard blocked, and what is verified and unverified are in
-[the TODO](TODO-websec-domain-portfolio.md).
+Progress at the 2026-11-28 stop: **45%**. #422 (`fix/websec-installed-app`) is
+merged into `master` (`f2ba61703`), so P4 is open: the portfolio CLI, ownership
+and inventory wiring, the import path and the RDAP allowlist entry may now touch
+existing files. What landed before that merge is the engine-only CVE Lab (P1,
+P2), the portfolio store, the RDAP client and the expiry signals (P3). Per-item
+notes, the two formerly parked test files, and what is verified and unverified
+are in [the TODO](TODO-websec-domain-portfolio.md).
 
 | Files | Rule while #422 is open |
 |-------|-------------------------|
@@ -263,4 +263,4 @@ guard blocked, and what is verified and unverified are in
 - The plan's principles stay: scope and ownership first, passive by default, defensive
   only, secrets never in the repository or JSON stores.
 - New sources are advisory APIs only. Tests use fixtures and no network.
-- Do not mark the PR ready before #422 is merged into this branch.
+- #422 is merged; the PR is marked ready once P4–P8 checks pass.
