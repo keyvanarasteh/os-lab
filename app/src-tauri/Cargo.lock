@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "os-lab-app"
-version = "0.4.15"
+version = "0.4.16"
 dependencies = [
  "drag",
  "serde",
