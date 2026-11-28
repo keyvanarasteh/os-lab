@@ -100,6 +100,21 @@ and the release workflows build installers on pull requests only when packaging
 inputs change. [[scripts/hooks/pre-push]] runs the quick changed suites before a
 push; `OSLAB_SKIP_PREPUSH=1` skips it.
 
+Local `npm run check` typecheck can fail on Vite `ImportMeta.env`,
+`import.meta.glob` and `?raw` while the GitHub typecheck job passes. Use the
+CI job as the merge gate.
+
+`gh pr merge --delete-branch` needs a checkout that is not the worktree
+holding that branch. Merge from the main clone, then
+`scripts/worktree.sh rm`.
+
+GitHub Actions does not start a second workflow from an event
+`GITHUB_TOKEN` created, so `release:` on [[.github/workflows/updater-manifest.yml]]
+alone never sees platform uploads. Each of `release-linux`, `release-win` and
+`release-mac` therefore calls that workflow via `workflow_call` after a
+successful publish; `--detect-latest --allow-none` promotes only when the
+asset set is complete (see [app/RELEASE_CI.md](../app/RELEASE_CI.md)).
+
 ## Tests
 
 Android and Source Lab have independent automated test suites.
@@ -278,6 +293,23 @@ verification and patches are open Source bonus tasks in [[CONTRIBUTING.md]].
 Issue and PR templates are in
 [[.github/ISSUE_TEMPLATE]] and [[.github/PULL_REQUEST_TEMPLATE.md]]; behavior
 expectations in [[CODE_OF_CONDUCT.md]].
+
+### Pull request triage labels
+
+Open PRs also carry optional **activity** and **priority** labels so agents and
+maintainers can see what is in rotation vs parked. Handbook:
+[[docs/plans/pr-labels.md]]. Agent entry points: [[AGENTS.md]] and the comment at
+the top of [[.github/PULL_REQUEST_TEMPLATE.md]].
+
+- Activity (one): `ACTIVE` or `ON-HOLD`
+- Priority (one): `CRITICAL`, `PRIORITY-LEVEL-HIGH`, `MID`, or `LOW`
+
+These supplement — they do not replace — the PR template sections, reservations,
+checks, or labels such as `bug` / `enhancement` / `documentation`. Do not rewrite
+os-lab PR bodies into qLar-only Plan/Todo/Deploy sections. Prefer `ACTIVE` + `MID`
+when opening a PR unless the task says otherwise; switch to `ON-HOLD` when work
+stops. Older `critical` / `important` labels migrate to `CRITICAL` /
+`PRIORITY-LEVEL-HIGH` (see the handbook).
 
 ## Security and licensing
 

@@ -145,8 +145,8 @@ at a proved `node_modules` or Rust/Maven `target`, measures it without following
 links, and reports ecosystem, regeneration hint and project directory age.
 `GET /api/cleanup/simulators` reads Xcode's JSON device list with fixed argv,
 flags unavailable devices and measures each device directory under the configured
-[[cleanup-lab/simulator-roots.json]] root. These are detection results, not
-cleanup targets. CLN-24 replaces the first three project checks with marker-verified
+[[cleanup-lab/simulator-roots.json]] root. The inventory is read-only; CLS-01
+(see Simulator cleanup) adds the only way to change a device. CLN-24 replaces the first three project checks with marker-verified
 signatures from [[cleanup-lab/catalog/signatures/projects.json]].
 [[cleanup-lab/engine/cleanup_lab/artifacts.py]] validates the signature data,
 refuses symlink markers, checks `CACHEDIR.TAG`, and reports the project's newest
@@ -173,6 +173,15 @@ reason. `POST /api/cleanup/plan` names catalog ids and an optional mode; `POST
 `trashed` / `deleted` / `skipped` / `failed`. Trash is the default; a failed Trash
 is a failed item, never a silent delete, and bytes are counted only when the
 original is gone.
+
+Any change to a planned item expires the plan, except for catalog entries marked
+`liveContent`: user caches and logs, browser caches and common build caches. Running
+apps write there all the time, so an exact fingerprint never survived the confirm
+step. Those expire only when the item is gone, unreadable or replaced (another kind,
+device or inode); the run removes and credits what the check just measured, and the
+confirm dialog says so. The [[cleanup-lab/engine/cleanup_lab/catalog.py#load|loader]]
+allows the flag on cleanable low-risk entries only. A plan that failed, ran or timed
+out offers **Build a new plan**.
 
 ## Readiness
 
@@ -205,7 +214,18 @@ and pseudo filesystems are filtered before any capacity call; Windows
 enumerates drives through kernel32, Linux reads `/proc/self/mountinfo`, and
 macOS parses the fixed `mount` probe plus an optional fixed `diskutil info
 -plist` probe. An unreadable volume carries an `error` instead of failing the
-probe. The `/cleanup/` volumes card is the dashboard layer's part: the storage card shows the
+probe.
+
+Relocation and the simulator/emulator setup pickers use
+`volumes.store_destinations`: `internal` and `removable` user disks (relocation
+also lists `root`). Cryptex mounts under
+`/private/var/run/com.apple.security.cryptexd`, `/System/Volumes/*`, Preboot /
+Recovery / VM / Update, and `com.apple.*` Time Machine volumes stay in the
+inventory for pressure and are never offered as a move target. The default pick
+is a `/Volumes/…` disk with the most free space, not the first path in mount
+order.
+
+The `/cleanup/` volumes card is the dashboard layer's part: the storage card shows the
 home volume as the hero, and the other volumes as a closed "Other volumes" section of display-only
 cards (name, mount path, used/free bar, sizes, kind) grouped into Disks (open), System,
 Simulators and devices, and Temporary. Mounts reporting the same device collapse into one card
@@ -256,7 +276,7 @@ The dashboard layer is the `/cleanup/relocation/` tab
 ([[dashboard/src/views/cleanup/relocation-card.tsx]]): one row per relocatable
 entry with its path, a Local folder / Linked / Interrupted chip (the status
 payload reports relocatable and interrupted; link detail appears on the plan),
-a destination select fed by the volume inventory, and the plan preview behind
+a destination select fed by `volumes.store_destinations` (user disks only), and the plan preview behind
 the confirm dialog that names the entry, the destination and the symlink fact
 before anything moves. A run shows per-step progress with a Cancel that stops
 between steps; a completed move shows the store path, a failure says the
@@ -268,6 +288,112 @@ tab. The first entry in the family is
 `cleanable: false` (relocation-only — cleaning is refused), owning processes
 Simulator and Xcode, so an iOS Simulator setup can live outside the OS disk
 while simulator runtimes stay system-managed.
+
+## Simulator cleanup
+
+CLS-01 erases or deletes Xcode simulator devices through fixed `xcrun simctl` argv.
+
+[[cleanup-lab/engine/cleanup_lab/simulators.py]] offers three actions:
+`simulators.delete-unavailable` (`simctl delete unavailable`, low risk),
+`simulators.erase-devices` and `simulators.delete-devices` (`simctl erase|delete
+<udid>…`, medium and high risk). Device actions take UDIDs only, at most 100,
+and every one must be in the live inventory and `Shutdown`. A preview
+fingerprints the candidates (id, state, availability, runtime) and sums their
+measured size. `POST /api/cleanup/simulators/preview {actionId, deviceIds?}`
+registers it single-use for ten minutes; `POST /api/cleanup/simulators/run
+{previewId}` re-previews, refuses a changed digest, runs the stored argv without
+a shell, and appends the result (`kind: "simulators"`) to the audit history.
+`GET /api/cleanup/simulators` adds the action list next to the devices.
+
+The dashboard's `#scan-simulators` section on the Advanced scan tab
+([[dashboard/src/views/cleanup/simulators-card.tsx]]) lists devices with
+runtime, state and size, locks running ones, previews the command with its risk
+before a Confirm, and History renders simulator runs as their own rows. The
+overview's Simulators card scrolls to it. CoreSimulator caches stay a normal
+catalog entry; the devices folder itself stays relocation-only.
+
+CLS-03 adds downloaded simulator runtimes. `simulators.runtimes()` reads
+`xcrun simctl runtime list -j`, a UUID-keyed map of disk images (empty `{}`
+when none are installed; a top-level `runtimes` array is also accepted).
+Each listed id is the disk-image UUID `simctl runtime delete` takes, not a
+`com.apple.CoreSimulator.SimRuntime.*` identifier. `GET /api/cleanup/simulators`
+lists runtimes even when device inventory fails, with `runtimeReason` when the
+runtime list itself fails. `simulators.delete-runtime` (high risk) takes
+exactly one UUID per preview, refuses runtimes Xcode marks as not deletable,
+refuses when device inventory is unavailable or the record has no
+`runtimeIdentifier` (it cannot prove no booted device uses it), refuses
+runtimes a booted device uses, reports how many devices use it, and runs
+`xcrun simctl runtime delete <uuid>` through the same single-use preview,
+digest re-check and audit record. The card lists runtimes by size with a
+Managed by Xcode badge and a per-row Delete.
+
+## Android emulators
+
+CLA-01 lists and cleans Android Virtual Devices on macOS, Linux and Windows.
+
+[[cleanup-lab/engine/cleanup_lab/emulators.py]] reads `*.ini` under
+`ANDROID_AVD_HOME` or `~/.android/avd`. Each AVD has a name, `target`, resolved
+`path=`, size, and `Shutdown`/`Running` (lock files or qemu/emulator processes).
+`GET /api/cleanup/emulators` returns that inventory plus three actions:
+`emulators.delete-unavailable` (low), `emulators.wipe-data` (medium; userdata,
+cache and snapshots inside the AVD folder) and `emulators.delete-avds` (high;
+`avdmanager delete avd -n <name>`). Names must match `[A-Za-z0-9._-]+`, at most
+100, and every selected AVD must be `Shutdown`. Delete requires `avdmanager` on
+`PATH`. Wipe never follows a symlink and refuses a folder outside the AVD home.
+Preview fingerprints id, state, availability, runtime and path; `POST
+/api/cleanup/emulators/preview` is single-use for ten minutes;
+`POST /api/cleanup/emulators/run` re-previews, refuses a changed digest, and
+appends `kind: "emulators"` to the audit history.
+
+The dashboard `#scan-emulators` card on Advanced scan lists AVDs with size and
+state, previews the command, and History renders emulator runs as their own
+rows. CLA-02 relocates `simulators.android-avd` with CLN-27 to
+`<volume>/oslab-caches/simulators.android-avd`. Windows uses a directory
+junction; macOS and Linux use a symlink. Do not write `ANDROID_AVD_HOME`.
+[[cleanup-lab/engine/cleanup_lab/emulator_storage.py]] stores the destination
+and floor; `GET/POST /api/cleanup/emulator-storage` is the setup API.
+The destination list is `volumes.store_destinations` (no cryptex or Preboot).
+`#emulator-setup` on `/cleanup/` appears when the AVD folder is still local,
+the linked disk is missing, a move was interrupted, or unavailable AVDs
+exist, and hides when there is no SDK and no AVD folder. The Relocation tab
+hosts `#emulator-storage`. docker-android volumes stay in android-lab.
+
+CLA-03 lists installed `system-images;*` packages from `sdkmanager --list_installed`
+and uninstalls only packages no AVD still references.
+
+`config.ini` `image.sysdir.1=` maps to a `;`-separated package id.
+`emulators.uninstall-images` is a medium-risk, single-use preview through
+`sdkmanager --uninstall`. Catalog entry `simulators.android-system-images` is
+that SDK subfolder only (relocatable via CLN-27); the whole SDK never moves.
+
+## Simulator storage
+
+CLS-02 sets up where the iOS Simulator devices folder lives and when to suggest moving it.
+
+[[cleanup-lab/engine/cleanup_lab/simulator_storage.py]] keeps a private
+`simulator-storage.json` in the cleanup state folder: a destination volume
+(one of the offered non-home `internal`/`removable` volumes), whether to
+suggest, and a system-disk free-space floor (default 20 GiB). Its read-only
+status reports the folder as `local`, `linked` (the folder or a parent such as
+`~/Library/Developer/CoreSimulator` is a symlink to another volume),
+`disk-missing` (that volume is unplugged) or `missing`, and a suggestion:
+`setup` when the folder is local and another volume is connected; `move` when
+a destination is saved and connected and the home volume is below the floor;
+`reconnect` when the disk is missing. `GET /api/cleanup/simulator-storage`
+returns it and `POST` saves `{destination, suggest, floorBytes}`. On a fresh
+monitor warning the console sends one desktop notification for `move` and
+`reconnect` (`notify.send_message`, fixed argv). `setup` does not notify.
+
+Nothing moves on its own. The Relocation tab's `#simulator-storage` card
+([[dashboard/src/views/cleanup/simulator-storage-card.tsx]]) saves the
+settings, warns about removable disks, and its Move now asks the Relocation
+card to plan `simulators.coresimulator-devices` to the saved disk, which opens
+the CLN-27 confirm dialog. The Cleanup dashboard auto-checks on macOS: its
+`#simulator-setup` card appears when devices are still local, the linked disk
+is missing, a move was interrupted, or unavailable simulators exist. Move,
+Resume and Delete unavailable run those same preview → confirm flows in the
+card, with progress and a report. `ios-lab/mac/setup-mac.sh` reports where the
+devices live and points to Simulator storage. Runtimes stay system-managed.
 
 ## Cleaner Pro (CLNP)
 
@@ -486,14 +612,21 @@ documented in [[docs/debug-widget-build.md]].
 confirmation, progress and a result summary.
 
 Its confirmation opens the shared native dialog (focus containment,
-Escape/backdrop close, focus return) that
-lists ready items with sizes and skipped items with their reasons.
+Escape/backdrop close, focus return) that lists ready items with sizes and
+skipped items with their reasons. The dialog stays open through the run: it
+shows verify-then-clean progress (a re-walk of every path, so Finder Trash
+stays empty until that finishes), Stop, and the result. Trash is the default;
+**Delete permanently instead** rebuilds the same ids as `mode: delete`.
 
 [[dashboard/src/views/cleanup/pages.tsx]] splits the dashboard at `/cleanup/`
 into a compact main view and a Settings tab.
 
 The main view keeps only the
-cleaning actions and the stats around them: the storage hero, the Quick clean
+cleaning actions and the stats around them: the storage hero, the iOS Simulator
+setup card when this Mac still has devices on the system disk (or a missing
+disk, an interrupted move, or unavailable simulators), the Android emulator
+setup card when AVDs are still local, their disk is missing, a move was
+interrupted, or unavailable AVDs exist, the Quick clean
 card (one confirmed Trash run over the bookmarks flagged for quick clean; with
 none flagged it runs the Clean card's Scan & review on the recommended set,
 CUX-02, which also serves the widget intent), the Clean card (one **Scan & review**
@@ -516,14 +649,14 @@ Cancel and progress in one sticky toolbar under the page top bar, with the
 selected measured size beside the count, so a scan starts without scrolling
 past the 68-entry grid.
 
-Its confirmation opens the shared native dialog (focus containment,
-Escape/backdrop close, focus return) that lists ready items with sizes and
-skipped items with their reasons.
+Its confirmation is the same dialog: it stays open for verify/clean progress
+and can rebuild the plan as permanent delete.
 
 The recommended preset uses default-selected, nonprivileged entries outside
 high/privacy/credentials risk. The extended preset adds other low/medium risk
-entries. Both use the same expiring Trash plan. Detailed catalog selection and
-delete mode remain at `/cleanup/scan/`, where entries are selectable cards
+entries. Both use the same expiring Trash plan. Detailed catalog selection
+stays at `/cleanup/scan/`; permanent delete is an explicit choice on the
+confirm dialog (and the scan page Mode select). Scan entries are selectable cards
 carrying only decision info — category icon, risk badge, measured size and a
 relative size bar — sorted largest-first once a scan exists or safest-first
 (default-selected, then low to high risk) otherwise. Hints, impacts, resolved
@@ -538,9 +671,9 @@ category results at `/cleanup/results/`, skipped/failed and unreadable items at
 `/cleanup/leftovers/`, and verified audit records at `/cleanup/history/`.
 
 The typed client is in [[dashboard/src/lib/api.ts]]. Each action shows its own
-error; the confirm step names the planned item count, size and mode, and a
-changed selection, expired plan or used plan requires a new preview. Trash is
-the default.
+error; the confirm step names the planned item count, size and mode, stays
+open for verify/clean progress, and a changed selection, expired plan or used
+plan requires a new preview. Trash is the default.
 
 The local app polls only while a job runs. Public Pages renders the routes without
 engine calls or destructive controls. All eight route sets are built, including
@@ -578,7 +711,21 @@ The Advanced scan row menu offers Reveal in file manager and Copy path.
 
 [[console/mcp_cleanup.py]] adds the Cleanup Lab to the os-lab MCP server, on the same engine and guards as the dashboard.
 
-Read-only tools: status, catalog, volumes, monitor, permissions, bookmarks, history, widget, preferences and job. Tools that never apply anything: `cleanup_scan`, `cleanup_suggest`, `cleanup_review` and `cleanup_quick_clean_plan`. `cleanup_clean` needs `confirm: true` and is Trash only. Settings tools cover preferences, monitor, bookmarks and reveal.
+Read-only tools: status, catalog, volumes, monitor, permissions, bookmarks, history, widget, preferences and job. Tools that never apply anything: `cleanup_scan`, `cleanup_suggest`, `cleanup_review`, `cleanup_plan` and `cleanup_quick_clean_plan`. `cleanup_clean` needs `confirm: true` and is Trash only. Settings tools cover preferences, monitor, bookmarks and reveal.
+
+Write counterparts for every mutatable surface already on the dashboard: `cleanup_preferences_save`, `cleanup_monitor_config` / `cleanup_monitor_evaluate`, bookmark add/update/remove, `cleanup_reveal`, `cleanup_job_cancel`, `cleanup_widget_refresh`, and permission helpers `cleanup_permissions_open`, `cleanup_permissions_reveal_app`, `cleanup_permissions_reset` (reset needs `confirm: true`). Every tool carries MCP annotations (`readOnlyHint` / `destructiveHint` / …).
+
+#### MCP widgets and apps
+
+[[console/mcp_ui.py]] registers Cleanup Lab UI resources (`resources/list` / `resources/read`) as `text/html;profile=mcp-app`.
+
+First-batch widgets under [[console/mcp_widgets/cleanup/]] attach to status, volumes, catalog, monitor, permissions, bookmarks, history, widget, preferences, suggest, review and job via `_meta.ui.resourceUri`. Three MCP Apps under [[console/mcp_apps/cleanup/]] mirror the dashboard UX parts: overview (`cleanup_app_overview`), review (`cleanup_app_review`) and settings (`cleanup_app_settings`). Hosts without UI still get the JSON text fallback and `structuredContent`.
+
+#### MCP prompts, verification, skills, plugins
+
+[[console/mcp_prompts.py]] advertises standard prompts (`cleanup_review_flow`, `mcp_verify_tool`, `mcp_gap_plan`, …).
+
+[[console/mcp_verification.json]] holds per-tool and per-section `engineUsage` / widget / app slots (defaults `none`/`pending`, with a `proof` field for contributor PRs). Skills live in [[console/mcp_skills/]]; host scaffolds in [[plugins/mcp/]]. Gap inventory: [[docs/PLAN-mcp-coverage.md]].
 
 The tools take catalog ids, never paths or commands, and are refused inside `macos_task`. Tests: `android-lab/lab/tests/test_mcp_cleanup.py`.
 

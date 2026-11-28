@@ -40,13 +40,15 @@ import uuid
 
 # ── Static lab model ─────────────────────────────────────────────────────────
 
-LAB_ORDER = ["android", "windows", "winapps", "linux", "ios", "macos", "source", "web"]
+LAB_ORDER = ["android", "windows", "winapps", "linux", "ios", "macos", "source", "websec", "web"]
 
 LABS = {
     "source": {"label": "Source Lab", "dir": "source-lab", "labctl": "source", "containers": [],
                "summary": "Local source and package analysis across five platforms."},
     "web": {"label": "Web Lab", "dir": "web-lab", "labctl": "web", "containers": [],
             "summary": "Embedded in-app browser with JavaScript injection for webview security work."},
+    "websec": {"label": "Web Sec Lab", "dir": "web-sec", "labctl": "websec", "containers": [],
+               "summary": "Scope-guarded web posture assessment across DNS, TLS, headers and exposure."},
     "android": {
         "label": "Android Lab",
         "dir": "android-lab/lab",
@@ -242,9 +244,16 @@ def _idb_companion() -> str | None:
     return shutil.which("idb_companion") or shutil.which("idb-companion")
 
 
+def _shell_cargo() -> str | None:
+    """Cargo set up only in the user's shell files, which a desktop app does not read."""
+    import web_api
+    return web_api.find_cargo()[0]
+
+
 def _which(name: str) -> str | None:
     found = shutil.which(name)
-    return found or {"appium": _managed_appium, "idb": _managed_idb, "idb-companion": _idb_companion}.get(name, lambda: None)()
+    fallbacks = {"appium": _managed_appium, "idb": _managed_idb, "idb-companion": _idb_companion, "cargo": _shell_cargo}
+    return found or fallbacks.get(name, lambda: None)()
 
 
 def _read(path: str) -> str:
@@ -971,13 +980,19 @@ def _ax_helper(root: str) -> str | None:
     return path if os.path.isfile(path) and os.access(path, os.X_OK) else None
 
 
+def _ax_command(helper: str) -> list[str]:
+    """The argv prefix that runs the helper. A .py stand-in (OSLAB_AX_HELPER in tests and Linux CI)
+    runs through this interpreter: Windows cannot execute a script file directly."""
+    return [sys.executable, helper] if helper.endswith(".py") else [helper]
+
+
 def _ax_call(root: str, args: list[str], timeout: float = 20) -> dict:
     """One ax-helper invocation; its JSON error payload becomes a coded PlanError."""
     helper = _ax_helper(root)
     if not helper:
         raise PlanError("The native AX helper is not built; run Build AX helper in the macOS Lab page "
                         "(or reads fall back to osascript where supported)", code="HELPER_MISSING", retry="retry")
-    code, output = _capture([helper] + args, timeout=timeout)
+    code, output = _capture(_ax_command(helper) + args, timeout=timeout)
     payload: dict = {}
     if output.strip().startswith("{"):
         try:
@@ -1566,7 +1581,7 @@ def macos_permissions(root: str) -> dict:
     named = app or "the app that launched the console"
     trusted: bool | None = None
     if host_os() == "macos" and _ax_helper(root):
-        code, output = _capture([_ax_helper(root), "trusted"], timeout=10)
+        code, output = _capture(_ax_command(_ax_helper(root)) + ["trusted"], timeout=10)
         if code == 0 and output.strip().startswith("{"):
             try:
                 trusted = bool(json.loads(output).get("trusted"))
@@ -1604,7 +1619,7 @@ def macos_request_access(root: str, data: dict) -> dict:
         _MACOS_ASKED.add(pane)
         prompted = _screen_capture_access(request=True)
     if pane == "accessibility" and _ax_helper(root):
-        code, output = _capture([_ax_helper(root), "request-access"], timeout=20)
+        code, output = _capture(_ax_command(_ax_helper(root)) + ["request-access"], timeout=20)
         if code == 0 and output.strip().startswith("{"):
             try:
                 prompted = bool(json.loads(output).get("trusted"))
@@ -2039,6 +2054,9 @@ def host_info(root: str) -> dict:
         "runtime": container_runtime(),
         "xcode": xcode_status() if os_name == "macos" else None,
         "python": platform.python_version(),
+        # The interpreter running the console (os-lab.app's own one when it set one up): what the
+        # dashboard puts in its copyable client commands.
+        "pythonExecutable": sys.executable or None,
         "root": root,
         "tools": [{"id": t, "label": label, "found": bool(_which(t)), "path": _which(t)} for t, label in tools_for_host(os_name)],
         "providers": [p for p in provider_report(os_name, arch) if p["candidate"]],
@@ -2072,7 +2090,7 @@ def _req(id_: str, label: str, found: bool, required: bool = True, hint: str = "
 
 
 def provider_for(lab: str, os_name: str) -> str | None:
-    if lab == "source":
+    if lab in ("source", "websec"):
         return "native-python" if os_name in ("linux", "macos", "windows") else None
     if lab == "web":
         return "native-rust" if os_name in ("linux", "macos", "windows") else None
@@ -2098,6 +2116,9 @@ def lab_status(lab: str, host: dict) -> dict:
     if lab == "source":
         import source_control
         return source_control.lab_status(host["root"], host["os"])
+    if lab == "websec":
+        import websec_control
+        return websec_control.lab_status(host["root"], host["os"])
     if lab == "web":
         return web_lab_status(host)
     meta = LABS[lab]
@@ -2232,9 +2253,10 @@ def web_lab_status(host: dict) -> dict:
     binary = bool(engine and engine.get("binary"))
     reqs = [
         _req("cargo", "Rust (Cargo)", tools.get("cargo"), required=not binary, hint="Install Rust via rustup (https://rustup.rs)"),
-        _req("make", "Make", tools.get("make"), required=not binary),
-        _req("bash", "Bash", tools.get("bash"), required=not binary),
     ]
+    if host["os"] != "windows":
+        reqs += [_req("make", "Make", tools.get("make"), required=not binary),
+                 _req("bash", "Bash", tools.get("bash"), required=not binary)]
     state = "ready"
     reasons: list[str] = []
     if not binary:
@@ -2268,7 +2290,7 @@ def actions_for(lab: str, provider: str | None) -> list[dict]:
     else:
         names = []
     return [{"id": n, "label": ACTION_INFO[n][0], "description": ACTION_INFO[n][1],
-             "privileged": n in PRIVILEGED and provider != "native-macos"} for n in names]
+             "privileged": n in PRIVILEGED and provider not in ("native-macos", "native-rust")} for n in names]
 
 
 def lab_catalog(root: str, host: dict | None = None) -> dict:
@@ -2469,6 +2491,9 @@ def plan(root: str, request: dict, host: dict | None = None) -> dict:
     if request.get("lab") == "source":
         import source_control
         return source_control.plan(root, request)
+    if request.get("lab") == "websec":
+        import websec_control
+        return websec_control.plan(root, request)
     allowed = {"lab", "action", "profile", "cpus", "ram", "disk", "device", "wslDistro", "backup",
                "clickPid", "clickX", "clickY", "target", "glob",
                "inputKind", "inputText", "inputKey",
@@ -2607,7 +2632,9 @@ def plan(root: str, request: dict, host: dict | None = None) -> dict:
 
     meta = LABS[lab]
     effects = ["Runs os-lab scripts in " + root + " and reads the lab's environment configuration"]
-    privileged = action in PRIVILEGED
+    # Web Lab setup runs as the user (it builds with their toolchain); the script
+    # itself asks for administrator rights only to install missing packages.
+    privileged = action in PRIVILEGED and lab != "web"
     timeout = 120
     manual = None
 
@@ -2802,6 +2829,16 @@ def plan(root: str, request: dict, host: dict | None = None) -> dict:
     if action in ("start", "stop", "restart", "appium-start", "appium-stop", "idb-start", "idb-stop"):
         effects.append("Changes guest, container or service lifecycle.")
 
+    # Windows has no make or bash by default: Web Lab uses PowerShell and Python there.
+    if lab == "web" and host["os"] == "windows":
+        if action == "setup":
+            script = _scoped(root, "web-lab", "scripts", "setup-windows.ps1")
+            program = "powershell.exe"
+            args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]
+        else:
+            program = sys.executable
+            args = [_scoped(root, "console", "web_api.py"), action]
+
     # Elevation and WSL wrapping
     os_name = host["os"]
     if provider == "wsl2":
@@ -2963,6 +3000,9 @@ class JobService:
                 key = source_control.checked(source_control.storage(self.root), "control/session-hmac.key")
                 if key.is_file():
                     env["IQ_SESSION_HMAC_KEY_FILE"] = str(key)
+            if job.lab == "web":
+                import web_api
+                env = web_api.cargo_environment(env)
             popen_kw: dict = {}
             if os.name == "posix":
                 popen_kw["start_new_session"] = True

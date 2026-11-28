@@ -14,7 +14,10 @@ This is the main project documentation; start here when changing behavior.
 - [[source-lab]] — local multi-platform source/package analysis
 - [[source-tests]] — retained engine contracts and distribution regressions
 - [[cleanup-lab]] — disk cleanup: readiness, catalog, scan jobs, guarded cleaning
+- [[firewall-lab]] — student firewall designs: company pages, device search and read-only MCP advisor tools
 - [[web-lab]] — embedded in-app browser with JavaScript injection
+- [[web-sec]] — scope-guarded web posture assessment (engine-only)
+- [[ai-plugins]] — os-lab as a Claude plugin: package, requirement checks, install and setup
 - [[labctl]] — the cross-lab management CLI
 - [[setup]] — one-command installers for Linux, macOS and Windows
 - [[dashboard]] — the browser console: host overview, every lab, Android workbench
@@ -22,5 +25,9 @@ This is the main project documentation; start here when changing behavior.
 - [[content]] — signed content packs: data and hooks that update between releases
 - [[legal]] — terms, acceptable use, privacy and third-party notices
 - [[tooling]] — CI, tests and community process
+- [[codex-plugin]] — local Codex package, checkout discovery, skills and MCP setup checks
+- [[cursor-plugin]] — local Cursor package, project MCP config install and MCP setup checks
+- [[zcode-plugin]] — local ZCode package, project MCP config install and MCP setup checks
+- [[grok-plugin]] — local Grok Build package, marketplace entry and MCP setup checks
 - [[development]] — running, watching and proving a change: dev stack, UX check library, screenshots
 - [[brand]] — the QS-Lab identity: marks, app icon and where they appear

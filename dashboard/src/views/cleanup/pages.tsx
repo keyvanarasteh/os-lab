@@ -5,27 +5,31 @@ import { TopBar } from "../../shell/top-bar";
 import { Badge, Empty, PageHead, Section, Status } from "../../components/ui";
 import { api, usePoll, type CleanupEntry, type CleanupHistory, type CleanupJob, type CleanupMonitorStatus, type CleanupPermissions, type CleanupPermission, type CleanupPlan, type CleanupResult, type CleanupScan, type CleanupStatus } from "../../lib/api";
 import { localeFromPath, localePath } from "../../i18n/paths";
-import { keepModalFocus } from "../modal-focus";
 import { InfoPopover } from "./info-popover";
 import { EntryMenu, type EntryMenuItem, type EntryMenuState } from "./entry-menu";
 import { CategoryIcon, PrivilegeMarker, StatusIcon } from "./icons";
 import { bytes, itemStatusLabel, riskLabel, riskTone, sortEntries, totalsByRisk, type SortOrder } from "./format";
 import { CleanupExtraTools } from "./extra-tools";
+import { SimulatorsCard, simulatorActionLabel } from "./simulators-card";
+import { EmulatorsCard, emulatorActionLabel } from "./emulators-card";
+import { EmulatorSetupCard, EmulatorStorageCard } from "./emulator-storage-card";
 import { CrossPlatformLeftovers } from "./cross-leftovers";
 import { MonitorBanner, MonitorCard, MonitorStatsCard } from "./monitor-card";
 import { BookmarkToggle, BookmarksSection } from "./bookmarks-card";
 import { OverviewCards, StorageHero, type OverviewCard } from "./overview";
 import { SpaceExplorer } from "./space-explorer";
-import { RelocationCard } from "./relocation-card";
+import { RelocationCard, type RelocationRequest } from "./relocation-card";
+import { SimulatorStorageCard, SimulatorSetupCard } from "./simulator-storage-card";
 import { WidgetsCard } from "./widgets-card";
 import { CareList, CareRow } from "./care-sections";
 import { SuggestionSettings } from "./suggestion-settings";
 import { ScanCard } from "./scan-card";
 import { PermissionGuide } from "./permission-guide";
 import { CatalogPage } from "./catalog-page";
+import { ConfirmDialog, PathSource } from "./confirm-dialog";
 import { CATALOG_GROUPS, groupIdOf } from "./groups";
 import { publishGroupBytes } from "./group-icon";
-import type { BookmarksPayload, CleanupVolume, CleanupWidgetSnapshot } from "../../lib/api";
+import type { BookmarksPayload, CleanupEmulatorResult, CleanupSimulatorResult, CleanupVolume, CleanupWidgetSnapshot } from "../../lib/api";
 
 /**
  * CLW-03: overview sections the desktop app's deep links may target, and the
@@ -59,10 +63,11 @@ export function parseCleanupPath(pathname: string): CleanupPageId | null {
 }
 const PUBLIC = import.meta.env.PUBLIC_SITE_MODE === "pages";
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
-const isScan = (job: CleanupJob): job is CleanupJob & { result: CleanupScan } => job.kind === "scan" && !!job.result;
-const isPlan = (job: CleanupJob): job is CleanupJob & { result: CleanupPlan } => job.kind === "plan" && !!job.result;
-const isClean = (job: CleanupJob): job is CleanupJob & { result: CleanupResult } => job.kind === "clean" && !!job.result;
-const PathSource = ({ source }: { source?: string }) => <span className="text-(--iux-muted-foreground)">Source: <code translate="no">{source || "catalog"}</code></span>;
+const isScan = (job: CleanupJob | null): job is CleanupJob & { result: CleanupScan } => !!job && job.kind === "scan" && !!job.result;
+const isPlan = (job: CleanupJob | null): job is CleanupJob & { result: CleanupPlan } => !!job && job.kind === "plan" && !!job.result;
+const isSimulatorRun = (result: object): result is CleanupSimulatorResult => (result as { kind?: string }).kind === "simulators";
+const isEmulatorRun = (result: object): result is CleanupEmulatorResult => (result as { kind?: string }).kind === "emulators";
+const isClean = (job: CleanupJob | null): job is CleanupJob & { result: CleanupResult } => !!job && job.kind === "clean" && !!job.result;
 
 const CATEGORY_LABEL: Record<string, string> = { system: "System", browser: "Browsers", developer: "Developer" };
 const CATEGORY_ORDER = ["system", "browser", "developer"];
@@ -189,75 +194,6 @@ function permissionName(id: string, permissions: CleanupPermissions): string {
   return permissions.permissions.find((record) => record.id === id)?.name ?? id;
 }
 
-/** Plan confirmation: a real dialog with focus containment, listing what will and will not be cleaned. */
-function ConfirmDialog({
-  plan, planUsed, now, busy, error, onRun, onClose
-}: {
-  plan: CleanupPlan; planUsed: boolean; now: number; busy: boolean; error: string;
-  onRun: () => void; onClose: () => void;
-}) {
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    box.current?.showModal();
-    box.current?.focus();
-    return () => {
-      if (box.current?.open) box.current.close();
-      document.body.style.overflow = previousOverflow;
-      prev?.focus();
-    };
-  }, []);
-  const ready = plan.items.filter((item) => item.status === "ready");
-  const skipped = plan.items.filter((item) => item.status !== "ready");
-  const expired = plan.expiresAt <= now;
-  const blocked = expired || planUsed || !ready.length || busy;
-  return <dialog ref={box} tabIndex={-1} aria-labelledby="cleanup-confirm-title"
-    className="iux-dialog m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl p-5"
-    onClose={onClose} onKeyDown={keepModalFocus}
-    onMouseDown={(event) => {
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
-        event.preventDefault();
-        onClose();
-      }
-    }}>
-    <h2 id="cleanup-confirm-title" className="text-sm font-semibold">Confirm cleanup</h2>
-    <p className="mt-2 text-sm"><span dir="ltr" className="font-semibold tabular-nums">{plan.totals.ready}</span> <span>items</span> · <span dir="ltr" className="tabular-nums">{bytes(plan.totals.bytes)}</span></p>
-    <p className="mt-1 text-sm font-medium">{plan.mode === "trash" ? "Move to Trash" : "Delete permanently"}</p>
-    {plan.mode === "delete" && <p className="mt-1 text-xs text-(--iux-danger)">Deleting permanently cannot be undone.</p>}
-    {ready.length ? <div className="iux-scroll mt-3 max-h-56 divide-y divide-(--iux-border) overflow-auto rounded-md border border-(--iux-border)">
-      {ready.map((item, index) => <div key={`${item.entryId}-${index}`} className="px-3 py-2 text-sm">
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate font-medium">{item.entryName}</span>
-          <span dir="ltr" className="tabular-nums">{bytes(item.sizeBytes)}</span>
-        </div>
-        <p className="break-all text-xs text-(--iux-muted-foreground)" translate="no">{item.path}</p>
-        <PathSource source={item.source} />
-      </div>)}
-    </div> : <div className="mt-3"><Empty>Nothing is ready to clean.</Empty></div>}
-    {skipped.length > 0 && <div className="mt-3 text-sm">
-      <p className="text-xs font-medium text-(--iux-muted-foreground)">Skipped</p>
-      {skipped.map((item, index) => <div key={`${item.entryId}-${index}`} className="mt-1 flex gap-2">
-        <span className="mt-0.5"><StatusIcon status={item.status} /></span>
-        <div className="min-w-0">
-          <p className="truncate font-medium">{item.entryName}</p>
-          <p className="text-xs text-(--iux-muted-foreground)">{item.reason || itemStatusLabel(item.status)}</p>
-        </div>
-      </div>)}
-    </div>}
-    {planUsed ? <p className="mt-3 text-sm">This plan was already run. Build a new plan.</p>
-      : expired ? <p className="mt-3 text-sm">This plan expired. Build a new plan.</p>
-      : <p className="mt-3 text-xs text-(--iux-muted-foreground)">expires in {Math.max(0, Math.ceil(plan.expiresAt - now))} seconds</p>}
-    {error && <Status value={{ ok: false, text: error }} />}
-    <div className="mt-4 flex gap-2">
-      <button type="button" className="iux-btn" data-variant="primary" disabled={blocked} onClick={onRun}>Run clean</button>
-      <button type="button" className="iux-btn" onClick={onClose}>Back</button>
-    </div>
-  </dialog>;
-}
-
 /**
  * The main dashboard's Quick clean card: the bookmarks flagged for quick
  * cleanup, one confirmed Trash run over them. Bookmarks are managed on the
@@ -320,6 +256,9 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
   const [bookmarkConfirm, setBookmarkConfirm] = useState(false);
   const [quickRefusals, setQuickRefusals] = useState("");
   /** CUX-01: set by "Scan & review"; the finished scan then builds the recommended Trash plan by itself. */
+  // CLS-02: Simulator storage asks the Relocation card to plan a move; a finished run refreshes the storage card.
+  const [relocationRequest, setRelocationRequest] = useState<RelocationRequest | null>(null);
+  const [storageKey, setStorageKey] = useState(0);
   const autoReview = useRef(false);
   const [reviewNote, setReviewNote] = useState("");
   const [prefsSummary, setPrefsSummary] = useState("auto");
@@ -375,9 +314,11 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
       .then(([ready, catalog, recent]) => {
         if (!alive) return;
         setStatus(ready);
-        setEntries(catalog.entries);
-        setSelected(catalog.entries.filter((item) => item.defaultSelected && item.risk !== "credentials" && item.risk !== "privacy").map((item) => item.id));
-        setJobs(recent.jobs);
+        // A console without these lists (an older build, a partial mock) must not blank the page.
+        const listed = catalog.entries ?? [];
+        setEntries(listed);
+        setSelected(listed.filter((item) => item.defaultSelected && item.risk !== "credentials" && item.risk !== "privacy").map((item) => item.id));
+        setJobs(recent.jobs ?? []);
       })
       .catch((error) => { if (alive) setLoadError(errorText(error)); })
       .finally(() => { if (alive) setLoading(false); });
@@ -429,7 +370,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
   const bookmarkedIds = new Set((bookmarks?.bookmarks ?? []).map((item) => item.entryId));
 
   /** Sections that moved with the settings split, and the tab hosting each. */
-  const SECTION_PAGE: Record<string, CleanupPageId> = { "cleanup-monitor": "settings", "cleanup-permissions": "settings", "cleanup-widgets": "settings", "cleanup-bookmarks": "settings", "overview-review": "", "overview-storage": "" };
+  const SECTION_PAGE: Record<string, CleanupPageId> = { "cleanup-monitor": "settings", "cleanup-permissions": "settings", "cleanup-widgets": "settings", "cleanup-bookmarks": "settings", "overview-review": "", "overview-storage": "", "scan-simulators": "scan" };
 
   /** CLNP-21: a capability card navigates a tab or its section, even when the section now lives on another tab. */
   function goCard(card: OverviewCard) {
@@ -482,7 +423,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
       return () => { alive = false; };
     }
     if (page === "" || page === "results" || page === "leftovers") {
-      void api.cleanupJobs().then((recent) => { if (alive) setJobs(recent.jobs); })
+      void api.cleanupJobs().then((recent) => { if (alive) setJobs(recent.jobs ?? []); })
         .catch(() => { if (alive) { /* keep the session's jobs */ } });
     }
     return () => { alive = false; };
@@ -683,11 +624,20 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
     && latestPlan.mode === mode
     && [...planEntryIds].sort().join("\u0000") === [...selected].sort().join("\u0000");
 
-  async function start(action: () => Promise<CleanupJob>) {
-    setActionError(""); setSubmitting(true); setConfirm(false);
-    try { const job = await action(); setActive(job); setJobs((old) => [job, ...old]); }
+  async function start(action: () => Promise<CleanupJob>, opts?: { keepConfirm?: boolean }) {
+    setActionError(""); setSubmitting(true); if (!opts?.keepConfirm) setConfirm(false);
+    try { const job = await action(); setActive(job); setJobs((old) => [job, ...old.filter((row) => row.id !== job.id)]); }
     catch (error) { setActionError(errorText(error)); }
     finally { setSubmitting(false); }
+  }
+  function runConfirmedPlan(planId: string) {
+    void start(() => api.cleanupClean(planId), { keepConfirm: true });
+  }
+  function rebuildPlan(next: "trash" | "delete") {
+    setMode(next);
+    const ids = [...new Set(planJob?.request.entryIds ?? latestPlan?.items.map((item) => item.entryId) ?? [])];
+    if (!ids.length) return;
+    void start(() => api.cleanupPlan(ids, next), { keepConfirm: true });
   }
   async function cancel() {
     if (!active) return;
@@ -738,13 +688,15 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
           </span>}
         </>} />
       {!PUBLIC && <MonitorBanner monitor={monitor} scanHref={link("scan/")} />}
+      {!PUBLIC && page === "" && <SimulatorSetupCard />}
+      {!PUBLIC && page === "" && <EmulatorSetupCard />}
       {(page !== "" || PUBLIC) && <nav aria-label="Cleanup pages" className="flex flex-wrap gap-2">{tabs.map((tab) =>
         <a key={tab.id} href={link(tab.path)} aria-current={page === tab.id ? "page" : undefined} className="iux-btn" data-variant={page === tab.id ? "primary" : "outline"}>{tab.label}</a>)}</nav>}
       {PUBLIC ? <Section title="Local app required"><p>The Cleanup Lab runs in the local app. Install and open os-lab on your computer to scan and clean.</p></Section> :
         loading ? <p role="status">Loading cleanup readiness…</p> : loadError ? <Status value={{ ok: false, text: loadError }} /> : <>
           {status?.state !== "ready" && <Section title="Readiness" description={status?.state === "needs-setup" ? "Setup needed before scanning" : "Unavailable on this system"}>
-            {status?.reasons.map((reason) => <p key={reason}>{reason}</p>)}
-            {status?.requirements.filter((item) => !item.found).map((item) => <p key={item.id}>{item.label}: {item.hint}</p>)}
+            {(status?.reasons ?? []).map((reason) => <p key={reason}>{reason}</p>)}
+            {(status?.requirements ?? []).filter((item) => !item.found).map((item) => <p key={item.id}>{item.label}: {item.hint}</p>)}
             <button type="button" className="iux-btn mt-3" onClick={() => { setLoading(true); void api.cleanupStatus().then(setStatus).catch((error) => setLoadError(errorText(error))).finally(() => setLoading(false)); }}>Re-check</button>
           </Section>}
           {page === "" && <>
@@ -765,8 +717,8 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
                   <QuickCleanCard bare bookmarks={bookmarks} busy={busy} canWork={canWork} measured={measured} refusals={quickRefusals}
                     onQuickClean={runQuickClean} settingsHref={link("settings/")} />
                 </CareRow>
-                <CareRow id="cleanup-monitor" title="Alerts" attention={!!monitor?.activeWarnings.length}
-                  summary={!monitor?.enabled ? <span>off</span> : monitor.activeWarnings.length
+                <CareRow id="cleanup-monitor" title="Alerts" attention={!!monitor?.activeWarnings?.length}
+                  summary={!monitor?.enabled ? <span>off</span> : monitor.activeWarnings?.length
                     ? <><span dir="ltr" className="tabular-nums">{monitor.activeWarnings.length}</span> <span>{monitor.activeWarnings.some((w) => w.level === "critical") ? "low-space critical" : "low-space warning"}</span></>
                     : <span>on, disk ok</span>}>
                   <MonitorStatsCard bare monitor={monitor} volumes={volumes} settingsHref={link("settings/")} reload={monitorReload} />
@@ -776,6 +728,8 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
                 </CareRow>
               </CareList>
             </>}
+            {active?.state === "failed" && <Status value={{ ok: false, text: active.error || "The cleanup job failed." }} />}
+            {actionError && page === "" && <Status value={{ ok: false, text: actionError }} />}
             {latestClean && <Section title="Latest clean report" description={`${latestClean.totals.trashed} moved to Trash · ${latestClean.totals.skipped} skipped · ${latestClean.totals.failed} failed`}>
               <div className="flex flex-wrap gap-2">
                 <Badge tone={latestClean.totals.trashed ? "success" : undefined}>{itemStatusLabel("trashed")} {latestClean.totals.trashed}</Badge>
@@ -790,7 +744,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
           {page === "settings" && !PUBLIC && status?.state === "ready" && <>
             <BookmarksSection bookmarks={bookmarks} reload={reloadBookmarks}
               onQuickClean={(job) => { setActive(job); setJobs((old) => [job, ...old.filter((row) => row.id !== job.id)]); setBookmarkConfirm(true); }}
-              onCatalogChanged={() => { void api.cleanupCatalog().then((catalog) => setEntries(catalog.entries)).catch(() => {}); }} />
+              onCatalogChanged={() => { void api.cleanupCatalog().then((catalog) => setEntries((current) => catalog.entries ?? current)).catch(() => {}); }} />
             <PermissionsCard permissions={permissions} />
             <MonitorCard monitor={monitor} volumes={volumes} reload={monitorReload} />
             <WidgetsCard snapshot={widget} reload={reloadWidget} />
@@ -798,10 +752,11 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <OverviewCards go={goCard} />
             </Section>
           </>}
-          {!PUBLIC && bookmarkConfirm && active && isPlan(active) &&
-            <ConfirmDialog plan={active.result} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
-              onRun={() => void start(() => api.cleanupClean(active.result.planId))}
-              onClose={() => { setBookmarkConfirm(false); }} />}
+          {!PUBLIC && bookmarkConfirm && latestPlan &&
+            <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
+              job={active} result={isClean(active) ? active.result : null}
+              onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
+              onChangeMode={rebuildPlan} onClose={() => { setBookmarkConfirm(false); }} />}
           {page === "scan" && <>
             <Section id="scan-entries" title="Scan" description="Choose catalog entries. Scanning only measures files; it does not remove them.">
               {!entries.length ? <Empty>No cleanup entries are available on this system.</Empty> : <>
@@ -910,10 +865,12 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <label className="text-sm">Mode <select value={mode} disabled={busy} onChange={(event) => { setMode(event.target.value as "trash" | "delete"); setConfirm(false); }} className="iux-input ml-2"><option value="trash">Trash (default)</option><option value="delete">Delete permanently</option></select></label>
               {mode === "delete" && <p className="mt-2 text-sm">Deleting permanently cannot be undone.</p>}
               <div className="mt-3"><button type="button" className="iux-btn" data-variant="primary" disabled={!canWork || !selected.length} onClick={reviewAndClean}>Review & clean</button></div>
-              {confirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
-                onRun={() => void start(() => api.cleanupClean(latestPlan.planId))} onClose={() => setConfirm(false)} />}
+              {confirm && !bookmarkConfirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
+                job={active} result={isClean(active) ? active.result : null}
+                onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
+                onChangeMode={rebuildPlan} onClose={() => setConfirm(false)} />}
             </Section>
-            {latestClean && <Section title="Clean result" description={<span dir="ltr">{`${bytes(latestClean.totals.bytes)} ${latestClean.mode === "trash" ? "moved to Trash, not freed" : "deleted permanently"}`}</span>}>
+            {latestClean && <Section title="Clean result" description={<span dir="ltr">{`${bytes(latestClean.totals.bytes)} ${latestClean.mode === "trash" ? "moved to Trash, not yet freed." : "deleted permanently."}`}</span>}>
               <div className="flex flex-wrap gap-2">
                 <Badge tone={latestClean.totals.trashed ? "success" : undefined}>{itemStatusLabel("trashed")} {latestClean.totals.trashed}</Badge>
                 <Badge>{itemStatusLabel("deleted")} {latestClean.totals.deleted}</Badge>
@@ -923,14 +880,18 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <a className="iux-btn mt-3" href={link("leftovers/")}>View leftovers</a>
             </Section>}
             <CleanupExtraTools now={now} />
+            <SimulatorsCard now={now} />
+            <EmulatorsCard now={now} />
           </>}
           {page === "catalog" && !PUBLIC && <CatalogPage entries={entries} sizes={sizes} modified={modified} groupId={catalogGroup} groupHref={(id) => link(id ? `catalog/#${id}` : "catalog/")}
             selected={selected} setSelected={(ids) => { setSelected(ids); setConfirm(false); }} busy={!!busy} canWork={canWork} isPublic={PUBLIC}
             bookmarkedIds={bookmarkedIds} onBookmark={toggleBookmark}
             onScan={(ids) => void start(() => api.cleanupScan(ids))}
             onReview={(ids) => { setSelected(ids); void start(() => api.cleanupPlan(ids, mode)); }} />}
-          {(page === "" || page === "catalog") && !PUBLIC && confirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
-            onRun={() => void start(() => api.cleanupClean(latestPlan.planId))} onClose={() => setConfirm(false)} />}
+          {(page === "" || page === "catalog") && !PUBLIC && confirm && !bookmarkConfirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
+            job={active} result={isClean(active) ? active.result : null}
+            onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
+            onChangeMode={rebuildPlan} onClose={() => setConfirm(false)} />}
           {page === "results" && <>
             <Section id="results-categories" title="Results by category" description="Measurements from the latest scan in this console session.">
               {!latestScan ? <Empty>No scan results yet. Run a scan first.</Empty> : <>
@@ -1000,7 +961,13 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
           {(status?.platform?.id === "linux" || status?.platform?.id === "windows") && <CrossPlatformLeftovers />}
           </>}
           {page === "space" && <SpaceExplorer scanHref={link("scan/")} />}
-          {page === "relocation" && <RelocationCard now={now} />}
+          {page === "relocation" && <>
+            {!PUBLIC && <SimulatorStorageCard refreshKey={storageKey}
+              onMove={(entryId, destination) => setRelocationRequest({ entryId, destination, nonce: Date.now() })} />}
+            {!PUBLIC && <EmulatorStorageCard refreshKey={storageKey}
+              onMove={(entryId, destination) => setRelocationRequest({ entryId, destination, nonce: Date.now() })} />}
+            <RelocationCard now={now} request={relocationRequest} onChanged={() => setStorageKey((key) => key + 1)} />
+          </>}
           {page === "history" && <Section title="Audit history" description="Verified cleanup runs stored on this computer.">
             {!history?.entries.length ? <Empty>No cleanup runs recorded yet.</Empty> : history.entries.map((entry) =>
               "totals" in entry.result ?
@@ -1020,6 +987,26 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
                     </div>)}
                   </div>
                 </details>
+              </div> :
+              isSimulatorRun(entry.result) ?
+              <div key={entry.id} className="border-b border-(--iux-border) py-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <strong>Run #{entry.id}</strong>
+                  <Badge>Simulators</Badge>
+                  <span dir="ltr" className="ms-auto tabular-nums">{bytes(entry.result.bytesFreed)}</span>
+                </div>
+                <p className="mt-1 text-xs text-(--iux-muted-foreground)">{simulatorActionLabel(entry.result.actionId)} · {entry.result.candidateCount} <span>{entry.result.actionId === "simulators.delete-runtime" ? "runtime" : "simulators"}</span> · {entry.result.status === "completed" ? "completed" : "failed"}</p>
+                <p className="mt-0.5 break-all text-xs text-(--iux-muted-foreground)">{entry.result.devices.map((device) => device.name ?? device.id).join(", ")}</p>
+              </div> :
+              isEmulatorRun(entry.result) ?
+              <div key={entry.id} className="border-b border-(--iux-border) py-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <strong>Run #{entry.id}</strong>
+                  <Badge>Android emulators</Badge>
+                  <span dir="ltr" className="ms-auto tabular-nums">{bytes(entry.result.bytesFreed)}</span>
+                </div>
+                <p className="mt-1 text-xs text-(--iux-muted-foreground)">{emulatorActionLabel(entry.result.actionId)} · {entry.result.candidateCount} <span>emulators</span> · {entry.result.status === "completed" ? "completed" : "failed"}</p>
+                <p className="mt-0.5 break-all text-xs text-(--iux-muted-foreground)">{entry.result.devices.map((device) => device.name ?? device.id).join(", ")}</p>
               </div> :
               <div key={entry.id} className="border-b border-(--iux-border) py-3 text-sm">
                 <div className="flex items-center gap-2">

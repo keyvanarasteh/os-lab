@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge, Empty, Section, Status } from "../../components/ui";
 import { api, usePoll, type CleanupAuxJob, type CleanupRelocationEntry, type CleanupRelocationPlan, type CleanupRelocationRun, type CleanupRelocationStatus } from "../../lib/api";
 import { keepModalFocus } from "../modal-focus";
-import { bytes } from "./format";
+import { bytes, preferredMount, volumeLabel } from "./format";
 
 const PUBLIC = import.meta.env.PUBLIC_SITE_MODE === "pages";
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -26,7 +26,7 @@ function actionFor(entry: CleanupRelocationEntry): RelocationAction | null {
 interface PendingPlan { plan: CleanupRelocationPlan; plannedAt: number }
 
 /** The confirm dialog: names the entry, the destination and the symlink fact before anything moves. */
-function RelocationConfirmDialog({
+export function RelocationConfirmDialog({
   pending, busy, error, onRun, onClose
 }: {
   pending: PendingPlan; busy: boolean; error: string; onRun: () => void; onClose: () => void;
@@ -74,7 +74,10 @@ function RelocationConfirmDialog({
   </dialog>;
 }
 
-export function RelocationCard({ now }: { now: number }) {
+/** CLS-02: a move asked for elsewhere (Simulator storage); a new nonce plans it once. */
+export interface RelocationRequest { entryId: string; destination: string; nonce: number }
+
+export function RelocationCard({ now, request, onChanged }: { now: number; request?: RelocationRequest | null; onChanged?: () => void }) {
   const { data: status, error: statusError, reload: reloadStatus } = usePoll<CleanupRelocationStatus>(
     () => PUBLIC ? Promise.reject(new Error("local")) : api.cleanupRelocation(), 0
   );
@@ -87,10 +90,11 @@ export function RelocationCard({ now }: { now: number }) {
   const [actionError, setActionError] = useState("");
   const [planningFor, setPlanningFor] = useState<string | null>(null);
 
-  // Default the destination to the first listed volume; the user still confirms it on every plan.
+  // Default to the engine's ranked user disk; drop a stale system-mount selection.
   useEffect(() => {
-    if (!destination && status?.destinations.length) setDestination(status.destinations[0].mountPoint);
-  }, [status, destination]);
+    if (!status?.destinations.length) return;
+    setDestination((current) => preferredMount(status.destinations, null, current));
+  }, [status]);
 
   useEffect(() => {
     if (planJob?.state !== "running") return;
@@ -125,6 +129,7 @@ export function RelocationCard({ now }: { now: number }) {
           if (job.state !== "running" && job.state !== "failed") {
             setResult(job.result);
             void reloadStatus();
+            onChanged?.();
           }
         })
         .catch(() => { /* the next tick retries; a vanished job keeps its last state */ });
@@ -132,13 +137,21 @@ export function RelocationCard({ now }: { now: number }) {
     return () => { alive = false; window.clearInterval(timer); };
   }, [runJob?.id, runJob?.state, reloadStatus]);
 
-  async function plan(entryId: string, action: RelocationAction) {
-    if (!destination) { setActionError("Destination: choose a volume first."); return; }
+  async function plan(entryId: string, action: RelocationAction, target = destination) {
+    if (!target) { setActionError("Destination: choose a volume first."); return; }
     setActionError(""); setResult(null); setPending(null); setConfirmOpen(false);
     setPlanningFor(entryId);
-    try { setPlanJob(await api.cleanupRelocationPlan(action, entryId, destination)); }
+    try { setPlanJob(await api.cleanupRelocationPlan(action, entryId, target)); }
     catch (error) { setActionError(errorText(error)); setPlanningFor(null); }
   }
+
+  const handled = useRef(0);
+  useEffect(() => {
+    if (!request || handled.current === request.nonce) return;
+    handled.current = request.nonce;
+    setDestination(request.destination);
+    void plan(request.entryId, "move", request.destination);
+  }, [request?.nonce]);
 
   async function run() {
     if (!pending) return;
@@ -183,7 +196,7 @@ export function RelocationCard({ now }: { now: number }) {
           {!destination && <option value="">Destination</option>}
           {status.destinations.map((item) =>
             <option key={item.mountPoint} value={item.mountPoint}>
-              {item.mountPoint} · {bytes(item.freeBytes)} free
+              {volumeLabel(item.mountPoint, item.name)} · {bytes(item.freeBytes)} free
             </option>)}
         </select>
         {!status.destinations.length && <span className="text-sm text-(--iux-muted-foreground)">No other volume with free space was found.</span>}

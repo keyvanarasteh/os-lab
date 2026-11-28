@@ -55,8 +55,8 @@ An address from configuration describes where a service would answer; it does no
 
 [[dashboard/src/views/contribute-modal.tsx]] and [[dashboard/src/views/gap-modal.tsx]] use native modal dialogs for focus containment and Escape handling. The Cleanup Lab dashboard keeps a compact Quick clean / Clean main view and
 moves the cards and the tools hub to a Settings tab
-([[dashboard/src/views/cleanup/pages.tsx]]). Its confirmation dialog follows
-the same recipe, and the cleanup cards keep decisions (name, risk, size, selection) on the card while hints, impacts, paths, sources and privilege notes live in the hover/focus popover from [[dashboard/src/views/cleanup/info-popover.tsx]]. [[dashboard/src/views/health-page.tsx#PlatformTabs]] and [[dashboard/src/views/firewall-company-page.tsx]] connect selected tabs to panels and support arrow keys. Shared `.iux-btn` controls and marked exceptions gain larger targets on coarse pointers.
+([[dashboard/src/views/cleanup/pages.tsx]]). Its confirmation dialog
+([[dashboard/src/views/cleanup/confirm-dialog.tsx]]) follows the same recipe as a near full-screen sheet (full screen on phones): a fixed header and action bar around a scrolling bento grid of space to free, ready and skipped counts, the Trash or delete mode, the ready items that take space grouped by entry (closed by default, empty items only counted), and skipped items merged by name and reason with a count. The cleanup cards keep decisions (name, risk, size, selection) on the card while hints, impacts, paths, sources and privilege notes live in the hover/focus popover from [[dashboard/src/views/cleanup/info-popover.tsx]]. [[dashboard/src/views/health-page.tsx#PlatformTabs]] and [[dashboard/src/views/firewall-company-page.tsx]] connect selected tabs to panels and support arrow keys. Shared `.iux-btn` controls and marked exceptions gain larger targets on coarse pointers.
 
 ## Public and local navigation
 
@@ -82,6 +82,16 @@ legal prose is excluded from client translation.
 flow and the public Turkish `/os-lab/tr/cleanup/` route without engine calls.
 
 [[dashboard/e2e/health-and-content.spec.ts]] covers dependency actions, advanced details, run failures, and hydration across page types. [[dashboard/e2e/lab-switcher.spec.ts]] covers ⌘L, the sidebar card, focus following a direct link, the All-labs reset, and Spotlight keeping every lab. Dashboard type, translation, and static build checks complement browser tests. Public Pages links and locale switching are checked under `/os-lab/`.
+
+A white full-page screenshot after a lab switch means the `client:only`
+island threw (partial API mock or unguarded `.map` / `.length`). Heading
+locators that match both TopBar and PageHead fail strict mode; scope to
+`main`. The stay-open confirm dialog has two Close controls (header icon
+and footer button); scope to `dialog.locator("footer")`. After Cleanup
+focus, assert Space Explorer (a sidebar button), not
+a "Cleanup Lab" button. Activate a highlighted switcher option with
+`click()`; Enter on the native dialog races focus. `toHaveCount(0)` on a
+missing lab name also passes on a blank page, so keep a positive locator.
 
 [[dashboard/scripts/source-pages-smoke.mjs]] checks every Source route and guide
 across all eight locales below `/os-lab/`, including query-preserving language

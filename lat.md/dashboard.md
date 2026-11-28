@@ -13,7 +13,7 @@ Node server at runtime.
 availability pills), Spotlight and theme ported from qLar.
 [[dashboard/src/shell/lab-switcher.tsx]] is the ⌘L / Ctrl+L modal that sets the
 focused lab: a compact card per lab with its live availability, remembered in
-[[dashboard/src/shell/active-lab.ts]]. Firewall Lab is one of those labs. With a
+[[dashboard/src/shell/active-lab.ts]]. [[firewall-lab]] is one of those labs. With a
 focus, the sidebar replaces the OS Lab group with a group named after the lab
 that lists its nav items; "All labs" in the switcher restores the full OS Lab
 list, and Spotlight keeps every lab listed. The Help group is collapsible,
@@ -26,6 +26,32 @@ islands: [[dashboard/src/views/host-page.tsx]],
 the Android workbench in [[dashboard/src/views/android/pages.tsx]].
 [[dashboard/src/lib/api.ts]] is the typed client; it mirrors qLar's
 `shared/os-lab.ts` contract.
+
+## Focused lab navigation
+
+A focused lab replaces the OS Lab sidebar group with that lab's own items
+([[dashboard/src/shell/app-shell.tsx]]).
+
+Cleanup uses `cleanupNavItems()` (Dashboard, Space Explorer, and the other
+leaves). iOS keeps a single "iOS Lab" button. After a switch, tests look
+for those leaves. The Switch lab footer unmounts while the sidebar is
+collapsed (`footer && !collapsed`).
+
+## Page titles and islands
+
+TopBar and PageHead both render the page title as `h1`; Playwright heading
+locators are strict.
+
+Scope to `main` or use `.first()` ([[dashboard/e2e/mcp.spec.ts]],
+[[dashboard/src/shell/top-bar.tsx]]). After a successful clean the confirm
+dialog stays open, so `getByRole('button', { name: 'Close' })` matches the
+header icon and the footer button; scope to `dialog.locator("footer")`
+([[dashboard/e2e/cleanup.spec.ts]]). Lab pages are `client:only` React
+islands; a throw during fetch unmounts the whole island (a white
+screenshot). Guard array reads (`reasons ?? []`, `activeWarnings?.length`).
+E2e `mockApi` catch-alls that return `{ logs: [] }` stub every
+`/api/<lab>/` path the island loads; [[dashboard/e2e/lab-switcher.spec.ts]]
+is the Cleanup pattern. New specs go in [[dashboard/e2e/affected.json]].
 
 ## iOS Simulator panel
 
@@ -66,7 +92,9 @@ panic Stop, single-owner arming, and read-only windows/menu-bar/focused
 endpoints. `console/mcp_server.py` exposes the same guarded surface as a
 stdio MCP server — the model acts, the console guards, every step is
 audited. See [[ios-lab]] for permissions. The same server carries the Cleanup
-Lab tools, described in [[cleanup-lab#Dashboard pages#MCP tools (CUX-10)]].
+Lab tools, described in [[cleanup-lab#Dashboard pages#MCP tools (CUX-10)]], and the Web
+Sec Lab tools ([[web-sec#MCP tools]]). `tools/call` reads the MCP `arguments` key and
+still accepts the older `args`.
 
 
 ## macOS engine panel
@@ -283,3 +311,52 @@ for every lab. [[scripts/build-how-to-use-reference.py]] extracts exact parser,
 Make target, PowerShell parameter and configuration-name references from an
 explicit source allowlist without executing code or reading private state.
 Regenerate it after those sources change; `--check` detects stale output.
+
+## MCP servers
+
+[[dashboard/src/views/mcp-page.tsx]] is Help → MCP servers (`/mcp/`, including locale
+routes).
+
+It describes the one stdio server `console/mcp_server.py` (`os-lab-macos`, or
+`os-lab-windows` on Windows), fills setup snippets for Claude Code, Claude
+Desktop and `make -C ios-lab mac-mcp` from `GET /api/host` `host.root`
+(placeholder `<repo>` when the console is offline). The commands start with
+`host.pythonExecutable`, the console's own interpreter, so os-lab.app's managed
+Python is used and none need be on `PATH`; command-line paths are quoted when
+they hold spaces ([[dashboard/src/lib/mcp-guides.ts#shellArg]]). The page lists the four tool
+groups with their safety rules. Cleanup and Web Sec tools stay refused inside
+`macos_task`. [[scripts/deploy-page.sh]] keeps the route on public Pages.
+
+## Lab navigation icons
+
+Every lab in the full OS Lab list and the ⌘L switcher, including Web Sec Lab, has its own icon, and a focused lab's pages each have their own.
+
+[[dashboard/src/shell/app-shell.tsx]] keeps lab icons in `LAB_ICON` (Android logo, code for Source, app window for Windows Apps, Linux logo, shield for Web Sec) and page icons in `PAGE_ICON`; Cleanup Lab pages set theirs in `cleanupNavItems`. A child's own icon wins, then `PAGE_ICON`, then the lab's icon.
+
+## App updates
+
+The update center lives in the layout, so the app update is checked and installed from every page, not only This computer.
+
+[[dashboard/src/views/update-modal.tsx]] is mounted once by the app shell. On load it reads
+`GET /api/app/update` and the content pack and opens on its own for a new version ("Later"
+remembers the offered versions). The top bar's update button
+([[dashboard/src/shell/top-bar.tsx]], shared state in [[dashboard/src/views/update-store.ts]])
+reopens it and checks again, shows a dot for a waiting update and the download percentage.
+
+[[console/app_update.py]] streams the installer (`received`/`total` in `install`), checks its
+SHA-256 and hands it to the operating system. `GET /api/app/update` adds `busy`: running lab
+jobs and Cleanup Lab jobs (`app_update.busy_work`). Once the installer is open the center starts
+the close flow: with nothing busy it counts down five seconds and navigates to
+`oslab://app/quit-for-update`; with work running it lists that work with progress and waits.
+Close now adds `?force=1`; Don't close stops the flow. The desktop app handles that URL only from
+its own window ([[app/src-tauri/src/lib.rs#quit_for_update]]): it asks the console again and quits
+only when the installer was opened and, unless forced, nothing is busy
+([[app/src-tauri/src/console.rs#may_quit_for_update]]). The console child stops on exit as usual.
+
+On macOS the console mounts the disk image and reports its volume as `install.reveal`. Before
+quitting, the app leaves a small helper that opens that volume again once the app is gone, so the
+installer ends up in front ([[app/src-tauri/src/console.rs#installer_to_reveal]]).
+
+Downloaded installers do not pile up: a verified download removes the others, and console startup
+removes those for the running version or older
+([[console/app_update.py#AppUpdateStore#prune_installers]]).

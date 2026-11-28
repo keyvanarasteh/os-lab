@@ -9,6 +9,30 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  AppWindowIcon,
+  ArrowsLeftRightIcon,
+  BooksIcon,
+  BrainIcon,
+  BrowserIcon,
+  BugIcon,
+  BuildingsIcon,
+  ChartBarIcon,
+  ChartPieSliceIcon,
+  ClockCounterClockwiseIcon,
+  CodeIcon,
+  CrosshairIcon,
+  DatabaseIcon,
+  FilesIcon,
+  FlowArrowIcon,
+  GearIcon,
+  GitDiffIcon,
+  LinuxLogoIcon,
+  MicroscopeIcon,
+  PlugsIcon,
+  PlusCircleIcon,
+  PulseIcon,
+  TreeStructureIcon,
+  WrenchIcon,
   AndroidLogoIcon,
   AppleLogoIcon,
   BookOpenIcon,
@@ -45,6 +69,7 @@ import { toggleMode, useThemeMode } from "./theme";
 import { UpdateModal } from "../views/update-modal";
 import { androidLogsStore, formatBytes, healthStore, hostStore, jobsStore, type LabId, type LabStatus } from "../lib/api";
 import { copy, firewallPath, type FirewallLocale } from "../firewall/locale";
+import { devicesCopy } from "../firewall/devices-copy";
 import { CATALOG_GROUPS } from "../views/cleanup/groups";
 import { GROUP_BYTES_EVENT, GroupGlyph, readGroupBytes } from "../views/cleanup/group-icon";
 import { localeFromPath, localePath } from "../i18n/paths";
@@ -55,11 +80,12 @@ const PUBLIC_PAGES = import.meta.env.PUBLIC_SITE_MODE === "pages";
 export const LAB_ICON: Record<LabId, (size?: number) => ReactNode> = {
   android: (s = 16) => <AndroidLogoIcon size={s} />,
   windows: (s = 16) => <WindowsLogoIcon size={s} />,
-  winapps: (s = 16) => <TerminalWindowIcon size={s} />,
-  linux: (s = 16) => <TerminalWindowIcon size={s} />,
+  winapps: (s = 16) => <AppWindowIcon size={s} />,
+  linux: (s = 16) => <LinuxLogoIcon size={s} />,
   ios: (s = 16) => <AppleLogoIcon size={s} />,
-  source: (s = 16) => <TerminalWindowIcon size={s} />,
+  source: (s = 16) => <CodeIcon size={s} />,
   macos: (s = 16) => <LaptopIcon size={s} />,
+  websec: (s = 16) => <ShieldCheckIcon size={s} />,
   web: (s = 16) => <GlobeIcon size={s} />
 };
 
@@ -73,6 +99,7 @@ export function sectionHref(id: string): string {
   if (id === "legal") return localized("/legal/");
   if (id === "contribute") return localized("/contribute/");
   if (id.startsWith("how-to-use")) return localized("/how-to-use/");
+  if (id === "mcp") return localized("/mcp/");
   if (id === "feedback") return localized("/feedback/");
   if (id === "content") return localized("/content/");
   if (id.startsWith("cleanup-")) {
@@ -80,6 +107,11 @@ export function sectionHref(id: string): string {
     return localized(`/cleanup/${page === "dashboard" ? "" : page + "/"}`) + (anchor ? `#${anchor}` : "");
   }
   if (id === "web-lab") return localized("/web-lab/");
+  if (id === "web-sec" || id.startsWith("web-sec#")) {
+    const anchor = id.split("#")[1];
+    return localized("/web-sec/") + (anchor ? `#${anchor}` : "");
+  }
+  if (id === "firewall-devices") return firewallPath(typeof window === "undefined" ? "en" : localeFromPath(window.location.pathname), "devices");
   if (id === "firewall" || id === "firewall-lab" || id === "firewall-companies" || id === "firewall-add") {
     const locale = typeof window === "undefined" ? "en" : localeFromPath(window.location.pathname);
     const hash = id === "firewall-companies" ? "#companies" : id === "firewall-add" ? "#add" : "";
@@ -115,6 +147,30 @@ function labShown(labs: LabStatus[] | undefined, id: LabId, activeId: string): b
   return !lab || lab.state !== "unavailable" || activeId === `lab-${id}`;
 }
 
+/**
+ * One icon per lab page, used when the sidebar focuses on a lab and lists its pages as top-level
+ * items. Without it every page repeated the lab's own icon.
+ */
+const PAGE_ICON: Record<string, ReactNode> = {
+  "android-overview": <SquaresFourIcon size={16} />, "lab-android": <WrenchIcon size={16} />,
+  "android-providers": <PlugsIcon size={16} />, "android-workflows": <FlowArrowIcon size={16} />,
+  "android-console": <TerminalWindowIcon size={16} />, "android-analytics": <ChartBarIcon size={16} />,
+  "android-sitemap": <TreeStructureIcon size={16} />,
+  "source-overview": <SquaresFourIcon size={16} />, "lab-source": <WrenchIcon size={16} />,
+  "source-analyzer": <MagnifyingGlassIcon size={16} />, "source-evidence": <FilesIcon size={16} />,
+  "source-deep-analysis": <MicroscopeIcon size={16} />, "source-pipeline": <FlowArrowIcon size={16} />,
+  "source-brain": <BrainIcon size={16} />, "source-sources": <DatabaseIcon size={16} />,
+  "source-settings/runtime": <GearIcon size={16} />, "source-docs": <BookOpenIcon size={16} />,
+  "web-sec": <CrosshairIcon size={16} />, "web-sec#websec-monitor": <PulseIcon size={16} />,
+  "web-sec#websec-compare": <GitDiffIcon size={16} />, "web-sec#websec-history": <ClockCounterClockwiseIcon size={16} />,
+  "web-sec#websec-bulk": <ListChecksIcon size={16} />, "web-sec#websec-guides": <BookOpenIcon size={16} />,
+  "lab-websec": <WrenchIcon size={16} />,
+  "web-lab": <BrowserIcon size={16} />, "lab-web": <WrenchIcon size={16} />,
+  firewall: <SquaresFourIcon size={16} />, "firewall-companies": <BuildingsIcon size={16} />,
+  "firewall-devices": <MagnifyingGlassIcon size={16} />,
+  "firewall-add": <PlusCircleIcon size={16} />
+};
+
 /** "How to use" sits at the bottom of Help as a collapsible guide; the child opens the prompt builder. */
 const HOW_TO_USE_ITEM: SidebarItem = {
   id: "how-to-use-guide",
@@ -125,31 +181,30 @@ const HOW_TO_USE_ITEM: SidebarItem = {
 
 /** Cleanup Lab pages with their cards as collapsible sub-navs (closed until their page is open); Settings stays last. */
 function cleanupNavItems(groupBytes: Record<string, number> = {}): SidebarItem[] {
-  const icon = <BroomIcon size={16} />;
-  const group = (page: string, label: string, sections: [string, string][]): SidebarItem => ({
+  const group = (page: string, label: string, icon: ReactNode, sections: [string, string][]): SidebarItem => ({
     id: `cleanup-group-${page}`,
     label,
     icon,
     children: [{ id: `cleanup-${page}`, label: "Overview" }, ...sections.map(([anchor, text]) => ({ id: `cleanup-${page}#${anchor}`, label: text }))]
   });
   return [
-    group("dashboard", "Dashboard", [["overview-storage", "Storage"], ["overview-quick-clean", "Quick clean"], ["overview-review", "Clean"], ["cleanup-monitor", "Monitor stats"]]),
-    { id: "cleanup-space", label: "Space Explorer", icon },
-    group("scan", "Advanced scan", [["scan-entries", "Catalog entries"], ["scan-plan", "Plan & confirm"], ["scan-containers", "Containers"], ["scan-vms", "Virtual machines"]]),
+    group("dashboard", "Dashboard", <SquaresFourIcon size={16} />, [["overview-storage", "Storage"], ["overview-quick-clean", "Quick clean"], ["overview-review", "Clean"], ["cleanup-monitor", "Monitor stats"]]),
+    { id: "cleanup-space", label: "Space Explorer", icon: <ChartPieSliceIcon size={16} /> },
+    group("scan", "Advanced scan", <MagnifyingGlassIcon size={16} />, [["scan-entries", "Catalog entries"], ["scan-plan", "Plan & confirm"], ["scan-containers", "Containers"], ["scan-vms", "Virtual machines"]]),
     {
       id: "cleanup-group-catalog",
       label: "Catalogs",
-      icon,
+      icon: <BooksIcon size={16} />,
       children: [{ id: "cleanup-catalog", label: "All catalogs" }, ...CATALOG_GROUPS.filter((g) => g.id !== "other").map((g) => ({
         id: `cleanup-catalog#${g.id}`, label: g.label, icon: <GroupGlyph groupId={g.id} size={14} />,
         badge: groupBytes[g.id] ? <span dir="ltr" className="ml-auto shrink-0 rounded-md bg-(--iux-muted) px-1.5 py-px text-[10px] tabular-nums text-(--iux-muted-foreground)">{formatBytes(groupBytes[g.id]!)}</span> : undefined
       }))]
     },
-    group("results", "Results", [["results-categories", "By category"], ["results-clean", "Clean result"]]),
-    { id: "cleanup-leftovers", label: "Leftovers", icon },
-    { id: "cleanup-history", label: "History", icon },
-    { id: "cleanup-relocation", label: "Relocation", icon },
-    group("settings", "Settings", [["cleanup-bookmarks", "Bookmarks"], ["cleanup-permissions", "Permissions"], ["cleanup-monitor", "Background monitor"], ["cleanup-widgets", "Desktop widgets"], ["cleanup-tools", "Tools & advanced"]])
+    group("results", "Results", <ChartBarIcon size={16} />, [["results-categories", "By category"], ["results-clean", "Clean result"]]),
+    { id: "cleanup-leftovers", label: "Leftovers", icon: <BugIcon size={16} /> },
+    { id: "cleanup-history", label: "History", icon: <ClockCounterClockwiseIcon size={16} /> },
+    { id: "cleanup-relocation", label: "Relocation", icon: <ArrowsLeftRightIcon size={16} /> },
+    group("settings", "Settings", <GearIcon size={16} />, [["cleanup-bookmarks", "Bookmarks"], ["cleanup-permissions", "Permissions"], ["cleanup-monitor", "Background monitor"], ["cleanup-widgets", "Desktop widgets"], ["cleanup-tools", "Tools & advanced"]])
   ];
 }
 
@@ -163,6 +218,7 @@ function buildGroups(labs: LabStatus[] | undefined, running: Set<string>, androi
         { id: "source-overview", label: "Source Lab", icon: LAB_ICON.source() },
         { id: "cleanup-dashboard", label: "Cleanup Lab", icon: <BroomIcon size={16} /> },
         { id: "feedback", label: "Feedback", icon: <ChatCircleTextIcon size={16} /> },
+        { id: "mcp", label: "MCP servers", icon: <PlugsIcon size={16} /> },
         { id: "repo", label: "Repository", icon: <BookOpenIcon size={16} /> },
         HOW_TO_USE_ITEM
       ]
@@ -181,7 +237,7 @@ function buildGroups(labs: LabStatus[] | undefined, running: Set<string>, androi
     android: {
       id: "android",
       label: "Android Lab",
-      icon: <ShieldCheckIcon size={16} />,
+      icon: LAB_ICON.android(),
       badge: androidRunning || running.has("android") ? <RunningDot /> : <StatePill lab={lab("android")} />,
       children: [
         { id: "android-overview", label: "Overview" },
@@ -222,6 +278,21 @@ function buildGroups(labs: LabStatus[] | undefined, running: Set<string>, androi
         { id: "cleanup-settings", label: "Settings" }
       ]
     },
+    websec: {
+      id: "websec",
+      label: "Web Sec Lab",
+      icon: LAB_ICON.websec(),
+      badge: running.has("websec") ? <RunningDot /> : <StatePill lab={lab("websec")} />,
+      children: [
+        { id: "web-sec", label: "Workbench" },
+        { id: "web-sec#websec-monitor", label: "Monitor" },
+        { id: "web-sec#websec-compare", label: "Compare runs" },
+        { id: "web-sec#websec-history", label: "History" },
+        { id: "web-sec#websec-bulk", label: "Bulk validation" },
+        { id: "web-sec#websec-guides", label: "Guides" },
+        { id: "lab-websec", label: "Readiness & setup" }
+      ]
+    },
     web: {
       id: "web",
       label: "Web Lab",
@@ -239,6 +310,7 @@ function buildGroups(labs: LabStatus[] | undefined, running: Set<string>, androi
       children: [
         { id: "firewall", label: copy[locale].overview },
         { id: "firewall-companies", label: copy[locale].companies },
+        { id: "firewall-devices", label: devicesCopy[locale].title },
         { id: "firewall-add", label: copy[locale].add }
       ]
     },
@@ -254,7 +326,7 @@ function buildGroups(labs: LabStatus[] | undefined, running: Set<string>, androi
     ? activeLab === "cleanup"
       ? cleanupNavItems(groupBytes)
       : focusedItem.children?.length
-      ? focusedItem.children.map((leaf) => ({ id: leaf.id, label: leaf.label, icon: focusedItem.icon, badge: leaf.badge }))
+      ? focusedItem.children.map((leaf) => ({ id: leaf.id, label: leaf.label, icon: leaf.icon ?? PAGE_ICON[leaf.id] ?? focusedItem.icon, badge: leaf.badge }))
       : [focusedItem]
     : [];
   const osLabItems = activeLab
@@ -264,6 +336,7 @@ function buildGroups(labs: LabStatus[] | undefined, running: Set<string>, androi
         labNav.source,
         labNav.cleanup,
         labNav.web,
+        labNav.websec,
         labNav.firewall,
         ...(labShown(labs, "ios", activeId) ? [labNav.ios] : []),
         ...(labShown(labs, "windows", activeId) ? [labNav.windows] : []),
@@ -307,6 +380,7 @@ function buildGroups(labs: LabStatus[] | undefined, running: Set<string>, androi
         },
         { id: "contribute", label: "Contribute", icon: <GitPullRequestIcon size={16} /> },
         { id: "feedback", label: "Feedback", icon: <ChatCircleTextIcon size={16} /> },
+        { id: "mcp", label: "MCP servers", icon: <PlugsIcon size={16} /> },
         { id: "repo", label: "Repository", icon: <BookOpenIcon size={16} /> },
         HOW_TO_USE_ITEM
       ]
@@ -332,12 +406,21 @@ function buildMeta(): Record<string, SpotlightMeta> {
     "lab-macos": { description: "Native Xcode Simulator and Appium on a Mac", aliases: ["mac", "appium", "xcuitest"] },
     "lab-linux": { description: "Linux VM with web console and SSH", aliases: ["linux", "ssh", "vm"] },
     "web-lab": { description: "Embedded in-app browser: open windows, inject JavaScript, read captured page activity", aliases: ["web", "browser", "webview", "injection", "javascript"] },
+    "web-sec": { description: "Scope-guarded web posture assessment: scan a host, read findings, export SARIF or Markdown", aliases: ["websec", "web sec", "headers", "tls", "dast", "sarif"] },
+    "lab-websec": { description: "Web Sec Lab readiness: Python, storage and the declared test scope", aliases: ["websec", "scope", "policy"] },
+    "web-sec#websec-monitor": { description: "Web Sec Lab monitor: recurring passive scans and regression alerts", aliases: ["websec monitor", "alerts", "schedule"] },
+    "web-sec#websec-compare": { description: "Web Sec Lab: compare two runs of a target", aliases: ["websec compare", "diff", "regression"] },
+    "web-sec#websec-history": { description: "Web Sec Lab history: stored runs, favourites and statistics", aliases: ["websec history", "runs"] },
+    "web-sec#websec-bulk": { description: "Web Sec Lab bulk validation of up to 20 targets", aliases: ["websec bulk", "domains"] },
+    "web-sec#websec-guides": { description: "Web Sec Lab SecOps guides and reference", aliases: ["websec guides", "secops", "cwe"] },
     "lab-web": { description: "Web Lab engine readiness: cargo, make and the built engine", aliases: ["web", "engine", "setup"] },
     firewall: { description: "BGT207 dream-company firewall designs — branches, segmentation, products and rule sets", aliases: ["firewall", "bgt207", "ufw", "rules", "vlan", "dmz", "company"] },
+    "firewall-devices": { description: "Firewall Lab: search and filter every seeded firewall, its specs, alternatives and rules", aliases: ["firewall", "devices", "fortigate", "throughput", "price", "compare", "waf"] },
     health: { description: "GET /api/health", aliases: ["status", "api"] },
     contribute: { description: "How to set up, test, rebuild, open a pull request and view roadmap TODOs", aliases: ["contribute", "contributing", "pull request", "pr", "development", "tests", "todos", "roadmap", "pentesting", "firewall", "tasks"] },
     "how-to-use": howToUse,
     "how-to-use-guide": howToUse,
+    mcp: { description: "Attach the local os-lab stdio MCP server; tool groups and safety rules", aliases: ["mcp", "agent", "claude", "tools", "stdio"] },
     feedback: { description: "Report issues, suggest features, and share feedback", aliases: ["feedback", "bug", "issue", "request", "suggestion", "help"] },
     "legal-terms": { description: "Licence, authorized use, OS licences, no warranty", aliases: ["legal", "terms", "license", "warranty", "liability"] },
     "legal-acceptable-use": { description: "Supported and unsupported use, responsible disclosure", aliases: ["legal", "aup", "policy", "disclosure"] },
@@ -499,7 +582,7 @@ export function AppShell({
       {
         id: "android",
         label: status("android")?.label ?? "Android Lab",
-        icon: <ShieldCheckIcon size={18} />,
+        icon: LAB_ICON.android(18),
         summary: status("android")?.summary,
         badge: androidRunning || running.has("android") ? <RunningDot /> : <StatePill lab={status("android")} />
       },
@@ -529,6 +612,13 @@ export function AppShell({
         icon: LAB_ICON.web(18),
         summary: status("web")?.summary,
         badge: running.has("web") ? <RunningDot /> : <StatePill lab={status("web")} />
+      },
+      {
+        id: "websec",
+        label: status("websec")?.label ?? "Web Sec Lab",
+        icon: LAB_ICON.websec(18),
+        summary: status("websec")?.summary,
+        badge: running.has("websec") ? <RunningDot /> : <StatePill lab={status("websec")} />
       },
       {
         id: "ios",

@@ -8,10 +8,10 @@ import { test } from "@playwright/test";
 // server, so every /api call fails and pages show their offline state, as on GitHub Pages.
 
 const MAIN_ROUTES = [
-  "/", "/health/", "/jobs/", "/content/", "/contribute/", "/feedback/", "/how-to-use/",
+  "/", "/health/", "/jobs/", "/content/", "/contribute/", "/feedback/", "/how-to-use/", "/mcp/",
   "/android/", "/android/console/", "/cleanup/", "/cleanup/scan/", "/cleanup/settings/",
-  "/firewall/", "/source/", "/source/analyzer/", "/web-lab/",
-  "/labs/ios/", "/labs/macos/", "/labs/windows/", "/labs/winapps/", "/labs/linux/", "/legal/privacy/"
+  "/firewall/", "/firewall/devices/", "/source/", "/source/analyzer/", "/web-lab/",
+  "/labs/ios/", "/labs/macos/", "/labs/windows/", "/labs/winapps/", "/labs/linux/", "/labs/websec/", "/legal/privacy/"
 ];
 const LOCALES = ["en", "ar", "de", "es", "fa", "fr", "it", "tr"];
 const WIDTHS: Record<string, { width: number; height: number }> = {

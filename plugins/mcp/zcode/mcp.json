@@ -1,0 +1,17 @@
+{
+  "servers": {
+    "os-lab": {
+      "transport": "stdio",
+      "command": "python3",
+      "args": [
+        "<REPO>/plugins/zcode/os-lab/launcher.py"
+      ],
+      "env": {
+        "OSLAB_ROOT": "<REPO>"
+      },
+      "skills": [
+        "<REPO>/plugins/zcode/os-lab/skills"
+      ]
+    }
+  }
+}

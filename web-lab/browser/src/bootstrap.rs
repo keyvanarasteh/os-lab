@@ -1,4 +1,4 @@
-//! Injected JavaScript: the telemetry bootstrap and the eval/cookie/storage snippets.
+//! Injected JavaScript: the telemetry bootstrap and the eval/click/storage snippets.
 //!
 //! The bootstrap is registered as an initialization script, so it runs **before any
 //! page script on every navigation**. All observations travel to the engine through
@@ -57,6 +57,14 @@ pub const BOOTSTRAP_JS: &str = r#"(function () {
   window.addEventListener('unhandledrejection', function (event) {
     send('error', { message: 'Unhandled rejection: ' + clip(event.reason) });
   });
+  var captureBodies = window.__weblabCaptureBodies === true;
+  window.__weblab.captureBodies = captureBodies;
+  var bodyText = function (body) {
+    if (body === undefined || body === null) { return undefined; }
+    if (typeof body === 'string') { return clip(body); }
+    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) { return clip(body.toString()); }
+    return '[' + Object.prototype.toString.call(body).slice(8, -1) + ' body]';
+  };
   var timing = function (start) { return Math.round(performance.now() - start); };
   var originalFetch = window.fetch;
   if (originalFetch) {
@@ -65,7 +73,17 @@ pub const BOOTSTRAP_JS: &str = r#"(function () {
       var method = (init && init.method) || (input && input.method) || 'GET';
       var start = performance.now();
       return originalFetch.call(window, input, init).then(function (response) {
-        send('network', { kind: 'fetch', url: clip(String(url)), method: method, status: response.status, ms: timing(start) });
+        var entry = { kind: 'fetch', url: clip(String(url)), method: method, status: response.status, ms: timing(start) };
+        if (!captureBodies) { send('network', entry); return response; }
+        entry.requestBody = bodyText(init && init.body);
+        var type = (response.headers && response.headers.get('content-type')) || '';
+        if (!/text|json|xml|javascript|urlencoded/i.test(type) || /event-stream/i.test(type)) {
+          send('network', entry);
+          return response;
+        }
+        // Read a clone in the background so the page's own response is never delayed.
+        response.clone().text().then(function (text) { entry.responseBody = clip(text); send('network', entry); },
+          function () { send('network', entry); });
         return response;
       }, function (error) {
         send('network', { kind: 'fetch', url: clip(String(url)), method: method, error: clip(String(error)), ms: timing(start) });
@@ -81,17 +99,53 @@ pub const BOOTSTRAP_JS: &str = r#"(function () {
   var reportXhr = function (failed) {
     if (!this.__weblab || this.__weblab.reported) { return; }
     this.__weblab.reported = true;
-    send('network', {
+    var entry = {
       kind: 'xhr', url: this.__weblab.url, method: this.__weblab.method,
       status: failed ? 0 : this.status, ms: timing(this.__weblab.start), error: failed ? 'network error' : undefined
-    });
+    };
+    if (captureBodies) {
+      entry.requestBody = this.__weblab.body;
+      if (!failed && (this.responseType === '' || this.responseType === 'text')) { entry.responseBody = clip(this.responseText); }
+    }
+    send('network', entry);
   };
-  XMLHttpRequest.prototype.addEventListener('load', function () { reportXhr.call(this, false); });
-  XMLHttpRequest.prototype.addEventListener('error', function () { reportXhr.call(this, true); });
-  window.__weblab.captureBodies = false;
+  var originalSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function (body) {
+    var request = this;
+    if (request.__weblab) {
+      if (captureBodies) { request.__weblab.body = bodyText(body); }
+      // Listeners belong to each request: the prototype cannot take them.
+      if (!request.__weblab.watched) {
+        request.__weblab.watched = true;
+        var meta = request.__weblab;
+        request.addEventListener('load', function () { if (request.__weblab === meta) { reportXhr.call(request, false); } });
+        request.addEventListener('error', function () { if (request.__weblab === meta) { reportXhr.call(request, true); } });
+      }
+    }
+    return originalSend.apply(this, arguments);
+  };
   send('injected', { href: String(location.href), readyState: document.readyState });
 })();
 "#;
+
+/// The initialization script for one window.
+pub fn bootstrap_script(capture_bodies: bool) -> String {
+    format!("window.__weblabCaptureBodies = {capture_bodies};\n{BOOTSTRAP_JS}")
+}
+
+/// Clicks the element under a point given as fractions of the viewport. The event
+/// is synthetic (`isTrusted` is false), so pages that insist on real input ignore it.
+pub fn click_script(eval_id: &str, x: f64, y: f64) -> String {
+    eval_wrapper(
+        eval_id,
+        &format!(
+            "var el = document.elementFromPoint({x} * (window.innerWidth - 1), {y} * (window.innerHeight - 1)); \
+             if (!el) {{ return {{ clicked: false }}; }} \
+             if (el.focus) {{ el.focus(); }} el.click(); \
+             return {{ clicked: true, tag: el.tagName, id: el.id || null }};"
+        ),
+    )
+}
 
 /// Wraps arbitrary code so the engine receives its result (or error) through the
 /// bridge. Self-contained on purpose: it must work even when the bootstrap did not
@@ -123,15 +177,6 @@ pub fn eval_wrapper(eval_id: &str, code: &str) -> String {
     )
 }
 
-/// Reads JS-visible cookies through the bridge (`document.cookie`; HttpOnly cookies
-/// are deliberately out of reach of this layer).
-pub fn cookie_reader(eval_id: &str) -> String {
-    eval_wrapper(
-        eval_id,
-        r#"return { href: String(location.href), cookie: document.cookie };"#,
-    )
-}
-
 /// Snapshots localStorage/sessionStorage through the bootstrap helper when present,
 /// falling back to a plain read otherwise.
 pub fn storage_reader(eval_id: &str) -> String {
@@ -152,8 +197,18 @@ mod tests {
         assert!(BOOTSTRAP_JS.contains("unhandledrejection"));
         assert!(BOOTSTRAP_JS.contains("originalFetch"));
         assert!(BOOTSTRAP_JS.contains("XMLHttpRequest.prototype.open"));
+        // Calling addEventListener on the prototype throws and ends the bootstrap.
+        assert!(!BOOTSTRAP_JS.contains("XMLHttpRequest.prototype.addEventListener"));
         assert!(BOOTSTRAP_JS.contains("__weblab"));
         assert!(BOOTSTRAP_JS.contains("'injected'"));
+    }
+
+    #[test]
+    fn body_capture_is_opt_in_per_window() {
+        assert!(bootstrap_script(false).starts_with("window.__weblabCaptureBodies = false;"));
+        assert!(bootstrap_script(true).starts_with("window.__weblabCaptureBodies = true;"));
+        assert!(BOOTSTRAP_JS.contains("responseBody"));
+        assert!(click_script("cl-1", 0.5, 0.25).contains("0.25 * (window.innerHeight - 1)"));
     }
 
     #[test]
@@ -168,8 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn cookie_and_storage_readers_wrap_code() {
-        assert!(cookie_reader("c-1").contains("document.cookie"));
+    fn storage_reader_wraps_code() {
         assert!(storage_reader("s-1").contains("__weblab.storage()"));
     }
 }

@@ -83,6 +83,12 @@ hedef
 
 # Web Lab engine build artifacts (web-lab/browser)
 web-lab/browser/target/
+# Web Lab runtime data: the API token, saved state, profiles and downloads
+web-lab/storage/*
+!web-lab/storage/.gitkeep
+
+# Windows Apps Lab agent policy (local choice of which apps agents may see)
+win-lab/winapps-policy.json
 
 # Stage timings written by scripts/run-tests.sh (plan item S)
 /test-results/
@@ -95,3 +101,11 @@ web-lab/browser/target/
 
 # Local scratch files
 .temp/
+
+# A shared cache root placed inside the checkout (OSLAB_CACHE_ROOT)
+.cache-build/
+# Output of scripts/claude-plugin.py bundle
+/build/
+
+# Derived build output (for example Xcode DerivedData kept in the checkout)
+.derived/

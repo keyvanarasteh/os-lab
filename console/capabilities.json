@@ -382,7 +382,7 @@
           "support": {
             "windows": {
               "level": "full",
-              "note": "Uses the current Windows desktop; no input control"
+              "note": "Uses the current Windows desktop; no input control. Agents see only allowlisted apps and restricted windows are never captured"
             },
             "macos": {
               "level": "none",
@@ -541,6 +541,33 @@
             "windows": {
               "level": "full",
               "note": "Native Python 3.11+; no Docker or KVM required."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "websec",
+      "title": "Web Sec Lab",
+      "description": "Scope-guarded web posture assessment.",
+      "items": [
+        {
+          "id": "websec-scan",
+          "lab": "websec",
+          "title": "Web Sec Lab",
+          "summary": "DNS, TLS, headers, cookies and exposure with JSON, SARIF and Markdown reports.",
+          "support": {
+            "linux": {
+              "level": "full",
+              "note": "Native Python 3.9+; no Docker, KVM or third-party package required."
+            },
+            "macos": {
+              "level": "full",
+              "note": "Native Python 3.9+; no Docker, KVM or third-party package required."
+            },
+            "windows": {
+              "level": "full",
+              "note": "Native Python 3.9+; no Docker, KVM or third-party package required."
             }
           }
         }

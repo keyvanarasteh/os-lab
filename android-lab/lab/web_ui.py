@@ -59,6 +59,27 @@ try:
 except ImportError:
     web_api = None
 try:
+    import winapps_guard  # noqa: E402  (console/winapps_guard.py: policy gate in front of the Windows app mirror)
+    import winapps_input_gate  # noqa: E402  (console/winapps_input_gate.py: arm/panic gate for future input)
+except ImportError:
+    winapps_guard = winapps_input_gate = None
+try:
+    import websec_api  # noqa: E402  (console/websec_api.py: Web Sec Lab scans and reports)
+except ImportError:
+    websec_api = None
+try:
+    import claude_plugin_api  # noqa: E402  (console/claude_plugin_api.py: the MCP page's plugin cards)
+except ImportError:
+    claude_plugin_api = None
+try:
+    import codex_plugin_api  # noqa: E402  (console/codex_plugin_api.py: the MCP page's Codex cards)
+except ImportError:
+    codex_plugin_api = None
+try:
+    import host_plugin_api  # noqa: E402  (console/host_plugin_api.py: Cursor/ZCode/Grok cards)
+except ImportError:
+    host_plugin_api = None
+try:
     import winapps  # noqa: E402  (console/winapps.py: native Windows app mirror and guarded UIA control)
 except ImportError:
     winapps = None
@@ -219,7 +240,7 @@ class LabHttpHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # Polling is frequent; keep the terminal for errors
-        if not self.path.startswith(("/api/logs", "/api/jobs", "/api/health", "/api/host", "/api/labs/", "/api/capabilities", "/api/cleanup", "/api/web")):
+        if not self.path.startswith(("/api/logs", "/api/jobs", "/api/health", "/api/host", "/api/labs/", "/api/capabilities", "/api/cleanup", "/api/websec", "/api/web")):
             super().log_message(fmt, *args)
 
     def _host_ok(self) -> bool:
@@ -257,12 +278,25 @@ class LabHttpHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/cleanup"):
             self._cleanup_get(path, urllib.parse.parse_qs(parsed.query, keep_blank_values=True))
             return
+        if path.startswith("/api/websec"):
+            self._websec_get(path, urllib.parse.parse_qs(parsed.query, keep_blank_values=True))
+            return
         if path.startswith("/api/web"):
             self._web_get(path, urllib.parse.parse_qs(parsed.query, keep_blank_values=True))
             return
         if path.startswith("/api/app/update"):
             self._app_get(path)
             return
+        if path.startswith("/api/claude-plugin"):
+            self._claude_plugin("GET", path)
+            return
+        if path.startswith("/api/codex-plugin"):
+            self._codex_plugin("GET", path)
+            return
+        for _host in ("cursor", "zcode", "grok"):
+            if path.startswith("/api/{0}-plugin".format(_host)):
+                self._host_plugin("GET", path, _host)
+                return
         if path == "/api/frida/inventory":
             self._frida_get(urllib.parse.parse_qs(parsed.query))
             return
@@ -352,6 +386,46 @@ class LabHttpHandler(BaseHTTPRequestHandler):
             self._weblab_api = web_api.WebLabAPI(REPO_ROOT)
         return self._weblab_api
 
+    def _websec(self):
+        if websec_api is None:
+            self._json(501, {"error": "Web Sec Lab console support is not installed"})
+            return None
+        api = websec_api.api_for(REPO_ROOT)
+        api.start_monitor()  # the opt-in monitor thread; it probes nothing while the monitor is off
+        return api
+
+    def _websec_get(self, path: str, query: dict):
+        """Web Sec Lab: readiness, catalogue, scan state, history and reports."""
+        api = self._websec()
+        if api is None:
+            return
+        try:
+            self._json(200, api.get(path, query))
+        except websec_api.WebSecError as exc:
+            self._json(exc.status, {"error": str(exc)})
+
+    def _websec_post(self, path: str):
+        """Web Sec Lab: start a typed scan. Targets and caps are validated by the API."""
+        api = self._websec()
+        if api is None:
+            return
+        try:
+            data = self._read_json()
+            self._json(202, api.post(path, data))
+        except websec_api.WebSecError as exc:
+            self._json(exc.status, {"error": str(exc)})
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)})
+
+    def _websec_delete(self, path: str):
+        api = self._websec()
+        if api is None:
+            return
+        try:
+            self._json(200, api.delete(path))
+        except websec_api.WebSecError as exc:
+            self._json(exc.status, {"error": str(exc)})
+
     def _web_get(self, path: str, query: dict):
         """Web Lab: readiness, windows, injections, profiles and captured events."""
         api = self._weblab()
@@ -422,6 +496,9 @@ class LabHttpHandler(BaseHTTPRequestHandler):
             self._json(403, {"error": "Missing X-OSLab header"})
             return
         path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/api/websec"):
+            self._websec_delete(path)
+            return
         if path.startswith("/api/web"):
             api = self._weblab()
             if api is None:
@@ -468,6 +545,48 @@ class LabHttpHandler(BaseHTTPRequestHandler):
         not_found = os.path.join(root, "404.html")
         body = open(not_found, "rb").read() if os.path.isfile(not_found) else b"Not found"
         self._send_bytes(404, body, "text/html; charset=utf-8")
+
+    def _winapps_get(self, parts: list):
+        """Read-only Windows app mirror endpoints, all served to the human audience through the guard."""
+        if winapps_guard is None or (parts[3] == "input" and winapps_input_gate is None):
+            self._json(501, {"error": "The Windows app mirror guard (console/winapps_guard.py, "
+                                      "winapps_input_gate.py) is not installed"})
+            return
+        try:
+            if parts[3] == "apps" and len(parts) == 4:
+                self._json(200, winapps_guard.list_windows(REPO_ROOT, "human"))
+            elif parts[3] == "doctor":
+                self._json(200, winapps_guard.doctor(REPO_ROOT, "human"))
+            elif parts[3] == "policy":
+                self._json(200, winapps_guard.policy_summary(REPO_ROOT))
+            elif parts[3] == "audit":
+                self._json(200, winapps_guard.audit_rows(200))
+            elif parts[3] == "input":
+                self._json(200, winapps_input_gate.state())
+            else:
+                query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
+                expected_token = (query.get("windowToken") or [None])[0]
+                self._send_bytes(200, winapps_guard.screenshot(REPO_ROOT, parts[4], "human",
+                                                               expected_token=expected_token),
+                                 "image/png", cache="no-store")
+        except winapps_guard.GuardError as exc:
+            status = 403 if exc.code == "RESTRICTED_WINDOW" else 400
+            self._json(status, {"error": str(exc), "code": exc.code})
+        except winapps.WinAppError as exc:  # NOT_SUPPORTED off Windows, WINDOW_CHANGED for a stale token
+            self._json(exc.status, {"error": str(exc), "code": exc.code})
+
+    def _winapps_allowed(self, window_id: object) -> bool:
+        """The policy gate in front of UIA reads, search, the stream and input; False after replying."""
+        if winapps_guard is None:
+            self._json(501, {"error": "The Windows app mirror guard (console/winapps_guard.py) is not installed"})
+            return False
+        try:
+            winapps_guard.require_window(REPO_ROOT, window_id, "human")
+            return True
+        except winapps_guard.GuardError as exc:
+            status = 403 if exc.code in ("RESTRICTED_WINDOW", "APP_NOT_ALLOWED") else 409 if exc.code == "WINDOW_GONE" else 400
+            self._json(status, {"error": str(exc), "code": exc.code})
+            return False
 
     def _lab_get(self, path: str):
         parts = [p for p in path.split("/") if p]
@@ -544,33 +663,15 @@ class LabHttpHandler(BaseHTTPRequestHandler):
             self._json(200, oslab.macos_ax_focused(REPO_ROOT, {"pid": parts[4]}))
         elif len(parts) == 6 and parts[:4] == ["api", "labs", "macos", "session"] and parts[5] == "elements":
             self._json(200, oslab.macos_session_elements(REPO_ROOT, parts[4]))
-        elif len(parts) == 4 and parts[:2] == ["api", "labs"] and parts[2] == "winapps" and parts[3] == "apps":
-            # Native Windows app mirror is read-only and independent of the Windows VM lifecycle.
-            if winapps is None:
-                self._json(501, {"error": "The Windows app mirror module (console/winapps.py) is not installed"})
-                return
-            self._json(200, winapps.winapps_windows())
-        elif len(parts) == 4 and parts[:2] == ["api", "labs"] and parts[2] == "winapps" and parts[3] == "doctor":
-            if winapps is None:
-                self._json(501, {"error": "The Windows app mirror module (console/winapps.py) is not installed"})
-                return
-            self._json(200, winapps.doctor())
-        elif len(parts) == 6 and parts[:2] == ["api", "labs"] and parts[2] == "winapps" and parts[3] == "apps" and parts[5] == "screenshot":
-            if winapps is None:
-                self._json(501, {"error": "The Windows app mirror module (console/winapps.py) is not installed"})
-                return
-            try:
-                query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
-                expected_token = (query.get("windowToken") or [None])[0]
-                self._send_bytes(
-                    200, winapps.winapps_window_screenshot(parts[4], expected_token),
-                    "image/png", cache="no-store",
-                )
-            except winapps.WinAppError as exc:
-                self._json(exc.status, {"error": str(exc), "code": exc.code})
+        elif parts[:3] == ["api", "labs", "winapps"] and (
+                parts[3:] in (["apps"], ["doctor"], ["policy"], ["audit"], ["input"])
+                or (len(parts) == 6 and parts[3] == "apps" and parts[5] == "screenshot")):
+            self._winapps_get(parts)
         elif len(parts) == 6 and parts[:4] == ["api", "labs", "winapps", "apps"] and parts[5] == "elements":
             if winapps is None:
                 self._json(501, {"error": "The Windows app mirror module (console/winapps.py) is not installed"})
+                return
+            if not self._winapps_allowed(parts[4]):
                 return
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
             revision = (query.get("revision") or [None])[0]
@@ -582,6 +683,8 @@ class LabHttpHandler(BaseHTTPRequestHandler):
         elif len(parts) == 6 and parts[:4] == ["api", "labs", "winapps", "apps"] and parts[5] == "search":
             if winapps is None:
                 self._json(501, {"error": "The Windows app mirror module (console/winapps.py) is not installed"})
+                return
+            if not self._winapps_allowed(parts[4]):
                 return
             query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
             search_query = (query.get("q") or [""])[0]
@@ -596,7 +699,8 @@ class LabHttpHandler(BaseHTTPRequestHandler):
                 return
             self._json(200, winapps.winapps_control_state())
         elif len(parts) == 6 and parts[:4] == ["api", "labs", "winapps", "apps"] and parts[5] == "stream":
-            self._winapps_stream(parts[4])
+            if self._winapps_allowed(parts[4]):
+                self._winapps_stream(parts[4])
         elif path == "/api/jobs":
             self._json(200, {"jobs": JOBS.list()})
         elif len(parts) == 3 and parts[:2] == ["api", "jobs"]:
@@ -632,8 +736,21 @@ class LabHttpHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/app/update"):
             self._app_post(path)
             return
+        if path.startswith("/api/claude-plugin"):
+            self._claude_plugin("POST", path)
+            return
+        if path.startswith("/api/codex-plugin"):
+            self._codex_plugin("POST", path)
+            return
+        for _host in ("cursor", "zcode", "grok"):
+            if path.startswith("/api/{0}-plugin".format(_host)):
+                self._host_plugin("POST", path, _host)
+                return
         if path.startswith("/api/cleanup"):
             self._cleanup_post(path)
+            return
+        if path.startswith("/api/websec"):
+            self._websec_post(path)
             return
         if path.startswith("/api/web"):
             self._web_post(path)
@@ -648,6 +765,39 @@ class LabHttpHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(e), "code": getattr(e, "code", None), "retry": getattr(e, "retry", None)})
             return
         self._android_post()
+
+    def _claude_plugin(self, method: str, path: str):
+        """The os-lab Claude plugin: state, update check, previewed changes (console/claude_plugin_api.py)."""
+        if not claude_plugin_api:
+            self._json(501, {"error": "The Claude plugin module (console/claude_plugin_api.py) is not installed"})
+            return
+        try:
+            data = self._read_json() if method == "POST" else None
+            self._json(*claude_plugin_api.handle(REPO_ROOT, method, path, data))
+        except (OSError, ValueError):
+            self._json(400, {"error": "Invalid Claude plugin request"})
+
+    def _codex_plugin(self, method: str, path: str):
+        """The os-lab Codex plugin: state, update check, previewed terminal installs (console/codex_plugin_api.py)."""
+        if not codex_plugin_api:
+            self._json(501, {"error": "The Codex plugin module (console/codex_plugin_api.py) is not installed"})
+            return
+        try:
+            data = self._read_json() if method == "POST" else None
+            self._json(*codex_plugin_api.handle(REPO_ROOT, method, path, data))
+        except (OSError, ValueError):
+            self._json(400, {"error": "Invalid Codex plugin request"})
+
+    def _host_plugin(self, method: str, path: str, host: str):
+        """Cursor / ZCode / Grok Build plugins: state and terminal-only install previews."""
+        if not host_plugin_api:
+            self._json(501, {"error": "The host plugin module (console/host_plugin_api.py) is not installed"})
+            return
+        try:
+            data = self._read_json() if method == "POST" else None
+            self._json(*host_plugin_api.handle(REPO_ROOT, host, method, path, data))
+        except (OSError, ValueError):
+            self._json(400, {"error": "Invalid {0} plugin request".format(host)})
 
     def _content_get(self, path: str, query: dict):
         """Content packs: what is installed, the companies, and the data files (see console/content.py)."""
@@ -693,9 +843,21 @@ class LabHttpHandler(BaseHTTPRequestHandler):
             self._json(501, {"error": "The app update module (console/app_update.py) is not installed"})
             return
         if path == "/api/app/update":
-            self._json(200, APP.state())
+            # The page waits for this work to finish before it closes the app for an update.
+            self._json(200, {**APP.state(), "busy": self._busy_work()})
         else:
             self._json(404, {"error": "Not found"})
+
+    def _busy_work(self) -> list:
+        try:
+            lab_jobs = JOBS.list() if JOBS else []
+        except Exception:
+            lab_jobs = []
+        try:
+            cleanup_jobs = cleanup_api.JOBS.list() if cleanup_api else []
+        except Exception:
+            cleanup_jobs = []
+        return app_updates.busy_work(lab_jobs, cleanup_jobs)
 
     def _app_post(self, path: str):
         if not APP:
@@ -837,21 +999,76 @@ class LabHttpHandler(BaseHTTPRequestHandler):
         except (OSError, ValueError):
             pass  # the client hung up; nothing to clean up
 
+    def _winapps_gate_error(self, exc) -> None:
+        """Reply for a refusal from the input gate (a GuardError) with the status the dashboard expects."""
+        if exc.code in ("RESTRICTED_WINDOW", "APP_NOT_ALLOWED"):
+            status = 403
+        elif exc.code in ("INPUT_BUSY", "WINDOW_GONE", "NOT_ARMED", "SCREEN_LOCKED"):
+            status = 409
+        elif exc.code == "NOT_SUPPORTED":
+            status = 501
+        else:
+            status = 400
+        self._json(status, {"error": str(exc), "code": exc.code})
+
+    def _winapps_input_post(self, action: str, data: dict | None = None):
+        """Arm, disarm or panic-stop through the input gate (the POST guards already ran)."""
+        if winapps_input_gate is None:
+            self._json(501, {"error": "The Windows input gate (console/winapps_input_gate.py) is not installed"})
+            return
+        if data is None:
+            data = self._read_json() if action != "panic" else {}
+        try:
+            if action == "arm":
+                reply = winapps_input_gate.arm(REPO_ROOT, data.get("owner"))
+            elif action == "disarm":
+                reply = winapps_input_gate.disarm(REPO_ROOT, data.get("owner"))
+            else:
+                reply = winapps_input_gate.panic_stop(REPO_ROOT)
+        except winapps_guard.GuardError as exc:
+            self._winapps_gate_error(exc)
+            return
+        self._json(200, reply)
+
     def _lab_post(self, path: str):
         parts = [p for p in path.split("/") if p]
-        if path.startswith("/api/labs/winapps/"):
+        if path in ("/api/labs/winapps/input/arm", "/api/labs/winapps/input/disarm",
+                    "/api/labs/winapps/input/panic"):
+            self._winapps_input_post(path.rsplit("/", 1)[1])
+        elif path.startswith("/api/labs/winapps/"):
             if winapps is None:
                 self._json(501, {"error": "The Windows app mirror module (console/winapps.py) is not installed"})
                 return
             try:
                 if path == "/api/labs/winapps/control":
                     data = self._read_json()
+                    if winapps_input_gate is not None and isinstance(data.get("armed"), bool):
+                        # The single control lock, through the gate so every arm and disarm is audited.
+                        self._winapps_input_post("arm" if data["armed"] else "disarm", data)
+                        return
                     result = winapps.winapps_control_arm(data.get("armed"), data.get("owner"))
-                elif path == "/api/labs/winapps/click":
-                    result = winapps.winapps_control_click(self._read_json())
-                elif path == "/api/labs/winapps/input":
-                    result = winapps.winapps_control_input(self._read_json())
+                elif path in ("/api/labs/winapps/click", "/api/labs/winapps/input"):
+                    data = self._read_json()
+                    if not isinstance(data, dict):
+                        self._json(400, {"error": "Expected a JSON object"})
+                        return
+                    if winapps_input_gate is None:
+                        self._json(501, {"error": "The Windows input gate (console/winapps_input_gate.py) is not installed"})
+                        return
+                    kind = data.get("action", "click") if path.endswith("/click") else data.get("kind")
+                    try:
+                        # The gate: armed, unlocked desktop, window on screen, not restricted, allowlisted.
+                        winapps_input_gate.authorize(REPO_ROOT, data.get("windowId"), kind,
+                                                     confirm=data.get("confirm"), key=data.get("key"))
+                    except winapps_guard.GuardError as exc:
+                        self._winapps_gate_error(exc)
+                        return
+                    action = winapps.winapps_control_click if path.endswith("/click") else winapps.winapps_control_input
+                    result = action(data)
                 elif path == "/api/labs/winapps/stop":
+                    if winapps_input_gate is not None:
+                        self._winapps_input_post("panic")
+                        return
                     result = winapps.winapps_panic_stop()
                 else:
                     self._json(404, {"error": "Not found"})
@@ -1140,6 +1357,8 @@ def main():
     server_address = ("127.0.0.1", port)
     httpd = ThreadingHTTPServer(server_address, LabHttpHandler)
     httpd.daemon_threads = True
+    if APP:
+        APP.prune_installers()  # installers an earlier update has finished with
     print(f"=== 🛡️ os-lab web console running ===")
     print(f"URL: http://127.0.0.1:{port}")
     print("Press Ctrl+C to stop.")

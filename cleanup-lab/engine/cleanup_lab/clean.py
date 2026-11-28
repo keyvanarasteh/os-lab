@@ -11,8 +11,10 @@ Ports the *behaviour* of Qleaner's ``clean_items`` / ``clean_leftovers`` /
 * **Plan → confirm → run.** A plan is built from catalog entry ids (never a path
   list from the page), lists every item with its size, mode and refusal reason,
   and carries a fingerprint per item. Running re-measures first: an item that
-  changed or vanished since the plan was made expires the whole plan. A plan is
-  single-use and short-lived (:data:`PLAN_TTL`).
+  changed or vanished since the plan was made expires the whole plan. Live caches
+  and logs (catalog ``liveContent``) change all the time, so for those only a
+  vanished, unreadable or replaced item expires it. A plan is single-use and
+  short-lived (:data:`PLAN_TTL`).
 * **Honest results.** Per item one of ``trashed`` / ``deleted`` / ``skipped``
   (with a stable ``code`` and reason) / ``failed`` (with the error). Bytes are
   credited only when the item is really gone from its original path, and only in
@@ -240,11 +242,18 @@ def _walk_fingerprint(root, measure, *, cancel, progress):
     return measure
 
 
-def _fingerprint_key(measure):
-    """The comparable fingerprint; any component changing means "the plan is stale"."""
+def _fingerprint_key(measure, *, live=False):
+    """The comparable fingerprint; any component changing means "the plan is stale".
+
+    ``live`` is for the catalog's ``liveContent`` entries, folders that running apps
+    write all the time. Their sizes and times never hold still, so only identity is
+    compared: the same kind of thing, still the same inode on the same device.
+    """
     kind = measure["kind"]
     if kind in ("missing", "unreadable"):
         return (kind,)
+    if live:
+        return (kind, measure["dev"], measure["ino"])
     return (
         kind,
         measure["bytes"],
@@ -332,6 +341,7 @@ def _plan_item(entry, template, path, status, *, mode, code="", reason="", sourc
         "code": code,
         "reason": reason,
         "privileged": bool(entry.get("needsPrivilege")),
+        "liveContent": bool(entry.get("liveContent")),
         "mode": mode,
         "sizeBytes": 0,
         "sizeOnDiskBytes": None,
@@ -415,6 +425,8 @@ def build_plan(
     pending = []
     seen_paths = set()
     for entry_id in entry_ids:
+        if _cancelled(cancel):
+            break
         entry = by_id[entry_id]
         privileged = bool(entry.get("needsPrivilege"))
         if not entry.get("cleanable", True):
@@ -430,6 +442,8 @@ def build_plan(
             )
             continue
         for resolved in catalog_resolve(entry, target, env):
+            if _cancelled(cancel):
+                break
             template, path, reason = resolved["template"], resolved["path"], resolved["reason"]
             if path is None:
                 items.append(
@@ -493,8 +507,7 @@ def build_plan(
         progress.finish_path()
         return measure
 
-    walked = _run_walks(pending, walk_one, workers=workers)
-    if _cancelled(cancel):
+    def cancelled_plan():
         return Plan(
             id=uuid.uuid4().hex[:12],
             mode=mode,
@@ -504,6 +517,10 @@ def build_plan(
             fingerprints={},
             progress=progress.final_cancelled(),
         )
+
+    walked = _run_walks(pending, walk_one, workers=workers)
+    if _cancelled(cancel):
+        return cancelled_plan()
 
     fingerprints = {}
     for item, measure in zip(pending, walked):
@@ -523,19 +540,11 @@ def build_plan(
         item["sizeOnDiskBytes"] = measure["onDiskBytes"]
         item["files"] = measure["files"]
         item["folders"] = measure["folders"]
-        fingerprints[item["path"]] = _fingerprint_key(measure)
+        fingerprints[item["path"]] = _fingerprint_key(measure, live=item["liveContent"])
 
-    # A ready item inside another ready item would be removed by its parent; the
-    # later one yields and says so instead of failing mid-run.
-    ready = [item for item in items if item["status"] == "ready"]
-    for index, item in enumerate(ready):
-        for other in ready[:index]:
-            if item["path"] != other["path"] and safety.is_contained(item["path"], other["path"]):
-                item["status"] = "skipped"
-                item["code"] = "nested"
-                item["reason"] = "This path is inside another planned item."
-                fingerprints.pop(item["path"], None)
-                break
+    _skip_nested([item for item in items if item["status"] == "ready"], fingerprints, cancel=cancel)
+    if _cancelled(cancel):
+        return cancelled_plan()
 
     ready = [item for item in items if item["status"] == "ready"]
     built_at = clock()
@@ -567,6 +576,32 @@ def build_plan(
     )
 
 
+def _skip_nested(ready, fingerprints, *, cancel=None):
+    """Skip each ready item that lies inside an earlier one.
+
+    Its parent's removal would take it along, so the later item says so instead of
+    failing mid-run. Each path is resolved once and looked up by its ancestors: a
+    plan can hold thousands of items, too many to compare pair by pair.
+    """
+    claimed = set()
+    for item in ready:
+        if _cancelled(cancel):
+            return
+        path = os.path.normcase(os.path.realpath(item["path"]))
+        current = path
+        while current not in claimed:
+            parent = os.path.dirname(current)
+            if parent == current:
+                break
+            current = parent
+        if current in claimed:
+            item["status"] = "skipped"
+            item["code"] = "nested"
+            item["reason"] = "This path is inside another planned item."
+            fingerprints.pop(item["path"], None)
+        claimed.add(path)
+
+
 def _run_walks(pending, walk_one, *, workers):
     """Measure the pending items with the scan's bounded parallelism (1–16)."""
     if not pending:
@@ -581,28 +616,46 @@ def _run_walks(pending, walk_one, *, workers):
 # ── Verification: the plan expires when the items change ────────────────────
 
 
-def verify_plan(plan, *, cancel=None, clock=None):
+def verify_plan(plan, *, cancel=None, clock=None, progress_callback=None):
     """Re-measure every ready item right before the run; any change expires the plan.
+
+    A ``liveContent`` item expires only when it is gone, unreadable or replaced;
+    the run removes, and credits, what this fresh walk measured.
 
     Returns ``{path: measure}`` — the numbers the run credits when an item is
     really removed. Raises :class:`PlanError` (``expired`` / ``stale`` /
-    ``cancelled``) without touching anything.
+    ``cancelled``) without touching anything. ``progress_callback`` receives
+    ``phase=verifying`` ticks so a long re-walk is visible before any move.
     """
     clock = time.time if clock is None else clock
     if plan.mode not in MODES:
         raise PlanError("The plan names an unknown mode.", "plan-invalid")
     if plan.expires_at < clock():
         raise PlanError("This plan expired; build a new one.", "expired")
+    ready = [item for item in plan.payload["items"] if item["status"] == "ready"]
+    progress = {
+        "phase": "verifying",
+        "itemsDone": 0,
+        "itemsTotal": len(ready),
+        "currentPath": "",
+        "bytesRemoved": 0,
+    }
+
+    def emit():
+        if progress_callback is not None:
+            progress_callback(dict(progress))
+
+    emit()
     measures = {}
-    for item in plan.payload["items"]:
-        if item["status"] != "ready":
-            continue
+    for item in ready:
         if _cancelled(cancel):
             raise PlanError("The clean was cancelled before anything was removed.", "cancelled")
+        path = item["path"]
+        progress["currentPath"] = path
+        emit()
         fresh = fingerprint_path(item["path"], cancel=cancel)
         if fresh is None:
             raise PlanError("The clean was cancelled before anything was removed.", "cancelled")
-        path = item["path"]
         if fresh["kind"] == "missing":
             raise PlanError(
                 "The plan expired: {0} is gone since it was confirmed. Build a new plan.".format(path),
@@ -613,12 +666,14 @@ def verify_plan(plan, *, cancel=None, clock=None):
                 "The plan expired: {0} cannot be read anymore. Build a new plan.".format(path),
                 "stale",
             )
-        if _fingerprint_key(fresh) != plan.fingerprints.get(path):
+        if _fingerprint_key(fresh, live=item.get("liveContent", False)) != plan.fingerprints.get(path):
             raise PlanError(
                 "The plan expired: {0} changed since it was confirmed. Build a new plan.".format(path),
                 "stale",
             )
         measures[path] = fresh
+        progress["itemsDone"] += 1
+        emit()
     return measures
 
 

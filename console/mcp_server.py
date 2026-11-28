@@ -14,6 +14,17 @@ Claude, ChatGPT — can drive. The division of labour is deliberate:
 - Submit-class actions (Enter/Return keys, pastes) need confirm:true even while armed,
   and the panic stop tool ends everything at once.
 
+On a Windows host the server also offers the Windows Apps Lab's read-only tools (winapps_*). They
+sit behind console/winapps_guard.py: an agent sees only apps on the allowlist
+(win-lab/winapps-policy.json, empty means none), restricted windows are never captured, and every
+call and refusal lands in the guard's audit log. There is no arm tool and no input tool.
+
+The plugin_* tools check and set up os-lab as a Claude plugin (console/claude_plugin.py): changes
+are previewed, need a one-use token and confirm:true, and removals run only from a terminal. The
+codex_plugin_* tools do the same for the Codex plugin (console/codex_plugin.py); install previews
+are terminal-only and MCP apply refuses agent writes. cursor_plugin_*, zcode_plugin_* and
+grok_plugin_* cover the Cursor, ZCode and Grok Build packages the same way (console/host_plugin.py).
+
 Run: python3 console/mcp_server.py   (or `make -C ios-lab mac-mcp`)
 """
 
@@ -27,16 +38,60 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import oslab  # noqa: E402
 import mcp_cleanup  # noqa: E402
+import mcp_websec  # noqa: E402
+import mcp_android  # noqa: E402
+import mcp_ios  # noqa: E402
+import mcp_linux  # noqa: E402
+import mcp_web  # noqa: E402
+import mcp_source  # noqa: E402
+import mcp_firewall  # noqa: E402
+import mcp_plugin  # noqa: E402
+import mcp_ui  # noqa: E402
+import mcp_prompts  # noqa: E402
+import mcp_codex_plugin  # noqa: E402
+import mcp_host_plugins  # noqa: E402
+import winapps  # noqa: E402
+import winapps_guard  # noqa: E402
 
 REPO_ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 PROTOCOL_VERSION = "2024-11-05"
 MAX_TASK_STEPS = 25
+# Sent on initialize. Clients cut it at 4096 characters.
+INSTRUCTIONS = (
+    "os-lab: guarded tools for the security labs on this computer. Use them only on systems and apps "
+    "the user owns or is authorized to test.\n"
+    "- Names are grouped by lab: macos_, winapps_, cleanup_, websec_, android_, ios_, linux_, web_, "
+    "source_, firewall_. plugin_ manages the os-lab Claude plugin itself.\n"
+    "- Read-only tools are safe to call. Observe, act, then observe again to verify.\n"
+    "- Writes need the lab's own gate: a human arms macOS control from the dashboard (there is no arm "
+    "tool), and tools with a confirm argument need the user's approval first. Never set confirm: true "
+    "without it.\n"
+    "- Web Sec scans outside the declared scope are refused.\n"
+    "- To suggest firewalls, call firewall_recommend, then firewall_compare; figures are student-quoted.\n"
+    "- For Claude plugin setup call plugin_doctor, then plugin_status. To change that installation "
+    "call plugin_plan, show its commands, and only after approval plugin_apply.\n"
+    "- For Codex plugin setup call codex_plugin_doctor and codex_plugin_status, preview with "
+    "codex_plugin_plan, then run the shown installation in an interactive terminal. "
+    "codex_plugin_apply refuses agent writes.\n"
+    "- For Cursor plugin setup call cursor_plugin_doctor and cursor_plugin_status, preview with "
+    "cursor_plugin_plan, then run python3 scripts/cursor-plugin.py install in a terminal; "
+    "cursor_plugin_apply refuses agent writes.\n"
+    "- For ZCode plugin setup call zcode_plugin_doctor and zcode_plugin_status, preview with "
+    "zcode_plugin_plan, then run python3 scripts/zcode-plugin.py install in a terminal; "
+    "zcode_plugin_apply refuses agent writes.\n"
+    "- For Grok Build plugin setup call grok_plugin_doctor and grok_plugin_status, preview with "
+    "grok_plugin_plan, then run python3 scripts/grok-plugin.py install in a terminal; "
+    "grok_plugin_apply refuses agent writes."
+)
+# Tools whose JSON can pass the 50,000 characters after which Claude Code saves results to a file.
+LARGE_RESULTS = ("macos_get_app_state", "macos_menubar", "websec_report", "cleanup_catalog")
 
 TOOLS = [
     {
         "name": "macos_apps",
         "description": "List the visible app windows on this Mac: id, pid, app, title, rect and the display scale of each (read-only).",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "_meta": mcp_ui.ui_meta(mcp_ui.MACOS_WIDGET["apps"]),
     },
     {
         "name": "macos_get_app_state",
@@ -215,13 +270,46 @@ TOOLS = [
     },
     {
         "name": "macos_permissions",
-        "description": "Accessibility and Screen Recording state and the app each grant belongs to (read-only). Requesting a grant is a human step in the dashboard.",
+        "description": "Accessibility and Screen Recording state and the app each grant belongs to (read-only).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "macos_request_access",
+        "description": "Ask macOS for Accessibility or Screen Recording: open the privacy pane and, when possible, fire the consent prompt (write counterpart to macos_permissions). The human still grants in System Settings; there is no silent grant.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"pane": {"type": "string", "enum": ["accessibility", "screen-recording"]}},
+            "required": ["pane"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+    },
+    {
+        "name": "macos_focused",
+        "description": "The focused accessibility element of one app (pid), with attributes (read-only observe; MIR-08).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"pid": {"type": "integer"}},
+            "required": ["pid"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "macos_audit",
+        "description": "Recent macOS Lab audit rows for this process (agent calls, refusals, panic stop). Read-only; thumbnails omitted.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "macos_sessions",
+        "description": "Open deep-inspect (Appium mac2) sessions and whether Appium answers. Read-only; opening a session stays on the armed dashboard.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "macos_control_state",
         "description": "Whether armed control mode is active, its owner and remaining seconds (read-only). Input tools refuse while it is off; there is no arm tool — the human arms from the dashboard.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "_meta": mcp_ui.ui_meta(mcp_ui.MACOS_WIDGET["control"]),
     },
     {
         "name": "macos_stop",
@@ -253,10 +341,30 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "macos_app_overview",
+        "description": "macOS Lab MCP App: visible windows, control/arm state and permission hints (dashboard Overview UX). Observe only — there is no arm tool.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "_meta": mcp_ui.ui_meta(mcp_ui.MACOS_APP["overview"]),
+        "annotations": mcp_ui.annotations(read_only=True, idempotent=True),
+    },
 ]
 
 
 TOOLS += mcp_cleanup.TOOLS  # CUX-10: the Cleanup Lab tools share this server and its error shape
+TOOLS += mcp_websec.TOOLS  # the Web Sec Lab workbench, on the same console API and scope guard
+TOOLS += mcp_android.TOOLS
+TOOLS += mcp_ios.TOOLS
+TOOLS += mcp_linux.TOOLS
+TOOLS += mcp_web.TOOLS
+TOOLS += mcp_source.TOOLS
+TOOLS += mcp_firewall.TOOLS
+TOOLS += mcp_plugin.TOOLS
+TOOLS += mcp_codex_plugin.TOOLS
+TOOLS += mcp_host_plugins.TOOLS
+for _tool in TOOLS:
+    if _tool["name"] in LARGE_RESULTS:
+        _tool["_meta"] = {**_tool.get("_meta", {}), "anthropic/maxResultSizeChars": 200000}
 
 
 def _window_point(window_id: int, args: dict) -> tuple[int, int, dict]:
@@ -283,12 +391,143 @@ def _window_point(window_id: int, args: dict) -> tuple[int, int, dict]:
         raise oslab.PlanError("x and y must be integers", code="INVALID_ARGS") from None
 
 
+WIN_TOOLS = [
+    {
+        "name": "winapps_apps",
+        "description": "The on-screen Windows desktop windows this agent may see: only apps on the policy "
+                       "allowlist, never restricted windows. `withheld` counts the rest (read-only).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "winapps_screenshot",
+        "description": "A PNG of one allowlisted, unrestricted Windows window from winapps_apps (read-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"windowId": {"type": "integer"}},
+            "required": ["windowId"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "winapps_capabilities",
+        "description": "Why you see what you see: allowlist and restriction counts, policy errors, and "
+                       "that this lab supports no input (read-only).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "winapps_doctor",
+        "description": "Desktop session, this console's elevation and one capture probe (read-only).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "winapps_audit",
+        "description": "The newest audit rows for this lab: agent calls and refusals, without titles (read-only).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+]
+
+
+
+
+# Annotate core macos / winapps tools that were declared without annotations above.
+_RO = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+_WR = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
+_WR_OPEN = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True}
+_STOP = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+_RO_NAMES = {
+    "macos_apps", "macos_get_app_state", "macos_screenshot", "macos_windows", "macos_menubar",
+    "macos_search", "macos_displays", "macos_capabilities", "macos_control_state",
+    "macos_focused", "macos_audit", "macos_sessions", "macos_permissions", "macos_app_overview",
+    "winapps_apps", "winapps_screenshot", "winapps_capabilities", "winapps_doctor", "winapps_audit",
+}
+_WR_NAMES = {
+    "macos_click", "macos_type", "macos_key", "macos_paste", "macos_scroll",
+    "macos_set_value", "macos_perform", "macos_task",
+}
+for _tool in TOOLS + WIN_TOOLS:
+    if "annotations" in _tool:
+        continue
+    name = _tool["name"]
+    if name in _RO_NAMES:
+        _tool["annotations"] = dict(_RO)
+    elif name == "macos_stop":
+        _tool["annotations"] = dict(_STOP)
+    elif name in _WR_NAMES:
+        _tool["annotations"] = dict(_WR)
+
+
+def _text(value: dict) -> dict:
+    return {"content": [{"type": "text", "text": json.dumps(value)}]}
+
+
+def win_tool_call(name: str, args: dict) -> dict:
+    """The Windows Apps Lab tools: every one is read-only and goes through the guard as the agent."""
+    if sys.platform != "win32":
+        raise winapps_guard.GuardError("The Windows Apps Lab needs a Windows host", "NOT_SUPPORTED")
+    if not isinstance(args, dict):
+        winapps_guard.audit(REPO_ROOT, "refused", audience="agent", code="INVALID_ARGS", tool=name)
+        raise winapps_guard.GuardError("Tool arguments must be a JSON object", "INVALID_ARGS")
+    if name == "winapps_apps":
+        return _text(winapps_guard.list_windows(REPO_ROOT, "agent", tool=name))
+    if name == "winapps_screenshot":
+        png = winapps_guard.screenshot(REPO_ROOT, args.get("windowId"), "agent", tool=name)
+        return {"content": [{"type": "image", "data": base64.b64encode(png).decode(), "mimeType": "image/png"}]}
+    if name == "winapps_capabilities":
+        summary = winapps_guard.policy_summary(REPO_ROOT)
+        winapps_guard.audit(REPO_ROOT, "capabilities", audience="agent", tool=name)
+        return _text({"allowedApps": summary["allowedApps"], "restrictedApps": summary["restrictedApps"],
+                      "restrictedTitles": summary["restrictedTitles"], "policyError": summary["policyError"],
+                      "exists": summary["exists"], "audience": "agent", "inputSupported": False,
+                      # The arm state lives in the HTTP console's process; this one would only see its
+                      # own (always disarmed) copy, so only the fixed rules are reported, never an owner.
+                      "inputGate": {"armedIn": "console", "allowlistRequired": True,
+                                    "confirmForSubmit": True, "agentCanArm": False}})
+    if name == "winapps_doctor":
+        return _text(winapps_guard.doctor(REPO_ROOT, "agent", tool=name))
+    if name == "winapps_audit":
+        winapps_guard.audit(REPO_ROOT, "audit", audience="agent", tool=name)
+        return _text(winapps_guard.audit_rows(200, audience="agent"))
+    raise winapps_guard.GuardError(f"Unknown tool {name}", "UNKNOWN_TOOL")
+
+
 def tool_call(name: str, args: dict) -> dict:
     """One tool invocation against the same surface the panel drives. Returns MCP content."""
+    if name.startswith("winapps_"):
+        return win_tool_call(name, args)
+    if name in mcp_codex_plugin.NAMES:
+        return mcp_codex_plugin.call(name, args, REPO_ROOT)
+    if name in mcp_host_plugins.NAMES:
+        return mcp_host_plugins.call(name, args, REPO_ROOT)
     if name in mcp_cleanup.NAMES:
         return mcp_cleanup.call(name, args, REPO_ROOT)
+    if name in mcp_websec.NAMES:
+        return mcp_websec.call(name, args, REPO_ROOT)
+    if name in mcp_android.NAMES:
+        return mcp_android.call(name, args, REPO_ROOT)
+    if name in mcp_ios.NAMES:
+        return mcp_ios.call(name, args, REPO_ROOT)
+    if name in mcp_linux.NAMES:
+        return mcp_linux.call(name, args, REPO_ROOT)
+    if name in mcp_web.NAMES:
+        return mcp_web.call(name, args, REPO_ROOT)
+    if name in mcp_source.NAMES:
+        return mcp_source.call(name, args, REPO_ROOT)
+    if name in mcp_firewall.NAMES:
+        return mcp_firewall.call(name, args, REPO_ROOT)
+    if name in mcp_plugin.NAMES:
+        return mcp_plugin.call(name, args, REPO_ROOT)
+    if name == "macos_app_overview":
+        if args:
+            raise oslab.PlanError("Unexpected argument(s): {0}".format(", ".join(sorted(args))),
+                                  code="INVALID_ARGS")
+        return mcp_ui.result({
+            "apps": oslab.macos_windows(),
+            "control": oslab.macos_control_state(),
+            "permissions": oslab.macos_permissions(REPO_ROOT),
+            "note": "Arm from the dashboard; there is no macos_arm MCP tool.",
+        }, resource_uri=mcp_ui.MACOS_APP["overview"])
     if name == "macos_apps":
-        return {"content": [{"type": "text", "text": json.dumps(oslab.macos_windows())}]}
+        return mcp_ui.result(oslab.macos_windows(), resource_uri=mcp_ui.MACOS_WIDGET["apps"])
     if name == "macos_get_app_state":
         state = oslab.macos_window_elements(REPO_ROOT, args.get("windowId"), args.get("revision"))
         content: list[dict] = [{"type": "text", "text": json.dumps(state)}]
@@ -332,8 +571,16 @@ def tool_call(name: str, args: dict) -> dict:
         return {"content": [{"type": "text", "text": json.dumps(oslab.macos_capabilities(REPO_ROOT))}]}
     if name == "macos_permissions":
         return {"content": [{"type": "text", "text": json.dumps(oslab.macos_permissions(REPO_ROOT))}]}
+    if name == "macos_request_access":
+        return {"content": [{"type": "text", "text": json.dumps(oslab.macos_request_access(REPO_ROOT, args))}]}
+    if name == "macos_focused":
+        return {"content": [{"type": "text", "text": json.dumps(oslab.macos_ax_focused(REPO_ROOT, args))}]}
+    if name == "macos_audit":
+        return {"content": [{"type": "text", "text": json.dumps(oslab.macos_audit_rows())}]}
+    if name == "macos_sessions":
+        return {"content": [{"type": "text", "text": json.dumps(oslab.macos_session_state(REPO_ROOT))}]}
     if name == "macos_control_state":
-        return {"content": [{"type": "text", "text": json.dumps(oslab.macos_control_state())}]}
+        return mcp_ui.result(oslab.macos_control_state(), resource_uri=mcp_ui.MACOS_WIDGET["control"])
     if name == "macos_stop":
         return {"content": [{"type": "text", "text": json.dumps(oslab.macos_panic_stop(REPO_ROOT))}]}
     if name == "macos_task":
@@ -359,6 +606,17 @@ def run_task(args: dict) -> dict:
                 raise oslab.PlanError("macos_task cannot nest", code="INVALID_ARGS")
             if str(tool) in mcp_cleanup.NAMES:
                 raise oslab.PlanError("cleanup tools are not available inside macos_task", code="INVALID_ARGS")
+            if str(tool) in mcp_websec.NAMES:
+                raise oslab.PlanError("web sec tools are not available inside macos_task", code="INVALID_ARGS")
+            for _mod, _label in (
+                (mcp_android, "android"), (mcp_ios, "ios"), (mcp_linux, "linux"),
+                (mcp_web, "web"), (mcp_source, "source"), (mcp_firewall, "firewall"),
+                (mcp_plugin, "plugin"),
+                (mcp_codex_plugin, "Codex plugin"),
+                (mcp_host_plugins, "host plugin"),
+            ):
+                if str(tool) in _mod.NAMES:
+                    raise oslab.PlanError(f"{_label} tools are not available inside macos_task", code="INVALID_ARGS")
             result = tool_call(str(tool), step_args if isinstance(step_args, dict) else {})
             row["ok"] = True
             row["result"] = result["content"][0]["text"][:2000]
@@ -372,6 +630,11 @@ def run_task(args: dict) -> dict:
     return {"steps": len(transcript), "failures": failures, "transcript": transcript}
 
 
+def listed_tools() -> list[dict]:
+    """The tools this host offers: the Windows Apps tools exist only on Windows."""
+    return TOOLS + WIN_TOOLS if sys.platform == "win32" else TOOLS
+
+
 def handle(message: dict) -> dict | None:
     """One JSON-RPC message; notifications return None."""
     method = message.get("method")
@@ -379,22 +642,81 @@ def handle(message: dict) -> dict | None:
     if method == "initialize":
         return {"jsonrpc": "2.0", "id": message_id, "result": {
             "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {"tools": {}},
-            "serverInfo": {"name": "os-lab-macos", "version": "0.2.0"}}}
+            "capabilities": {
+                "tools": {"listChanged": False},
+                "resources": {"listChanged": False, "subscribe": False},
+                "prompts": {"listChanged": False},
+                "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": [mcp_ui.RESOURCE_MIME]}},
+            },
+            "serverInfo": {"name": "os-lab-windows" if sys.platform == "win32" else "os-lab-macos",
+                           "version": "0.7.0"},
+            "instructions": INSTRUCTIONS}}
     if method == "notifications/initialized":
         return None
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": message_id, "result": {"tools": TOOLS}}
+        return {"jsonrpc": "2.0", "id": message_id, "result": {"tools": listed_tools()}}
+    if method == "resources/list":
+        return {"jsonrpc": "2.0", "id": message_id, "result": {"resources": mcp_ui.list_resources() + [
+            {"uri": mcp_plugin.RESOURCE_URI, "name": "Claude plugin requirements",
+             "description": "Every Claude plugin requirement os-lab checks, with sources.",
+             "mimeType": "application/json"},
+            {"uri": mcp_codex_plugin.RESOURCE_URI, "name": "Codex plugin requirements",
+             "description": "Every Codex plugin requirement os-lab checks, with sources.",
+             "mimeType": "application/json"},
+        ] + [
+            {"uri": uri, "name": "{0} plugin requirements".format(host.title()),
+             "description": "Every {0} plugin requirement os-lab checks, with sources.".format(host),
+             "mimeType": "application/json"}
+            for host, uri in mcp_host_plugins.RESOURCES.items()
+        ]}}
+    if method == "resources/templates/list":
+        return {"jsonrpc": "2.0", "id": message_id, "result": {"resourceTemplates": []}}
+    if method == "resources/read":
+        params = message.get("params") or {}
+        uri = params.get("uri")
+        if uri == mcp_plugin.RESOURCE_URI:
+            return {"jsonrpc": "2.0", "id": message_id, "result": {"contents": [{
+                "uri": uri, "mimeType": "application/json",
+                "text": json.dumps(mcp_plugin.engine.requirements())}]}}
+        try:
+            if uri == mcp_codex_plugin.RESOURCE_URI:
+                return {"jsonrpc": "2.0", "id": message_id, "result": {"contents": [{
+                    "uri": uri, "mimeType": "application/json",
+                    "text": json.dumps(mcp_codex_plugin.engine.requirements())}]}}
+            for host, resource_uri in mcp_host_plugins.RESOURCES.items():
+                if uri == resource_uri:
+                    return {"jsonrpc": "2.0", "id": message_id, "result": {"contents": [{
+                        "uri": uri, "mimeType": "application/json",
+                        "text": json.dumps(mcp_host_plugins.engine.requirements(host))}]}}
+            return {"jsonrpc": "2.0", "id": message_id, "result": mcp_ui.read_resource(str(uri))}
+        except KeyError:
+            return {"jsonrpc": "2.0", "id": message_id, "error": {"code": -32002, "message": f"Resource not found: {uri}"}}
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": message_id, "result": {"prompts": mcp_prompts.list_prompts()}}
+    if method == "prompts/get":
+        params = message.get("params") or {}
+        try:
+            return {"jsonrpc": "2.0", "id": message_id, "result": mcp_prompts.get_prompt(str(params.get("name")), params.get("arguments") or {})}
+        except KeyError:
+            return {"jsonrpc": "2.0", "id": message_id, "error": {"code": -32602, "message": f"Unknown prompt {params.get('name')}"}}
     if method == "tools/call":
         params = message.get("params") or {}
         try:
-            result = tool_call(str(params.get("name")), params.get("args") or {})
+            # MCP clients send the tool arguments as `arguments`; `args` is kept for older callers.
+            raw_args = params["arguments"] if "arguments" in params else params.get("args")
+            if str(params.get("name")).startswith("winapps_"):
+                # The Windows tools validate their arguments themselves, so a falsey non-object such
+                # as [] or 0 is refused instead of silently becoming {}; only a missing value means none.
+                args = {} if raw_args is None else raw_args
+            else:
+                args = raw_args if isinstance(raw_args, dict) else {}
+            result = tool_call(str(params.get("name")), args)
             return {"jsonrpc": "2.0", "id": message_id, "result": {**result, "isError": False}}
-        except oslab.PlanError as e:
+        except (oslab.PlanError, winapps_guard.GuardError, winapps.WinAppError) as e:
             payload: dict = {"error": str(e)}
-            if e.code:
+            if getattr(e, "code", None):
                 payload["code"] = e.code
-            if e.retry:
+            if getattr(e, "retry", None):
                 payload["retry"] = e.retry
             return {"jsonrpc": "2.0", "id": message_id, "result": {
                 "content": [{"type": "text", "text": json.dumps(payload)}], "isError": True}}

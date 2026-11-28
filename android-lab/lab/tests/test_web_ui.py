@@ -113,7 +113,7 @@ def test_artifacts_cannot_escape_folder(web_server):
 def test_host_reports_every_lab(web_server):
     data = json.loads(urllib.request.urlopen(f"{web_server}/api/host").read().decode("utf-8"))
     assert data["host"]["os"]
-    assert [lab["id"] for lab in data["labs"]] == ["android", "windows", "winapps", "linux", "ios", "macos", "source", "web"]
+    assert [lab["id"] for lab in data["labs"]] == ["android", "windows", "winapps", "linux", "ios", "macos", "source", "websec", "web"]
     for lab in data["labs"]:
         assert lab["state"] in ("ready", "needs-setup", "unavailable")
 
@@ -124,42 +124,73 @@ def test_health_capabilities_are_served_by_console(web_server):
     assert any(item.get("lab") == "ios" for group in data["groups"] for item in group["items"])
 
 
-def test_winapps_endpoint_serves_the_read_only_inventory(web_server, monkeypatch):
+def _no_policy(monkeypatch, tmp_path):
+    monkeypatch.setenv("OSLAB_WINAPPS_POLICY", str(tmp_path / "absent-policy.json"))
+
+
+def _http_error(url):
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        urllib.request.urlopen(url)
+    return caught.value.code, json.loads(caught.value.read().decode("utf-8"))
+
+
+def test_winapps_endpoint_serves_the_read_only_inventory(web_server, monkeypatch, tmp_path):
     import web_ui
 
-    fixture = {"available": True, "windows": [], "reason": None}
-    monkeypatch.setattr(web_ui.winapps, "winapps_windows", lambda: fixture)
-    data = json.loads(urllib.request.urlopen(f"{web_server}/api/labs/winapps/apps").read().decode("utf-8"))
-    assert data == fixture
+    _no_policy(monkeypatch, tmp_path)
+    fixture = {"available": True, "reason": None, "windows": [
+        {"windowId": 1, "app": "Notepad", "title": "notes.txt", "width": 10, "height": 10},
+        {"windowId": 3, "app": "1Password", "title": "Vault: bank", "width": 10, "height": 10}]}
+    monkeypatch.setattr(web_ui.winapps_guard.winapps, "winapps_windows", lambda: fixture)
+    raw = urllib.request.urlopen(f"{web_server}/api/labs/winapps/apps").read().decode("utf-8")
+    data = json.loads(raw)
+    by_id = {window["windowId"]: window for window in data["windows"]}
+    # Served through the guard: the restricted window is flagged and its title never leaves.
+    assert by_id[1]["restricted"] is False and by_id[1]["title"] == "notes.txt"
+    assert by_id[3]["restricted"] is True and by_id[3]["title"] == "(restricted)"
+    assert "Vault: bank" not in raw
 
-    monkeypatch.setattr(web_ui, "winapps", None)
-    try:
-        status = urllib.request.urlopen(f"{web_server}/api/labs/winapps/apps").status
-    except urllib.error.HTTPError as e:
-        status = e.code
-    assert status == 501
+
+def test_winapps_endpoints_are_501_without_the_guard_module(web_server, monkeypatch):
+    import web_ui
+
+    monkeypatch.setattr(web_ui, "winapps_guard", None)
+    for path in ("apps", "apps/7/screenshot", "doctor", "policy", "audit"):
+        code, body = _http_error(f"{web_server}/api/labs/winapps/{path}")
+        assert code == 501 and "not installed" in body["error"]
 
 
-def test_winapps_screenshot_serves_a_png_and_reports_stale_windows(web_server, monkeypatch):
+def test_winapps_screenshot_serves_a_png_and_maps_guard_errors(web_server, monkeypatch):
     import web_ui
 
     png = b"\x89PNG\r\n\x1a\n"
-    screenshots = []
-    monkeypatch.setattr(web_ui.winapps, "winapps_window_screenshot",
-                        lambda window_id, token=None: screenshots.append((window_id, token)) or png)
+    seen = {}
+
+    def fake(root, window_id, audience, **kwargs):
+        seen.update(window_id=window_id, audience=audience, expected_token=kwargs.get("expected_token"))
+        return png
+
+    monkeypatch.setattr(web_ui.winapps_guard, "screenshot", fake)
     reply = urllib.request.urlopen(f"{web_server}/api/labs/winapps/apps/7/screenshot?windowToken=token-a")
     assert reply.status == 200 and reply.headers["Content-Type"] == "image/png"
     assert reply.headers["Cache-Control"] == "no-store" and reply.read() == png
-    assert screenshots == [("7", "token-a")]
+    assert seen == {"window_id": "7", "audience": "human", "expected_token": "token-a"}
 
-    def stale(_window_id, _token=None):
-        raise web_ui.winapps.WinAppError("That window is not on screen anymore; refresh the mirror")
+    def changed(root, window_id, audience, **kwargs):
+        raise web_ui.winapps.WinAppError("The selected window changed; refresh the mirror",
+                                         status=409, code="WINDOW_CHANGED")
 
-    monkeypatch.setattr(web_ui.winapps, "winapps_window_screenshot", stale)
-    with pytest.raises(urllib.error.HTTPError) as caught:
-        urllib.request.urlopen(f"{web_server}/api/labs/winapps/apps/7/screenshot")
-    assert caught.value.code == 400
-    assert "not on screen" in json.loads(caught.value.read().decode("utf-8"))["error"]
+    monkeypatch.setattr(web_ui.winapps_guard, "screenshot", changed)
+    got, body = _http_error(f"{web_server}/api/labs/winapps/apps/7/screenshot?windowToken=old")
+    assert got == 409 and body["code"] == "WINDOW_CHANGED"
+
+    for code, status in (("WINDOW_GONE", 400), ("INVALID_WINDOW", 400), ("RESTRICTED_WINDOW", 403)):
+        def refuse(root, window_id, audience, _code=code, **kwargs):
+            raise web_ui.winapps_guard.GuardError("refused", _code)
+
+        monkeypatch.setattr(web_ui.winapps_guard, "screenshot", refuse)
+        got, body = _http_error(f"{web_server}/api/labs/winapps/apps/7/screenshot")
+        assert got == status and body == {"error": "refused", "code": code}
 
 
 def test_winapps_stream_serves_bounded_multipart_frames_without_caching(web_server, monkeypatch):
@@ -227,18 +258,34 @@ def test_winapps_stream_is_unavailable_without_the_native_module(web_server, mon
     assert caught.value.code == 501
 
 
-def test_winapps_doctor_endpoint_serves_the_probe_and_is_501_without_the_module(web_server, monkeypatch):
+def test_winapps_doctor_endpoint_serves_the_probe(web_server, monkeypatch):
     import web_ui
 
     probe = {"available": True, "desktop": True, "elevated": False, "capture": True, "windows": 1}
-    monkeypatch.setattr(web_ui.winapps, "doctor", lambda: probe)
+    monkeypatch.setattr(web_ui.winapps_guard, "doctor", lambda root, audience="agent", **kw: probe)
     data = json.loads(urllib.request.urlopen(f"{web_server}/api/labs/winapps/doctor").read().decode("utf-8"))
     assert data == probe
 
-    monkeypatch.setattr(web_ui, "winapps", None)
-    with pytest.raises(urllib.error.HTTPError) as caught:
-        urllib.request.urlopen(f"{web_server}/api/labs/winapps/doctor")
-    assert caught.value.code == 501
+
+def test_winapps_policy_endpoint_serves_counts_only(web_server, monkeypatch, tmp_path):
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps({"allowedApps": ["Notepad"], "restrictedTitles": ["a", "b"]}))
+    monkeypatch.setenv("OSLAB_WINAPPS_POLICY", str(policy))
+    text = urllib.request.urlopen(f"{web_server}/api/labs/winapps/policy").read().decode("utf-8")
+    data = json.loads(text)
+    assert (data["allowedApps"], data["restrictedTitles"], data["exists"]) == (1, 2, True)
+    assert "Notepad" not in text
+
+
+def test_winapps_audit_endpoint_serves_rows(web_server, monkeypatch, tmp_path):
+    import web_ui
+
+    monkeypatch.setenv("OSLAB_WINAPPS_AUDIT_DIR", str(tmp_path / "audit"))
+    web_ui.winapps_guard._reset_audit()
+    web_ui.winapps_guard.audit(None, "list", audience="agent", tool="winapps_apps")
+    data = json.loads(urllib.request.urlopen(f"{web_server}/api/labs/winapps/audit").read().decode("utf-8"))
+    assert [row["kind"] for row in data["rows"]] == ["list"] and data["recording"] is True
+    web_ui.winapps_guard._reset_audit()
 
 
 def test_winapps_uia_routes_return_elements_search_and_explicit_errors(web_server, monkeypatch):
@@ -311,6 +358,7 @@ def test_winapps_control_post_routes_require_header_and_dispatch_actions(web_ser
     monkeypatch.setattr(web_ui.winapps, "winapps_control_click", click)
     monkeypatch.setattr(web_ui.winapps, "winapps_control_input", input_action)
     monkeypatch.setattr(web_ui.winapps, "winapps_panic_stop", stop)
+    monkeypatch.setattr(web_ui.winapps_input_gate, "authorize", lambda *a, **k: {"windowId": 7})
 
     arm_payload = {"armed": True, "owner": "panel"}
     binding = {
@@ -354,6 +402,7 @@ def test_winapps_control_post_preserves_validation_status(web_server, monkeypatc
         raise web_ui.winapps.WinAppError("Another dashboard holds the lock", status=409, code="INPUT_BUSY")
 
     monkeypatch.setattr(web_ui.winapps, "winapps_control_click", refused)
+    monkeypatch.setattr(web_ui.winapps_input_gate, "authorize", lambda *a, **k: {"windowId": 7})
     status, data = _post(f"{web_server}/api/labs/winapps/click", {"confirm": True}, {"X-OSLab": "1"})
     assert status == 409 and data["code"] == "INPUT_BUSY"
 
@@ -426,6 +475,72 @@ def test_app_update_status_is_reported_without_network(web_server):
     assert data["install"] is None
 
 
+def test_winapps_input_gate_endpoints_need_the_header_and_share_the_control_lock(web_server, monkeypatch, tmp_path):
+    import web_ui
+
+    monkeypatch.setenv("OSLAB_WINAPPS_AUDIT_DIR", str(tmp_path / "audit"))
+
+    winapps = web_ui.winapps
+    monkeypatch.setattr(winapps.sys, "platform", "win32")
+    monkeypatch.setattr(winapps, "_user32", object())
+    monkeypatch.setattr(winapps, "_CONTROL_STATE", {"armed": False, "armedAt": 0.0, "owner": None})
+    monkeypatch.setattr(winapps, "_WINAPPS_STREAM_EPOCH", 0)
+    monkeypatch.setattr(winapps, "desktop_locked", lambda: False)
+    state = json.loads(urllib.request.urlopen(f"{web_server}/api/labs/winapps/input").read().decode("utf-8"))
+    assert state["armed"] is False and "owner" not in state
+    arm = f"{web_server}/api/labs/winapps/input/arm"
+    assert _post(arm, {"owner": "panel-1"}, {})[0] == 403
+    status, data = _post(arm, {"owner": "panel-1"}, {"X-OSLab": "1"})
+    assert status == 200 and data["armed"] is True and data["owner"] == "panel-1"
+    status, data = _post(f"{web_server}/api/labs/winapps/control", {"armed": True, "owner": "agent-9"},
+                         {"X-OSLab": "1"})
+    assert (status, data["code"]) == (409, "INPUT_BUSY")  # one lock behind both doors
+    status, data = _post(f"{web_server}/api/labs/winapps/input/disarm", {"owner": "agent-9"}, {"X-OSLab": "1"})
+    assert (status, data["code"]) == (409, "INPUT_BUSY")
+    status, data = _post(f"{web_server}/api/labs/winapps/stop", {}, {"X-OSLab": "1"})
+    assert status == 200 and data["disarmed"] is True and data["gate"]["epoch"] == 1
+    assert winapps.winapps_control_state()["armed"] is False
+
+    monkeypatch.setattr(web_ui, "winapps_input_gate", None)
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        urllib.request.urlopen(f"{web_server}/api/labs/winapps/input")
+    assert caught.value.code == 501
+
+
+@pytest.mark.parametrize("code,status", [("NOT_ARMED", 409), ("SCREEN_LOCKED", 409), ("APP_NOT_ALLOWED", 403),
+                                         ("RESTRICTED_WINDOW", 403), ("CONFIRM_REQUIRED", 400)])
+def test_winapps_click_and_input_stop_at_the_gate(web_server, monkeypatch, code, status):
+    import web_ui
+
+    sent = []
+    seen = []
+    monkeypatch.setattr(web_ui.winapps, "winapps_control_click", lambda data: sent.append("click") or {})
+    monkeypatch.setattr(web_ui.winapps, "winapps_control_input", lambda data: sent.append("input") or {})
+
+    def refuse(root, window_id, kind, **kwargs):
+        seen.append((window_id, kind, kwargs.get("confirm"), kwargs.get("key")))
+        raise web_ui.winapps_guard.GuardError("refused", code)
+
+    monkeypatch.setattr(web_ui.winapps_input_gate, "authorize", refuse)
+    for path, body in (("click", {"windowId": 7, "confirm": True}),
+                       ("input", {"windowId": 7, "kind": "key", "key": "Enter", "confirm": True})):
+        got, data = _post(f"{web_server}/api/labs/winapps/{path}", body, {"X-OSLab": "1"})
+        assert (got, data["code"]) == (status, code)
+    assert seen == [(7, "click", True, None), (7, "key", True, "Enter")]
+    assert sent == []
+
+
+def test_winapps_input_reaches_the_mirror_only_after_the_gate_allows_it(web_server, monkeypatch):
+    import web_ui
+
+    sent = []
+    monkeypatch.setattr(web_ui.winapps_input_gate, "authorize", lambda *a, **k: {"windowId": 7})
+    monkeypatch.setattr(web_ui.winapps, "winapps_control_input", lambda data: sent.append(data) or {"ok": True})
+    status, data = _post(f"{web_server}/api/labs/winapps/input", {"windowId": 7, "kind": "type", "text": "hi",
+                                                                   "confirm": True}, {"X-OSLab": "1"})
+    assert status == 200 and data == {"ok": True} and sent[0]["text"] == "hi"
+
+
 class _FakeFrida:
     name = "api"
 
@@ -467,3 +582,22 @@ def test_frida_inventory_refuses_targets_outside_the_lab(web_server, monkeypatch
         assert refused.value.code == 400
         assert "error" in json.load(refused.value)
     assert fake.calls == []
+
+
+def test_winapps_restricted_windows_are_refused_on_uia_and_stream_routes(web_server, monkeypatch):
+    """The policy gate also stands in front of the UIA, search, and stream routes from #316/#318."""
+    import web_ui
+
+    called = []
+    monkeypatch.setattr(web_ui.winapps, "winapps_window_elements", lambda *a, **k: called.append("elements") or {})
+    monkeypatch.setattr(web_ui.winapps, "winapps_search_elements", lambda *a, **k: called.append("search") or {})
+    monkeypatch.setattr(web_ui.winapps, "winapps_window_stream", lambda *a, **k: called.append("stream") or iter(()))
+
+    def restricted(root, window_id, audience, **kwargs):
+        raise web_ui.winapps_guard.GuardError("That window is restricted and cannot be mirrored", "RESTRICTED_WINDOW")
+
+    monkeypatch.setattr(web_ui.winapps_guard, "require_window", restricted)
+    for path in ("apps/7/elements", "apps/7/search?q=save", "apps/7/stream"):
+        code, body = _http_error(f"{web_server}/api/labs/winapps/{path}")
+        assert code == 403 and body["code"] == "RESTRICTED_WINDOW"
+    assert called == []  # click and input stop at the input gate: test_winapps_click_and_input_stop_at_the_gate

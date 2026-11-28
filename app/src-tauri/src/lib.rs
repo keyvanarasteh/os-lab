@@ -406,6 +406,45 @@ fn open_external(app: &AppHandle, url: &url::Url) {
     }
 }
 
+/// Once this app has exited, open the installer again so its window ends up in front: quitting
+/// otherwise hands the screen to whichever app was used before. The helper has its own process
+/// group, so it outlives the app, and gives up waiting after 30 seconds.
+#[cfg(target_os = "macos")]
+fn reveal_after_exit(installer: &std::path::Path) {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const SCRIPT: &str = r#"n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt 150 ]; do sleep 0.2; n=$((n+1)); done; sleep 0.5; /usr/bin/open "$2""#;
+    let _ = Command::new("/bin/sh")
+        .args(["-c", SCRIPT, "sh"])
+        .arg(std::process::id().to_string())
+        .arg(installer)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+}
+
+/// Windows and Linux installers open in front on their own.
+#[cfg(not(target_os = "macos"))]
+fn reveal_after_exit(_installer: &std::path::Path) {}
+
+fn quit_for_update(app: &AppHandle, force: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let Some(port) = app.state::<Console>().running_url().and_then(|u| url::Url::parse(&u).ok()?.port()) else { return };
+        let Ok(body) = console::get_body(port, "/api/app/update") else { return };
+        let Ok(state) = serde_json::from_str::<serde_json::Value>(&body) else { return };
+        if console::may_quit_for_update(&state, force) {
+            if let Some(installer) = console::installer_to_reveal(&state) {
+                reveal_after_exit(&installer);
+            }
+            // RunEvent::Exit stops the console child, as on any other quit.
+            app.exit(0);
+        }
+    });
+}
+
 fn build_window(app: &AppHandle, settings: Option<&str>) -> tauri::Result<()> {
     if let Some(old) = app.get_webview_window("main") {
         let _ = old.destroy();
@@ -423,6 +462,14 @@ fn build_window(app: &AppHandle, settings: Option<&str>) -> tauri::Result<()> {
         .inner_size(1280.0, 840.0)
         .min_inner_size(420.0, 560.0)
         .on_navigation(move |url| {
+            // The dashboard asks to close for an update by navigating here. Only this window can ask,
+            // and the console must confirm the installer was opened (and that nothing is running,
+            // unless the user chose Close now) before the app quits.
+            if url.scheme() == "oslab" && url.host_str() == Some("app") && url.path() == "/quit-for-update" {
+                let force = url.query_pairs().any(|(key, value)| key == "force" && value == "1");
+                quit_for_update(&nav, force);
+                return false;
+            }
             if is_internal(url) {
                 true
             } else {

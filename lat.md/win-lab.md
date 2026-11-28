@@ -73,6 +73,74 @@ action summary with no typed content or window titles. `/api/labs/winapps/stop`
 disarms and ends active mirror streams. POST requests remain protected by the
 console's Host and `X-OSLab: 1` checks.
 
+### Agent safety gate
+
+Everything the web endpoints and the MCP server show of this lab passes through
+[[console/winapps_guard.py]]; an agent sees only allowlisted apps and nothing sensitive.
+
+The guard reads the policy file `win-lab/winapps-policy.json` (or `OSLAB_WINAPPS_POLICY`).
+An agent sees only windows of apps on `allowedApps`; an
+empty, missing or broken policy means it sees nothing and reports `policyError`.
+Windows that look sensitive (built-in password managers, private or incognito
+browsing, online-banking title hints, plus anything the policy adds) are never
+captured for anyone and are marked restricted in the panel. Restricted beats the
+allowlist, and the built-in restrictions cannot be removed. A capture is checked
+before and after the pixels are taken, against the policy as it is at that moment,
+because a title or the policy file can change meanwhile. The doctor probe goes
+through the same check. Unknown keys, an unreadable file or invalid JSON are a
+policy error, and a broken policy restricts every window for everyone (reason
+`policy-error`) until it is fixed, because it may have lost a restriction it meant to
+add. An agent capture is capped at 4K, checked again on the captured PNG's own size,
+and every capture has a 15 second deadline; at most two timed-out captures may still be
+running before new ones get `CAPTURE_BUSY`, so a huge or hung window cannot exhaust
+memory or stall the MCP server.
+
+Every agent call and every refusal is audited without titles or images, in memory
+and in a daily JSONL file (capped at 10,000 rows per process and day, the count starting
+again each day; after a failed write that day's file gets no more rows, so a half-written
+line is never followed by another); identical rows (including the tool) within a minute
+are counted, not repeated. The agent's own view of
+the audit hides other audiences' rows and the app name of any refusal.
+The MCP server adds read-only `winapps_*` tools on Windows and no arm or input tool.
+The console's UI Automation, search, stream, click and input routes call
+`require_window` first, so a restricted window is refused there as well, and a
+screenshot keeps the `windowToken` identity check.
+
+### Input gate
+
+[[console/winapps_input_gate.py]] is the door every click and input action passes
+before [[console/winapps.py#winapps_control_click]] or `winapps_control_input` sends it.
+
+The gate authorizes one action and never sends input itself. It has no arm state of its
+own: arming, the single owner, the timeout and the panic stop are the control lock from
+#316/#318, and the gate's `arm`, `disarm` and `panic_stop` are audited doors to that same
+lock (the console's `/control` and `/stop` routes go through them too). On top of the lock
+it covers #288's WINMIR-11a to 11e: a locked screen or secure prompt refuses input
+(`desktop_locked()`), the window is read again at the moment of the action, restricted
+windows stay refused, the app allowlist is default-deny for input even for a person (an
+empty or missing `win-lab/winapps-policy.json` refuses every action), and submit-class
+input (a paste or Enter) needs an explicit `confirm: true`. The send path re-checks the
+lock's owner and confirmation under its own mutex, so a disarm or panic stop that lands
+while the gate runs still stops the action. Every refusal and every authorization is
+audited without titles or the owner's name. `GET /api/labs/winapps/input` shows the gate
+state; `POST .../input/arm`, `.../disarm` and `.../panic` need the `X-OSLab` header. There
+is no arm tool on MCP, and `winapps_capabilities` reports only the gate's fixed rules:
+the arm state lives in the console's process, so the MCP server never reports a copy of it.
+
+Honest limits: the filter reads process names and titles only, so it is a
+heuristic. The allowlist binds the MCP path; the local HTTP address serves the
+human panel, so an agent that can run commands on this machine can still request
+unrestricted windows there. It guards against agent mistakes, not a hostile local
+user; a secret the agent does not hold on that address is a later phase. For the
+same reason a local process that sets the header can arm the input gate over HTTP.
+
+The audit trail is per process: the HTTP console and each MCP server keep their own
+in-memory rows and `seq` numbers, all appending to the same daily file. Coalescing matches
+any identical row of the last minute, the final count of a coalesced row reaches the file as
+one `{"seq", "kind": "count"}` line, and a console restarted on the same day continues
+that day's `seq`. `GET /api/labs/winapps/policy` includes the
+policy file's path on purpose, so people know where to edit it.
+
 ## Research
 
 Windows-lab research and the command reference.

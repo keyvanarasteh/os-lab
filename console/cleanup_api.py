@@ -57,6 +57,10 @@ BODY_KEYS = {"scan": SCAN_KEYS, "deep-scan": DEEP_KEYS, "plan": PLAN_KEYS, "clea
               "container-preview": CONTAINER_PREVIEW_KEYS, "container-prune": CONTAINER_PRUNE_KEYS,
               "privileged-preview": CONTAINER_PREVIEW_KEYS, "privileged-run": CONTAINER_PRUNE_KEYS,
               "relocation-plan": ("action", "entryId", "destination"), "relocation-run": ("previewId",),
+              "simulator-preview": ("actionId", "deviceIds"), "simulator-run": ("previewId",),
+              "emulator-preview": ("actionId", "deviceIds"), "emulator-run": ("previewId",),
+              "simulator-storage": ("destination", "suggest", "floorBytes"),
+              "emulator-storage": ("destination", "suggest", "floorBytes"),
               "monitor-config": ("enabled", "intervalSeconds", "cooldownSeconds", "reminderSeconds", "notify", "volumes"),
               "entry-reveal": ("entryId",),
               "preferences": ("suggestion",),
@@ -398,6 +402,66 @@ class CleanupJobStore:
         finally:
             job.finishedAt = time.time()
 
+    def start_emulator_run(self, root, preview_id):
+        """CLA-01: run one confirmed avdmanager/wipe preview, audited like simctl."""
+        try:
+            _module(root, "history").prepare()
+        except Exception as exc:
+            raise CleanupError(500, "Audit history is unavailable: {0}".format(exc)) from exc
+        plan = EMULATOR_PREVIEWS.claim(preview_id)
+        job = CleanupJob("emulator-run", {"previewId": preview_id, "actionId": plan.action_id})
+        self._register(job)
+        return self._spawn(job, self._run_emulator_run, (root, job, plan))
+
+    def _run_emulator_run(self, root, job, plan):
+        try:
+            result = _module(root, "emulators").execute(root, plan)
+        except Exception as exc:
+            result = {"kind": "emulators", "actionId": plan.action_id, "status": "failed",
+                      "candidateCount": plan.count, "devices": list(plan.devices), "command": list(plan.argv),
+                      "error": "{0}: {1}".format(type(exc).__name__, exc), "bytesFreed": 0}
+        job.result = result
+        try:
+            _module(root, "history").append(result)
+            job.state = "done" if result["status"] == "completed" else "failed"
+            if job.state == "failed":
+                job.error = result.get("error")
+        except Exception as exc:
+            job.state = "failed"
+            job.error = "Audit history could not record the result: {0}".format(exc)
+        finally:
+            job.finishedAt = time.time()
+
+    def start_simulator_run(self, root, preview_id):
+        """CLS-01: run one confirmed simctl preview, audited like a container prune."""
+        try:
+            _module(root, "history").prepare()
+        except Exception as exc:
+            raise CleanupError(500, "Audit history is unavailable: {0}".format(exc)) from exc
+        plan = SIMULATOR_PREVIEWS.claim(preview_id)
+        job = CleanupJob("simulator-run", {"previewId": preview_id, "actionId": plan.action_id})
+        self._register(job)
+        return self._spawn(job, self._run_simulator_run, (root, job, plan))
+
+    def _run_simulator_run(self, root, job, plan):
+        try:
+            result = _module(root, "simulators").execute(root, plan)
+        except Exception as exc:
+            result = {"kind": "simulators", "actionId": plan.action_id, "status": "failed",
+                      "candidateCount": plan.count, "devices": list(plan.devices), "command": list(plan.argv),
+                      "error": "{0}: {1}".format(type(exc).__name__, exc), "bytesFreed": 0}
+        job.result = result
+        try:
+            _module(root, "history").append(result)
+            job.state = "done" if result["status"] == "completed" else "failed"
+            if job.state == "failed":
+                job.error = result.get("error")
+        except Exception as exc:
+            job.state = "failed"
+            job.error = "Audit history could not record the result: {0}".format(exc)
+        finally:
+            job.finishedAt = time.time()
+
     def start_privileged_run(self, root, preview_id):
         """Claim a single-use privileged preview and run its audited job."""
         try:
@@ -640,7 +704,7 @@ class CleanupJobStore:
             job.progress = dict(payload)
 
         try:
-            measures = clean.verify_plan(plan, cancel=job.cancel)
+            measures = clean.verify_plan(plan, cancel=job.cancel, progress_callback=update)
             result = clean.execute_plan(
                 plan, measures, cancel=job.cancel, progress_callback=update
             )
@@ -766,6 +830,8 @@ PLANS = PlanStore()
 CONTAINER_PREVIEWS = PreviewStore()
 PRIVILEGED_PREVIEWS = PreviewStore("Privileged preview")
 RELOCATION_PREVIEWS = PreviewStore("Relocation preview")
+SIMULATOR_PREVIEWS = PreviewStore("Simulator preview")
+EMULATOR_PREVIEWS = PreviewStore("Emulator preview")
 
 
 class RelocationPreview:
@@ -951,6 +1017,22 @@ class MonitorRunner:
                         _module(self.root, "notify").send_all(result.get("newEvents", []), enabled=config.get("notify", True))
                     except Exception:
                         pass
+                    # CLS-02: a fresh crossing also says where the simulators could go. Never moves anything.
+                    if config.get("notify", True) and any(event["kind"] in ("warning", "critical") for event in result.get("newEvents", [])):
+                        try:
+                            note = _module(self.root, "simulator_storage").notification(
+                                _module(self.root, "simulator_storage").status(self.root))
+                            if note:
+                                _module(self.root, "notify").send_message(*note)
+                        except Exception:
+                            pass
+                        try:
+                            note = _module(self.root, "emulator_storage").notification(
+                                _module(self.root, "emulator_storage").status(self.root))
+                            if note:
+                                _module(self.root, "notify").send_message(*note)
+                        except Exception:
+                            pass
                     self._evaluate_bookmark_sizes()
                     publish_widget(self.root)  # CLW-04: monitor ticks refresh the widget
                     self.stop.wait(config["intervalSeconds"])
@@ -1058,9 +1140,28 @@ class CleanupAPI:
         if path == "/api/cleanup/privileged":
             _query(query)
             return _module(self.root, "privilege").capabilities(self.root)
+        if path == "/api/cleanup/simulator-storage":
+            _query(query)
+            return _module(self.root, "simulator_storage").status(self.root)
+        if path == "/api/cleanup/emulator-storage":
+            _query(query)
+            return _module(self.root, "emulator_storage").status(self.root)
         if path == "/api/cleanup/simulators":
             _query(query)
-            return _module(self.root, "deep").simulators(self.root)
+            inventory = _module(self.root, "deep").simulators(self.root)
+            simulators = _module(self.root, "simulators")
+            listed = simulators.runtimes()  # CLS-03: downloaded runtimes, independent of devices
+            actions = simulators.actions() if inventory["available"] or listed["available"] else []
+            return {**inventory, "actions": actions, "runtimes": listed["runtimes"],
+                    "runtimeReason": listed["reason"]}
+        if path == "/api/cleanup/emulators":
+            _query(query)
+            emulators = _module(self.root, "emulators")
+            inventory = emulators.inventory()
+            listed = emulators.images()
+            actions = emulators.actions() if inventory["available"] or listed["available"] else []
+            return {**inventory, "actions": actions, "images": listed["images"],
+                    "imageReason": listed["reason"], "sdkRoot": listed.get("sdkRoot")}
         if path == "/api/cleanup/history":
             _query(query)
             try:
@@ -1128,6 +1229,46 @@ class CleanupAPI:
             if not isinstance(preview_id, str) or not preview_id:
                 raise CleanupError(400, "previewId must name a confirmed preview")
             return JOBS.start_container_prune(self.root, preview_id)
+        if path == "/api/cleanup/simulators/preview":
+            _object_body(body, "simulator-preview")
+            action_id = body.get("actionId")
+            if not isinstance(action_id, str) or not action_id:
+                raise CleanupError(400, "actionId must name a simulator action")
+            device_ids = body.get("deviceIds")
+            try:
+                plan = _module(self.root, "simulators").preview(self.root, action_id, device_ids)
+            except Exception as exc:
+                raise CleanupError(400, str(exc)) from exc
+            preview_id = SIMULATOR_PREVIEWS.register(plan)
+            return {"previewId": preview_id, "actionId": plan.action_id, "risk": plan.risk,
+                    "candidateCount": plan.count, "bytes": plan.bytes, "devices": list(plan.devices),
+                    "command": list(plan.argv), "expiresAt": plan.created_at + 600}
+        if path == "/api/cleanup/simulators/run":
+            _object_body(body, "simulator-run")
+            preview_id = body.get("previewId")
+            if not isinstance(preview_id, str) or not preview_id:
+                raise CleanupError(400, "previewId must name a confirmed preview")
+            return JOBS.start_simulator_run(self.root, preview_id)
+        if path == "/api/cleanup/emulators/preview":
+            _object_body(body, "emulator-preview")
+            action_id = body.get("actionId")
+            if not isinstance(action_id, str) or not action_id:
+                raise CleanupError(400, "actionId must name an emulator action")
+            device_ids = body.get("deviceIds")
+            try:
+                plan = _module(self.root, "emulators").preview(self.root, action_id, device_ids)
+            except Exception as exc:
+                raise CleanupError(400, str(exc)) from exc
+            preview_id = EMULATOR_PREVIEWS.register(plan)
+            return {"previewId": preview_id, "actionId": plan.action_id, "risk": plan.risk,
+                    "candidateCount": plan.count, "bytes": plan.bytes, "devices": list(plan.devices),
+                    "command": list(plan.argv), "expiresAt": plan.created_at + 600}
+        if path == "/api/cleanup/emulators/run":
+            _object_body(body, "emulator-run")
+            preview_id = body.get("previewId")
+            if not isinstance(preview_id, str) or not preview_id:
+                raise CleanupError(400, "previewId must name a confirmed preview")
+            return JOBS.start_emulator_run(self.root, preview_id)
         if path == "/api/cleanup/privileged/preview":
             _object_body(body, "privileged-preview")
             action_id = body.get("actionId")
@@ -1151,6 +1292,28 @@ class CleanupAPI:
         if path == "/api/cleanup/relocation/plan":
             _object_body(body, "relocation-plan")
             return JOBS.start_relocation_plan(self.root, body)
+        if path == "/api/cleanup/simulator-storage":
+            _object_body(body, "simulator-storage")
+            storage = _module(self.root, "simulator_storage")
+            report = storage.status(self.root)
+            if not report["available"]:
+                raise CleanupError(409, report["reason"])
+            try:
+                storage.save(body, destinations=[item["mountPoint"] for item in report["destinations"]])
+            except storage.StorageConfigError as exc:
+                raise CleanupError(400, str(exc)) from exc
+            return storage.status(self.root)
+        if path == "/api/cleanup/emulator-storage":
+            _object_body(body, "emulator-storage")
+            storage = _module(self.root, "emulator_storage")
+            report = storage.status(self.root)
+            if not report["available"]:
+                raise CleanupError(409, report["reason"])
+            try:
+                storage.save(body, destinations=[item["mountPoint"] for item in report["destinations"]])
+            except storage.StorageConfigError as exc:
+                raise CleanupError(400, str(exc)) from exc
+            return storage.status(self.root)
         if path == "/api/cleanup/relocation/run":
             _object_body(body, "relocation-run")
             preview_id = body.get("previewId")

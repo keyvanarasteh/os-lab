@@ -16,13 +16,17 @@ Readiness states (the dashboard renders what the backend decides):
 - ``unavailable`` — the binary is missing and cargo is not installed
 
 The engine binds to 127.0.0.1 only and keeps every capture in memory; the
-proxy adds no storage of its own (``web-lab/knowledge/sessions.md``).
+proxy adds no storage of its own (``web-lab/knowledge/sessions.md``). Each engine
+run writes a private token to its data directory, which the proxy presents on every
+request; an engine too old to require one is refused.
 """
 from __future__ import annotations
 
 import json
 import os
 import platform
+import re
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -35,10 +39,81 @@ GET_ROUTES = ("/api/web/overview", "/api/web/windows", "/api/web/injections",
               "/api/web/events", "/api/web/profiles", "/api/web/status")
 POST_ROUTES = ("/api/web/windows", "/api/web/windows/", "/api/web/injections",
                "/api/web/profiles", "/api/web/engine/start", "/api/web/engine/stop")
-DELETE_ROUTES = ("/api/web/windows/", "/api/web/injections/")
+DELETE_ROUTES = ("/api/web/windows/", "/api/web/injections/", "/api/web/profiles/")
+#: GET routes that name one window.
+GET_WINDOW_ROUTE = re.compile(r"/api/web/windows/[0-9]+/screenshot")
+OUTDATED = ("The running Web Lab engine is out of date and accepts unauthenticated requests — "
+            "stop it, run ./labctl web setup, then start it again")
 #: Paths the console answers itself, never proxied.
 LOCAL_POST = ("/api/web/engine/start", "/api/web/engine/stop")
 MAX_BODY = 512 * 1024
+
+
+#: Variables rustup needs to find a toolchain installed outside the home folder.
+RUST_VARIABLES = ("CARGO_HOME", "RUSTUP_HOME")
+SHELL_MARKER = b"__oslab_shell_env__\0"
+#: How long a Cargo lookup is reused: the dashboard polls readiness every few seconds.
+CARGO_TTL = 60.0
+_cargo_lookup = None
+
+
+def _login_shell_environment() -> dict:
+    """PATH and the Rust variables as the user's own shell sets them (empty on failure)."""
+    shell = os.environ.get("SHELL")
+    if os.name != "posix" or not shell or not os.path.isfile(shell):
+        return {}
+    try:
+        output = subprocess.run(
+            # Login and interactive, so both profile and rc files are read.
+            [shell, "-ilc", "printf '__oslab_shell_env__\\0'; /usr/bin/env -0"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            start_new_session=True, timeout=5,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    _, marker, body = output.partition(SHELL_MARKER)
+    if not marker:
+        return {}
+    found = {}
+    for entry in body.split(b"\0"):
+        name, _, value = entry.decode("utf-8", "replace").partition("=")
+        if name == "PATH" or name in RUST_VARIABLES:
+            found[name] = value
+    return found
+
+
+def _locate_cargo():
+    found = shutil.which("cargo")
+    if found:
+        return found, {}
+    # A desktop app starts with a minimal PATH that knows nothing about shell files.
+    shell = _login_shell_environment()
+    found = shutil.which("cargo", path=shell["PATH"]) if shell.get("PATH") else None
+    if found:
+        return found, {name: shell[name] for name in RUST_VARIABLES
+                       if shell.get(name) and not os.environ.get(name)}
+    home = os.environ.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
+    return shutil.which("cargo", path=os.path.join(home, "bin")), {}
+
+
+def find_cargo():
+    """``(path or None, variables it needs)``, looking beyond this process's PATH."""
+    global _cargo_lookup
+    if _cargo_lookup is None or time.monotonic() - _cargo_lookup[0] > CARGO_TTL:
+        _cargo_lookup = (time.monotonic(), _locate_cargo())
+    return _cargo_lookup[1]
+
+
+def cargo_environment(environ: dict) -> dict:
+    """``environ`` with Cargo reachable, for the jobs that build the engine."""
+    cargo, variables = find_cargo()
+    result = {**environ, **variables}
+    if cargo:
+        folder = os.path.dirname(cargo)
+        paths = [item for item in result.get("PATH", "").split(os.pathsep) if item]
+        if folder not in paths:
+            result["PATH"] = os.pathsep.join([folder, *paths])
+    return result
 
 
 class WebLabError(ValueError):
@@ -108,8 +183,7 @@ class WebLabAPI:
             return "ready"
         if os.path.isfile(binary_path(self.root)) and os.access(binary_path(self.root), os.X_OK):
             return "stopped"
-        import shutil
-        if shutil.which("cargo") is None:
+        if find_cargo()[0] is None:
             return "unavailable"
         return "needs-setup"
 
@@ -128,6 +202,8 @@ class WebLabAPI:
     def start_engine(self) -> dict:
         health = _healthz(self.port)
         if health is not None:
+            if not health.get("auth"):
+                raise WebLabError(409, OUTDATED)
             return {"state": "ready", "alreadyRunning": True, "engine": health}
         binary = binary_path(self.root)
         if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
@@ -189,6 +265,23 @@ class WebLabAPI:
         except (OSError, ValueError):
             return None
 
+    def _token_path(self) -> str:
+        # The engine runs with the lab directory as cwd, so a relative override resolves there.
+        data = os.environ.get("WEBLAB_DATA_DIR") or "storage"
+        return os.path.join(self.lab_dir, data, f"engine-{self.port}.token")
+
+    def _read_token(self) -> str:
+        try:
+            with open(self._token_path(), encoding="ascii") as handle:
+                return handle.read().strip()
+        except (OSError, ValueError):
+            return ""
+
+    def _require_current_engine(self) -> None:
+        health = _healthz(self.port)
+        if health is not None and not health.get("auth"):
+            raise WebLabError(409, OUTDATED)
+
     # ── proxy ────────────────────────────────────────────────────────────────
 
     def _proxy(self, method: str, path: str, body: bytes = b"") -> dict:
@@ -198,6 +291,9 @@ class WebLabAPI:
             method=method,
             headers={"Content-Type": "application/json"},
         )
+        token = self._read_token()
+        if token:
+            request.add_unredirected_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(request, timeout=20) as reply:
                 return json.loads(reply.read().decode("utf-8"))
@@ -219,8 +315,9 @@ class WebLabAPI:
     def get(self, path: str, query: dict) -> dict:
         if path == "/api/web/status":
             return self.status()
-        if path not in GET_ROUTES:
+        if path not in GET_ROUTES and not GET_WINDOW_ROUTE.fullmatch(path):
             raise WebLabError(404, f"Unknown Web Lab route: {path}")
+        self._require_current_engine()
         forward = path
         if query:
             from urllib.parse import urlencode
@@ -239,9 +336,38 @@ class WebLabAPI:
             raise WebLabError(413, "Request body too large")
         if path == "/api/web/windows" and "url" not in data:
             raise WebLabError(400, "Opening a window needs a url")
+        self._require_current_engine()
         return self._proxy("POST", path, body)
 
     def delete(self, path: str) -> dict:
         if not path.startswith(DELETE_ROUTES):
             raise WebLabError(404, f"Unknown Web Lab route: {path}")
+        self._require_current_engine()
         return self._proxy("DELETE", path)
+
+
+def main(argv=None) -> int:
+    """``python web_api.py status|doctor|start|stop`` for hosts without make or bash."""
+    import sys
+
+    arguments = sys.argv[1:] if argv is None else argv
+    if len(arguments) != 1 or arguments[0] not in ("status", "doctor", "start", "stop"):
+        print("usage: web_api.py status|doctor|start|stop", file=sys.stderr)
+        return 2
+    api = WebLabAPI(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        if arguments[0] == "doctor":
+            cargo = find_cargo()[0]
+            print(json.dumps({"cargo": cargo, **api.status()}, indent=2))
+            return 0 if cargo or api.status()["binary"] else 1
+        action = {"status": api.status, "start": api.start_engine, "stop": api.stop_engine}
+        print(json.dumps(action[arguments[0]](), indent=2))
+        return 0
+    except WebLabError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

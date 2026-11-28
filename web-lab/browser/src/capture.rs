@@ -1,45 +1,36 @@
-//! Window capture for the live preview panel (macOS only).
+//! Window capture for the live preview panel.
 //!
-//! Reaches the engine's real `WKWebView` through tao's `ns_view` subview tree and
-//! asks WebKit for a snapshot. Nothing passes through the window server, so no
-//! Screen Recording TCC permission is involved. The completion is async on the
-//! main runloop: `begin` returns immediately and fills `slot` (pinging `done`)
-//! when the image lands, while the control HTTP thread keeps blocking on `done`.
+//! Each platform asks its own webview for a snapshot (WKWebView, WebKitGTK,
+//! WebView2), so nothing passes through the window server and no screen recording
+//! permission is involved. Completions are asynchronous on the main loop: `begin`
+//! returns at once and fills `slot` (pinging `done`) when the image lands.
 
 #[cfg(target_os = "macos")]
 pub mod active {
-    use std::ffi::c_void;
     use std::sync::mpsc::Sender;
     use std::sync::{Arc, Mutex};
 
     use block2::RcBlock;
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::runtime::AnyObject;
     use objc2_app_kit::{
-        NSBitmapImageFileType, NSBitmapImageRep, NSBitmapImageRepPropertyKey, NSImage, NSView,
+        NSBitmapImageFileType, NSBitmapImageRep, NSBitmapImageRepPropertyKey, NSImage,
     };
     use objc2_foundation::{NSDictionary, NSError};
-    use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
+
+    use super::base64_encode;
+    use objc2_web_kit::WKSnapshotConfiguration;
 
     /// The snapshot outcome, exactly once per capture.
     pub type CaptureSlot = Arc<Mutex<Option<Result<String, String>>>>;
 
     const JPEG_QUALITY: f64 = 0.7;
 
-    /// Ask WebKit for a JPEG snapshot of the first WKWebView under `ns_view`.
-    /// Returns once the request is dispatched; `slot` receives the base64 JPEG
-    /// (or the failure) and `done` is pinged when either happens.
-    pub unsafe fn begin_webview_jpeg(
-        ns_view: *mut c_void,
-        slot: CaptureSlot,
-        done: Sender<()>,
-    ) -> Result<(), String> {
-        let Some(view) = Retained::retain(ns_view as *mut NSView) else {
-            return Err("the window's view is gone".to_string());
-        };
-        let Some(webview) = find_webview(&view) else {
-            return Err("no embedded web view found under the window".to_string());
-        };
+    /// Ask WebKit for a JPEG snapshot of the webview. `slot` receives the base64
+    /// JPEG (or the failure) and `done` is pinged when either happens.
+    pub fn begin_webview_jpeg(webview: &wry::WebView, slot: CaptureSlot, done: Sender<()>) {
+        use wry::WebViewExtMacOS;
+        let webview = webview.webview();
 
         let slot_for_block = Arc::clone(&slot);
         let done_for_block = done.clone();
@@ -53,30 +44,12 @@ pub mod active {
             *slot_for_block.lock().expect("capture slot poisoned") = Some(outcome);
             let _ = done_for_block.send(());
         });
-        let webview_ref = unsafe { &*webview };
-        webview_ref.takeSnapshotWithConfiguration_completionHandler(
-            None::<&WKSnapshotConfiguration>,
-            &block,
-        );
-        Ok(())
-    }
-
-    /// Depth-first search of the AppKit view tree for the web view itself
-    /// (tao's own view hosts it as a subview).
-    unsafe fn find_webview(view: &NSView) -> Option<*mut WKWebView> {
-        if let Some(class) = AnyClass::get(c"WKWebView") {
-            let matches: bool = unsafe { objc2::msg_send![view, isKindOfClass: class] };
-            if matches {
-                return Some(view as *const NSView as *mut WKWebView);
-            }
+        unsafe {
+            webview.takeSnapshotWithConfiguration_completionHandler(
+                None::<&WKSnapshotConfiguration>,
+                &block,
+            );
         }
-        let subviews = view.subviews();
-        for subview in subviews.iter() {
-            if let Some(found) = unsafe { find_webview(&subview) } {
-                return Some(found);
-            }
-        }
-        None
     }
 
     unsafe fn encode_jpeg(image: &NSImage) -> Result<Vec<u8>, String> {
@@ -99,62 +72,167 @@ pub mod active {
         };
         Ok(data.to_vec())
     }
-
-    /// Standard base64 (RFC 4648, padded) so the crate needs no new dependency.
-    fn base64_encode(bytes: &[u8]) -> String {
-        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
-        for chunk in bytes.chunks(3) {
-            let bytes = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-            let word = (u32::from(bytes[0]) << 16) | (u32::from(bytes[1]) << 8) | u32::from(bytes[2]);
-            encoded.push(ALPHABET[(word >> 18) as usize & 63] as char);
-            encoded.push(ALPHABET[(word >> 12) as usize & 63] as char);
-            encoded.push(if chunk.len() > 1 { ALPHABET[(word >> 6) as usize & 63] as char } else { '=' });
-            encoded.push(if chunk.len() > 2 { ALPHABET[word as usize & 63] as char } else { '=' });
-        }
-        encoded
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::base64_encode;
-
-        #[test]
-        fn base64_matches_known_vectors() {
-            assert_eq!(base64_encode(b""), "");
-            assert_eq!(base64_encode(b"f"), "Zg==");
-            assert_eq!(base64_encode(b"fo"), "Zm8=");
-            assert_eq!(base64_encode(b"foo"), "Zm9v");
-            assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
-        }
-    }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "dragonfly",
+    target_os = "openbsd",
+    target_os = "netbsd"
+))]
 pub mod active {
-    use std::ffi::c_void;
     use std::sync::mpsc::Sender;
-    use std::sync::Arc;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
+    use gtk::cairo;
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+    use wry::WebViewExtUnix;
+
+    use super::base64_encode;
+
+    /// The snapshot outcome, exactly once per capture.
     pub type CaptureSlot = Arc<Mutex<Option<Result<String, String>>>>;
 
-    /// Window capture ships macOS-first; other hosts answer with a clear refusal
-    /// instead of pretending.
-    pub unsafe fn begin_webview_jpeg(
-        _ns_view: *mut c_void,
-        slot: CaptureSlot,
-        done: Sender<()>,
-    ) -> Result<(), String> {
-        *slot.lock().expect("capture slot poisoned") =
-            Some(Err("window capture is macOS-only right now".to_string()));
-        let _ = done.send(());
-        Ok(())
+    pub fn begin_webview_jpeg(webview: &wry::WebView, slot: CaptureSlot, done: Sender<()>) {
+        webview.webview().snapshot(
+            SnapshotRegion::Visible,
+            SnapshotOptions::NONE,
+            None::<&gtk::gio::Cancellable>,
+            move |result| {
+                let outcome = result
+                    .map_err(|error| error.to_string())
+                    .and_then(encode_jpeg)
+                    .map(|bytes| base64_encode(&bytes));
+                *slot.lock().expect("capture slot poisoned") = Some(outcome);
+                let _ = done.send(());
+            },
+        );
+    }
+
+    fn encode_jpeg(surface: cairo::Surface) -> Result<Vec<u8>, String> {
+        let image = cairo::ImageSurface::try_from(surface)
+            .map_err(|_| "the snapshot is not an image".to_string())?;
+        let pixbuf = gdk::pixbuf_get_from_surface(&image, 0, 0, image.width(), image.height())
+            .ok_or_else(|| "snapshot conversion failed".to_string())?;
+        pixbuf
+            .save_to_bufferv("jpeg", &[("quality", "70")])
+            .map_err(|error| error.to_string())
     }
 }
 
-pub use active::CaptureSlot;
-#[cfg(target_os = "macos")]
-pub use active::begin_webview_jpeg;
-#[cfg(not(target_os = "macos"))]
-pub use active::begin_webview_jpeg;
+#[cfg(target_os = "windows")]
+pub mod active {
+    use std::sync::mpsc::Sender;
+    use std::sync::{Arc, Mutex};
+
+    use webview2_com::CapturePreviewCompletedHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG;
+    use windows::Win32::System::Com::{IStream, STREAM_SEEK_SET};
+    use windows::Win32::UI::Shell::SHCreateMemStream;
+    use wry::WebViewExtWindows;
+
+    use super::base64_encode;
+
+    /// The snapshot outcome, exactly once per capture.
+    pub type CaptureSlot = Arc<Mutex<Option<Result<String, String>>>>;
+
+    pub fn begin_webview_jpeg(webview: &wry::WebView, slot: CaptureSlot, done: Sender<()>) {
+        if let Err(message) = request(webview, Arc::clone(&slot), done.clone()) {
+            *slot.lock().expect("capture slot poisoned") = Some(Err(message));
+            let _ = done.send(());
+        }
+    }
+
+    fn request(webview: &wry::WebView, slot: CaptureSlot, done: Sender<()>) -> Result<(), String> {
+        let stream = unsafe { SHCreateMemStream(None) }
+            .ok_or_else(|| "cannot create a memory stream".to_string())?;
+        let filled = stream.clone();
+        let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
+            let outcome = result
+                .map_err(|error| error.to_string())
+                .and_then(|()| read_all(&filled))
+                .map(|bytes| base64_encode(&bytes));
+            *slot.lock().expect("capture slot poisoned") = Some(outcome);
+            let _ = done.send(());
+            Ok(())
+        }));
+        unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| {
+                    core.CapturePreview(
+                        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
+                        &stream,
+                        &handler,
+                    )
+                })
+                .map_err(|error| error.to_string())
+        }
+    }
+
+    fn read_all(stream: &IStream) -> Result<Vec<u8>, String> {
+        unsafe { stream.Seek(0, STREAM_SEEK_SET, None) }.map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        let mut chunk = [0u8; 65536];
+        loop {
+            let mut read = 0u32;
+            let status = unsafe {
+                stream.Read(
+                    chunk.as_mut_ptr().cast(),
+                    chunk.len() as u32,
+                    Some(&mut read),
+                )
+            };
+            status.ok().map_err(|error| error.to_string())?;
+            if read == 0 {
+                return Ok(bytes);
+            }
+            bytes.extend_from_slice(&chunk[..read as usize]);
+        }
+    }
+}
+
+pub use active::{begin_webview_jpeg, CaptureSlot};
+
+/// Standard base64 (RFC 4648, padded) so the crate needs no new dependency.
+fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let bytes = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let word = (u32::from(bytes[0]) << 16) | (u32::from(bytes[1]) << 8) | u32::from(bytes[2]);
+        encoded.push(ALPHABET[(word >> 18) as usize & 63] as char);
+        encoded.push(ALPHABET[(word >> 12) as usize & 63] as char);
+        encoded.push(if chunk.len() > 1 {
+            ALPHABET[(word >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        encoded.push(if chunk.len() > 2 {
+            ALPHABET[word as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base64_encode;
+
+    #[test]
+    fn base64_matches_known_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+    }
+}

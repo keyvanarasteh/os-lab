@@ -8,7 +8,7 @@
 import { useEffect, useReducer } from "react";
 import type { CapabilityCatalog } from "../health/capabilities";
 
-export type LabId = "android" | "windows" | "winapps" | "linux" | "ios" | "macos" | "source" | "web";
+export type LabId = "android" | "windows" | "winapps" | "linux" | "ios" | "macos" | "source" | "websec" | "web";
 export type LabState = "ready" | "needs-setup" | "unavailable";
 
 export interface HostTool {
@@ -36,6 +36,8 @@ export interface HostInfo {
   runtime: string | null;
   xcode: { installed: boolean; iosRuntime: boolean; iosDevice: boolean; developerDir?: string | null; xcodeApp?: string | null } | null;
   python: string;
+  /** Absent on a console older than this field. */
+  pythonExecutable?: string | null;
   root: string;
   tools: HostTool[];
   providers: HostProvider[];
@@ -384,6 +386,9 @@ export interface WinApp {
   app: string;
   /** Whether the owning process is elevated; null when Windows would not report it. */
   elevated: boolean | null;
+  /** Set by the policy gate: the window is never captured and its title is replaced. */
+  restricted?: boolean;
+  reason?: string | null;
   title: string;
   className: string;
   x: number;
@@ -396,6 +401,8 @@ export interface WinAppsInfo {
   available: boolean;
   reason: string | null;
   windows: WinApp[];
+  /** Only in the agent view: how many windows the policy withheld. */
+  withheld?: number;
 }
 export interface WinElement {
   elementId: string;
@@ -528,7 +535,7 @@ export interface CleanupScan {
 }
 export interface CleanupPlan {
   planId: string; mode: "trash" | "delete"; expiresAt: number;
-  items: { entryId: string; entryName: string; path: string | null; status: string; code: string; reason: string; source?: string; sizeBytes: number; files: number; folders: number }[];
+  items: { entryId: string; entryName: string; path: string | null; status: string; code: string; reason: string; source?: string; sizeBytes: number; files: number; folders: number; liveContent?: boolean }[];
   totals: { ready: number; skipped: number; bytes: number };
 }
 export interface CleanupResult {
@@ -543,7 +550,7 @@ export interface CleanupJob {
   result: CleanupScan | CleanupPlan | CleanupResult | CleanupRelocationPlan | CleanupRelocationRun | null;
   error: string | null;
 }
-export interface CleanupHistory { entries: { id: number; result: CleanupResult | CleanupRelocationRun; hmac: string }[]; total: number; verified: boolean }
+export interface CleanupHistory { entries: { id: number; result: CleanupResult | CleanupRelocationRun | CleanupSimulatorResult; hmac: string }[]; total: number; verified: boolean }
 
 export interface CleanupContainerCapabilities {
   available: boolean; engine: "docker" | "podman" | null; reason: string;
@@ -562,8 +569,68 @@ export interface CleanupVMInventory {
   items: { id: string; name: string; path: string; sizeBytes: number; sizeOnDiskBytes: number | null; files: number; reportOnly: true }[];
   unavailable: { id: string; root: string | null; reason: string }[];
 }
+/** CLS-01: one simulator from `GET /api/cleanup/simulators`, and the fixed simctl actions. */
+export interface CleanupSimulatorDevice {
+  id: string; name: string | null; runtime: string; state: string | null; available: boolean; sizeBytes: number | null;
+}
+export interface CleanupSimulatorAction { id: string; risk: string; needsSelection: boolean; defaultSelected: false; target?: "devices" | "runtime"; command: string[] }
+/** CLS-03: a downloaded simulator runtime from `simctl runtime list -j`. */
+export interface CleanupSimulatorRuntime {
+  id: string; name: string; version: string | null; build: string | null; runtime: string; state: string | null;
+  deletable: boolean; lastUsedAt: string | null; kind: string | null; sizeBytes: number | null;
+}
+export interface CleanupSimulators {
+  available: boolean; reason: string; devices: CleanupSimulatorDevice[]; actions: CleanupSimulatorAction[];
+  runtimes?: CleanupSimulatorRuntime[]; runtimeReason?: string;
+}
+export interface CleanupSimulatorPreview {
+  previewId: string; actionId: string; risk: string; candidateCount: number; bytes: number;
+  devices: CleanupSimulatorDevice[]; command: string[]; expiresAt: number;
+}
+export interface CleanupSimulatorResult {
+  kind: "simulators"; actionId: string; status: "completed" | "failed"; error?: string;
+  candidateCount: number; devices: CleanupSimulatorDevice[]; command: string[]; output?: string; bytesFreed: number;
+}
+/** CLA-01: Android emulator (AVD) inventory on macOS, Linux and Windows. */
+export interface CleanupEmulatorDevice {
+  id: string; name: string | null; runtime: string; path?: string; state: string; available: boolean; sizeBytes: number | null;
+}
+export interface CleanupEmulatorAction { id: string; risk: string; needsSelection: boolean; defaultSelected: boolean; target?: "devices" | "images"; command: string[] }
+/** CLA-03: an installed sdkmanager system-images package. */
+export interface CleanupEmulatorImage {
+  id: string; name: string; version?: string; path?: string | null; sizeBytes: number | null;
+  avds: string[]; unused: boolean;
+}
+export interface CleanupEmulators {
+  available: boolean; reason: string; folder?: string; source?: string; sdkRoot?: string | null;
+  devices: CleanupEmulatorDevice[]; actions: CleanupEmulatorAction[];
+  images?: CleanupEmulatorImage[]; imageReason?: string;
+}
+export interface CleanupEmulatorPreview {
+  previewId: string; actionId: string; risk: string; candidateCount: number; bytes: number;
+  devices: CleanupEmulatorDevice[]; command: string[]; expiresAt: number;
+}
+export interface CleanupEmulatorResult {
+  kind: "emulators"; actionId: string; status: "completed" | "failed"; error?: string;
+  candidateCount: number; devices: CleanupEmulatorDevice[]; command: string[]; output?: string; bytesFreed: number;
+}
+/** CLS-02: where the iOS Simulator devices folder lives and what to suggest next. */
+export interface CleanupSimulatorStorageConfig { destination: string | null; suggest: boolean; floorBytes: number }
+export interface CleanupSimulatorStorage {
+  available: boolean; reason: string; entryId?: string; folder?: string | null;
+  state?: "local" | "linked" | "disk-missing" | "missing"; target?: string | null;
+  volume?: { mountPoint: string; name?: string | null; kind?: string } | null;
+  home?: { mountPoint: string; freeBytes: number | null; totalBytes: number | null } | null;
+  config?: CleanupSimulatorStorageConfig; configError?: string | null;
+  destinations?: { mountPoint: string; name?: string | null; kind: string; freeBytes: number; totalBytes: number | null }[];
+  suggestion?: { action: "move" | "reconnect" | "setup" | null; reason: string };
+}
+/** CLA-02: where the Android AVD folder lives and what to suggest next. */
+export type CleanupEmulatorStorage = CleanupSimulatorStorage & {
+  sdkRoot?: string | null; hasSdk?: boolean; linkKind?: "symlink" | "junction";
+}
 export interface CleanupAuxJob<T> {
-  id: string; kind: "container-prune" | "vm-scan" | "leftovers" | "relocation-plan" | "relocation-run"; state: "running" | "done" | "cancelled" | "failed";
+  id: string; kind: "container-prune" | "vm-scan" | "leftovers" | "relocation-plan" | "relocation-run" | "simulator-run" | "emulator-run"; state: "running" | "done" | "cancelled" | "failed";
   progress: Record<string, string | number> | null;
   result: T | null; error: string | null;
 }
@@ -655,7 +722,7 @@ export interface CleanupRelocationEntry {
   relocatable: boolean; interrupted: boolean;
 }
 export interface CleanupRelocationDestination {
-  mountPoint: string; freeBytes: number; totalBytes: number; kind: string;
+  mountPoint: string; freeBytes: number; totalBytes: number; kind: string; name?: string;
 }
 export interface CleanupRelocationStatus {
   platform: string;
@@ -679,6 +746,7 @@ export interface CleanupRelocationRun {
   status: string; error?: string;
   bytesRelocated?: number | null; bytesRemoved?: number | null;
   cancelled?: boolean; stepsDone?: number; stepsTotal?: number;
+  linkKind?: "symlink" | "junction";
 }
 /** CLNP-14: one bookmark — a catalog-entry reference with its behaviours. */
 export interface BookmarkRecord {
@@ -745,6 +813,105 @@ export interface WebOverview {
   eventCount: number; lastEventSeq: number;
 }
 
+// Web Sec Lab (console/websec_api.py → web-sec/engine)
+export type WebSecState = "ready" | "needs-setup" | "unavailable";
+export type WebSecSeverity = "critical" | "high" | "medium" | "low" | "info";
+export interface WebSecRequirement {
+  id: string; label: string; found: boolean; required: boolean; hint: string;
+}
+export interface WebSecStatus {
+  state: WebSecState; provider: string | null; requirements: WebSecRequirement[];
+  reasons: string[]; notes: string[]; version: string; python: string; storage: string;
+}
+export interface WebSecModule {
+  id: string; label: string; description: string; group: string;
+  weight: string; active: boolean; upstream: string;
+}
+export interface WebSecFinding {
+  module: string; severity: WebSecSeverity; title: string; detail: string;
+  evidence: string; remediation: string; refs: string[];
+  kind?: string; cwe?: string; cwe_name?: string; owasp?: string;
+}
+export interface WebSecModuleOutcome {
+  id: string; label: string; status: string; duration_ms: number;
+  findings: number; error: string; note: string; data?: Record<string, unknown>;
+}
+export interface WebSecReport {
+  target: string; url: string; started_at: string; duration_seconds: number;
+  preset: string; active: boolean; score: number; grade: string;
+  summary: Record<WebSecSeverity | "total", number>;
+  refused: boolean; refusal: string;
+  modules: WebSecModuleOutcome[]; findings: WebSecFinding[];
+}
+export interface WebSecJob {
+  id: string; state: "running" | "done" | "error" | "cancelled";
+  target: string; preset: string; active: boolean; started: number;
+  report?: WebSecReport; error?: string;
+  progress?: { modules: { id: string; status: string | null }[] };
+}
+export interface WebSecHistoryEntry {
+  target: string; scanned_at: string; score: number; grade: string;
+  summary: Record<string, number>; preset: string; active: boolean; refused: boolean;
+  name?: string; favourite?: boolean;
+}
+export interface WebSecStats {
+  targets: number; runs: number; reports: number; bytes: number; favourites: number;
+  grades: Record<string, number>; latestFindings: Record<string, number>;
+  latest: { target: string; grade: string; score: number; scanned_at: string; name?: string; findings: number }[];
+}
+export interface WebSecReportFile { name: string; bytes: number; modified: number }
+export interface WebSecBulkTarget {
+  target: string; score?: number; grade?: string;
+  summary?: Record<string, number>; error: string;
+}
+export interface WebSecBulkJob {
+  id: string; state: "running" | "done" | "error" | "cancelled";
+  kind?: "scan" | "bulk"; target: string; preset: string; active: boolean; started: number;
+  results?: { targets: WebSecBulkTarget[]; count: number }; error?: string;
+}
+
+export interface WebSecPreferences {
+  scan: { target: string; preset: string; scheme: "http" | "https"; modules: string[]; timeout: number | null; deadline: number | null };
+  bulk: { preset: string };
+}
+export interface WebSecPreferencesPayload { preferences: WebSecPreferences; configError: string | null; version: number }
+export interface WebSecDiffFinding { module: string; severity: WebSecSeverity; title: string }
+export interface WebSecCompare {
+  target: string;
+  score: { current: number; previous: number; delta: number };
+  grade: { current: string; previous: string };
+  summary: Record<WebSecSeverity | "total", { current: number; previous: number }>;
+  new: WebSecDiffFinding[]; resolved: WebSecDiffFinding[];
+  modules: { id: string; previous: string | null; current: string | null }[];
+  from: { name: string; started_at?: string; preset?: string };
+  to: { name: string; started_at?: string; preset?: string };
+}
+export interface WebSecMonitorConfig {
+  enabled: boolean; targets: string[]; intervalMinutes: number; preset: "quick" | "standard";
+  alertOn: "critical" | "high" | "medium" | "low"; notify: boolean; reminderHours: number; scopeWarnDays: number;
+}
+export interface WebSecMonitorWarning { target: string; level: "warning" | "critical"; since: number; message: string; flagged: string[] }
+export interface WebSecMonitorEvent { at: number; kind: string; target: string; message: string }
+export interface WebSecMonitorTarget { lastRun?: number; status?: string; error?: string; grade?: string; score?: number; lastReport?: string }
+export interface WebSecMonitorStatus {
+  config: WebSecMonitorConfig; configError: string | null;
+  targets: Record<string, WebSecMonitorTarget>; activeWarnings: WebSecMonitorWarning[];
+  events: WebSecMonitorEvent[]; intervals: number[];
+  runner?: { alive: boolean; running: boolean; lastTick: { at: number; error: string; events: number; scanned: number } };
+}
+export interface WebSecPlan {
+  target: string; url: string; preset: string; scheme: string; active: boolean;
+  scope: { allowed: boolean; reason: string; rule: string };
+  checks: { id: string; label: string; active: boolean; weight: string; runs: boolean; note: string }[];
+  intrusive: string[]; available_intrusive: string[]; runs: number;
+}
+export interface WebSecGuide { id: string; title: string; checks: string[]; points: string[]; refs: string[] }
+export interface WebSecReference {
+  ports: { port: number; service: string; kind: "database" | "plaintext" | "admin" | "service" }[];
+  headers: { header: string; expect: string }[];
+}
+export interface WebSecGuides { guides: WebSecGuide[]; byCheck: Record<string, string>; reference?: WebSecReference }
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -799,10 +966,107 @@ export interface AppUpdateState {
     error: string | null;
     path: string | null;
     version?: string;
+    /** Bytes downloaded so far and the installer's size when the server sent it. */
+    received?: number;
+    total?: number | null;
+    /** When the installer was handed to the operating system (seconds). */
+    openedAt?: number;
   } | null;
+  /** Running work that closing the app would cut off (GET /api/app/update only). */
+  busy?: AppBusyWork[];
+}
+export interface AppBusyWork { id: string; kind: "lab" | "cleanup"; label: string; lab: string | null; startedAt: number | null; progress: number | null }
+
+export type ClaudePluginAction = "install" | "update" | "configure" | "enable" | "disable" | "extension-install";
+export interface ClaudePluginState {
+  checkoutVersion: string;
+  doctor: { ready: boolean; checks: { name: string; ok: boolean; detail: string; fix?: string }[] };
+  code: {
+    cli: string | null;
+    error?: string;
+    installed: { scope: string; version: string; enabled: boolean }[];
+    duplicates: { name: string; scope: string }[];
+  };
+  desktop: {
+    app: { installed: boolean | null; version?: string };
+    extension: { installed: boolean; version: string | null; updateAvailable: boolean; duplicates: string[] };
+  };
+}
+export interface ClaudePluginUpdates {
+  updatesAvailable: string[];
+  published?: { version: string | null; updateAvailable: boolean | null; note?: string };
+}
+export interface ClaudePluginPlan { token: string; action: ClaudePluginAction; commands: string[]; manual: string[]; warnings: string[] }
+export interface ClaudePluginResult { ok: boolean; next: string; steps: { command: string; ok: boolean; message: string }[] }
+
+export type CodexPluginAction = "install" | "update" | "uninstall";
+export interface CodexPluginState {
+  checkoutVersion: string;
+  terminalCommand?: string;
+  doctor: { ready: boolean; checks: { name: string; ok: boolean; detail: string; fix?: string | null }[] };
+  codex: {
+    cli: string | null;
+    error?: string;
+    installed: boolean;
+    enabled?: boolean;
+    version?: string | null;
+    duplicates: { name: string; scope: string }[];
+  };
+}
+export interface CodexPluginUpdates {
+  updatesAvailable: string[];
+  published?: { version: string | null; updateAvailable: boolean | null; note?: string };
+}
+export interface CodexPluginPlan {
+  token: string;
+  action: CodexPluginAction;
+  commands: string[];
+  manual?: string[];
+  warnings?: string[];
+  terminalCommand?: string;
+}
+
+export type HostPluginHost = "cursor" | "zcode" | "grok";
+export type HostPluginAction = "install" | "update" | "uninstall";
+export interface HostPluginState {
+  host: HostPluginHost;
+  checkoutVersion: string;
+  terminalCommand?: string;
+  doctor: { ready: boolean; checks: { name: string; ok: boolean; detail: string; fix?: string | null }[] };
+  install: {
+    cli: string | null;
+    error?: string;
+    installed: boolean;
+    duplicates: { name: string; scope: string }[];
+  };
+}
+export interface HostPluginUpdates {
+  updatesAvailable: string[];
+  published?: { version: string | null; updateAvailable: boolean | null; note?: string };
+}
+export interface HostPluginPlan {
+  token: string;
+  action: HostPluginAction;
+  commands: string[];
+  manual?: string[];
+  warnings?: string[];
+  terminalCommand?: string;
 }
 
 export const api = {
+  claudePlugin: () => call<ClaudePluginState>("/api/claude-plugin"),
+  claudePluginCheck: (online: boolean) => post<ClaudePluginUpdates>("/api/claude-plugin/check", { online }),
+  claudePluginPreview: (action: ClaudePluginAction, updateCheck?: boolean) =>
+    post<ClaudePluginPlan>("/api/claude-plugin/preview", updateCheck === undefined ? { action } : { action, updateCheck }),
+  claudePluginApply: (token: string) => post<ClaudePluginResult>("/api/claude-plugin/apply", { token, confirm: true }),
+  codexPlugin: () => call<CodexPluginState>("/api/codex-plugin"),
+  codexPluginCheck: (online: boolean) => post<CodexPluginUpdates>("/api/codex-plugin/check", { online }),
+  codexPluginPreview: (action: CodexPluginAction) => post<CodexPluginPlan>("/api/codex-plugin/preview", { action }),
+  hostPlugin: (host: HostPluginHost) => call<HostPluginState>(`/api/${host}-plugin`),
+  hostPluginCheck: (host: HostPluginHost, online: boolean) =>
+    post<HostPluginUpdates>(`/api/${host}-plugin/check`, { online }),
+  hostPluginPreview: (host: HostPluginHost, action: HostPluginAction) =>
+    post<HostPluginPlan>(`/api/${host}-plugin/preview`, { action }),
   cleanupStatus: () => call<CleanupStatus>("/api/cleanup/status"),
   cleanupCatalog: () => call<{ platform: string; entries: CleanupEntry[] }>("/api/cleanup/catalog"),
   cleanupHistory: () => call<CleanupHistory>("/api/cleanup/history"),
@@ -832,6 +1096,12 @@ export const api = {
   cleanupRelocation: () => call<CleanupRelocationStatus>("/api/cleanup/relocation"),
   cleanupRelocationPlan: (action: "move" | "restore" | "relink" | "resume", entryId: string, destination: string) =>
     post<CleanupAuxJob<CleanupRelocationPlan>>("/api/cleanup/relocation/plan", { action, entryId, destination }),
+  cleanupSimulatorStorage: () => call<CleanupSimulatorStorage>("/api/cleanup/simulator-storage"),
+  cleanupSimulatorStorageSave: (config: Partial<CleanupSimulatorStorageConfig>) =>
+    post<CleanupSimulatorStorage>("/api/cleanup/simulator-storage", config),
+  cleanupEmulatorStorage: () => call<CleanupEmulatorStorage>("/api/cleanup/emulator-storage"),
+  cleanupEmulatorStorageSave: (config: Partial<CleanupSimulatorStorageConfig>) =>
+    post<CleanupEmulatorStorage>("/api/cleanup/emulator-storage", config),
   cleanupRelocationRun: (previewId: string) =>
     post<CleanupAuxJob<CleanupRelocationRun>>("/api/cleanup/relocation/run", { previewId }),
   /** CLW-02: the widget snapshot — builds and publishes in one call. */
@@ -850,6 +1120,14 @@ export const api = {
   cleanupExplorerSubtree: (rootId: string, relative: string) => post<CleanupExplorerJob>("/api/cleanup/explorer/subtree", { rootId, relative }),
   cleanupContainerPreview: (actionId: string) => post<CleanupContainerPreview>("/api/cleanup/containers/preview", { actionId }),
   cleanupContainerPrune: (previewId: string) => post<CleanupAuxJob<CleanupContainerResult>>("/api/cleanup/containers/prune", { previewId }),
+  cleanupSimulators: () => call<CleanupSimulators>("/api/cleanup/simulators"),
+  cleanupSimulatorPreview: (actionId: string, deviceIds?: string[]) =>
+    post<CleanupSimulatorPreview>("/api/cleanup/simulators/preview", deviceIds ? { actionId, deviceIds } : { actionId }),
+  cleanupSimulatorRun: (previewId: string) => post<CleanupAuxJob<CleanupSimulatorResult>>("/api/cleanup/simulators/run", { previewId }),
+  cleanupEmulators: () => call<CleanupEmulators>("/api/cleanup/emulators"),
+  cleanupEmulatorPreview: (actionId: string, deviceIds?: string[]) =>
+    post<CleanupEmulatorPreview>("/api/cleanup/emulators/preview", deviceIds ? { actionId, deviceIds } : { actionId }),
+  cleanupEmulatorRun: (previewId: string) => post<CleanupAuxJob<CleanupEmulatorResult>>("/api/cleanup/emulators/run", { previewId }),
   cleanupVMScan: () => post<CleanupAuxJob<CleanupVMInventory>>("/api/cleanup/vms/scan"),
   cleanupCrossLeftovers: () => post<CleanupAuxJob<CleanupCrossLeftovers>>("/api/cleanup/leftovers/scan"),
   cleanupAuxJob: <T>(id: string) => call<CleanupAuxJob<T>>(`/api/cleanup/jobs/${encodeURIComponent(id)}`),
@@ -963,7 +1241,7 @@ export const api = {
   webOverview: () => call<WebOverview>("/api/web/overview"),
   webEngineStart: () => post<{ state: string; alreadyRunning?: boolean; pid?: number }>("/api/web/engine/start"),
   webEngineStop: () => post<{ stopped: boolean }>("/api/web/engine/stop"),
-  webOpenWindow: (request: { url: string; profile?: string; user_agent?: string | null; viewport?: string }) =>
+  webOpenWindow: (request: { url: string; profile?: string; user_agent?: string | null; viewport?: string; capture_bodies?: boolean; devtools?: boolean }) =>
     post<{ ok: boolean; windowId: number }>("/api/web/windows", request),
   webCloseWindow: (id: number) => call<{ ok: boolean; closed: boolean }>(`/api/web/windows/${id}`, { method: "DELETE", headers: { "X-OSLab": "1" } }),
   webNavigate: (id: number, url: string) => post<{ ok: boolean }>(`/api/web/windows/${id}/navigate`, { url }),
@@ -977,10 +1255,46 @@ export const api = {
   webForward: (id: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/forward`),
   webEval: (id: number, code: string) => post<{ ok: boolean; applied: boolean }>(`/api/web/windows/${id}/eval`, { code }),
   webCookies: (id: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/cookies`),
+  webImportCookies: (id: number, cookies: unknown[]) => post<{ ok: boolean; imported: number }>(`/api/web/windows/${id}/cookies/import`, { cookies }),
+  /** A click forwarded from the preview, as fractions of the page's viewport. */
+  webClick: (id: number, x: number, y: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/click`, { x, y }),
+  webToggleInjection: (id: string, enabled: boolean) => post<{ ok: boolean }>(`/api/web/injections/${encodeURIComponent(id)}/toggle`, { enabled }),
+  webSaveProfile: (profile: WebProfile) => post<{ ok: boolean; profile: WebProfile }>("/api/web/profiles", profile),
+  webDeleteProfile: (id: string) => call<{ ok: boolean; removed: boolean }>(`/api/web/profiles/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "X-OSLab": "1" } }),
   webStorage: (id: number) => post<{ ok: boolean }>(`/api/web/windows/${id}/storage`),
   webEvents: (since: number) => call<{ events: WebEvent[]; lastSeq: number; count: number }>(`/api/web/events?since=${since}`),
   webAddInjection: (name: string, code: string) => post<{ ok: boolean; injection: WebInjection }>("/api/web/injections", { name, code }),
   webDeleteInjection: (id: string) => call<{ ok: boolean; removed: boolean }>(`/api/web/injections/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "X-OSLab": "1" } }),
+  websecStatus: () => call<WebSecStatus>("/api/websec/status"),
+  websecModules: () => call<{ modules: WebSecModule[]; presets?: Record<string, string[]> }>("/api/websec/modules"),
+  websecStart: (request: { target: string; preset: string; scheme: "http" | "https"; modules?: string[]; active?: boolean; cveLookup?: boolean; timeout?: number; deadline?: number }) =>
+    post<WebSecJob>("/api/websec/scans", request),
+  websecJob: (id: string) => call<WebSecJob>(`/api/websec/scans/${encodeURIComponent(id)}`),
+  websecCancel: (id: string) => del<WebSecJob>(`/api/websec/scans/${encodeURIComponent(id)}`),
+  websecBulkStart: (request: { targets: string[]; preset?: string }) =>
+    post<WebSecBulkJob>("/api/websec/bulk", request),
+  websecBulkJob: (id: string) => call<WebSecBulkJob>(`/api/websec/bulk/${encodeURIComponent(id)}`),
+  websecHistory: (target?: string) =>
+    call<{ entries: WebSecHistoryEntry[] }>(`/api/websec/history?limit=20${target ? `&target=${encodeURIComponent(target)}` : ""}`),
+  websecReports: (target: string) =>
+    call<{ reports: WebSecReportFile[] }>(`/api/websec/reports?target=${encodeURIComponent(target)}`),
+  websecPreferences: () => call<WebSecPreferencesPayload>("/api/websec/preferences"),
+  websecSavePreferences: (preferences: WebSecPreferences) =>
+    post<WebSecPreferencesPayload>("/api/websec/preferences", preferences),
+  websecCompare: (target: string, oldName: string, newName: string) =>
+    call<WebSecCompare>(`/api/websec/compare?target=${encodeURIComponent(target)}&old=${encodeURIComponent(oldName)}&new=${encodeURIComponent(newName)}`),
+  websecGuides: () => call<WebSecGuides>("/api/websec/guides"),
+  websecPlan: (request: { target: string; preset: string; scheme: "http" | "https"; modules?: string[]; active?: boolean }) =>
+    post<WebSecPlan>("/api/websec/plan", request),
+  websecStats: () => call<WebSecStats>("/api/websec/runs/stats"),
+  websecFavourite: (target: string, name: string, on: boolean) => post<{ favourite: boolean }>("/api/websec/runs/favourite", { target, name, on }),
+  websecDeleteRuns: (target: string, names: string[]) => post<{ deleted: number }>("/api/websec/runs/delete", { target, names }),
+  websecClearRuns: (scope: { target: string } | { all: true }) => post<{ deleted: number }>("/api/websec/runs/clear", scope),
+  websecMonitor: () => call<WebSecMonitorStatus>("/api/websec/monitor"),
+  websecMonitorConfig: (config: WebSecMonitorConfig) => post<WebSecMonitorStatus>("/api/websec/monitor/config", { config }),
+  websecMonitorRun: () => post<{ queued: boolean }>("/api/websec/monitor/run", {}),
+  websecReport: (target: string, name: string, format: string) =>
+    call<{ content: string; format: string; name: string; encoding?: "base64" }>(`/api/websec/report?target=${encodeURIComponent(target)}&name=${encodeURIComponent(name)}&format=${encodeURIComponent(format)}`),
   upload: async (file: File) => {
     const form = new FormData();
     form.append("apk", file);

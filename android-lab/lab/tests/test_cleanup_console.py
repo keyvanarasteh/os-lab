@@ -323,13 +323,19 @@ def test_plan_and_clean_requests_are_typed(tmp_path, monkeypatch):
 
 
 def test_a_changed_item_fails_the_clean_and_removes_nothing(tmp_path, monkeypatch):
-    target = catalog_cache_target(tmp_path, monkeypatch)
+    catalog_cache_target(tmp_path, monkeypatch)  # points HOME at the temp tree
+    entry = next(
+        item for item in catalog_module.load(REPO_ROOT) if item["id"] == "developers.maven"
+    )
+    target = catalog_module.resolve(entry, paths_module.platform_id())[0]["path"]
+    assert target.startswith(str(tmp_path))
+    os.makedirs(target, exist_ok=True)
     original = os.path.join(target, "one.bin")
     with open(original, "wb") as handle:
         handle.write(b"x" * 20)
 
     api = cleanup_api.CleanupAPI(REPO_ROOT)
-    plan = wait_done(api.post("/api/cleanup/plan", {"entryIds": ["system.user-caches"]}))
+    plan = wait_done(api.post("/api/cleanup/plan", {"entryIds": ["developers.maven"]}))
     with open(os.path.join(target, "added.bin"), "wb") as handle:
         handle.write(b"new")
 
@@ -339,6 +345,22 @@ def test_a_changed_item_fails_the_clean_and_removes_nothing(tmp_path, monkeypatc
     assert os.path.exists(original)
     assert os.path.exists(os.path.join(target, "added.bin"))
     assert not os.path.exists(os.path.join(tmp_path, ".Trash"))
+
+
+def test_user_caches_clean_although_apps_wrote_after_the_plan(tmp_path, monkeypatch):
+    target = catalog_cache_target(tmp_path, monkeypatch)
+    with open(os.path.join(target, "one.bin"), "wb") as handle:
+        handle.write(b"x" * 20)
+
+    api = cleanup_api.CleanupAPI(REPO_ROOT)
+    plan = wait_done(api.post("/api/cleanup/plan", {"entryIds": ["system.user-caches"]}))
+    with open(os.path.join(target, "added.bin"), "wb") as handle:
+        handle.write(b"new")
+
+    job = wait_done(api.post("/api/cleanup/clean", {"planId": plan.result["planId"]}))
+    assert job.result["results"][0]["status"] == "trashed"
+    assert job.result["totals"]["bytes"] == 23
+    assert not os.path.exists(target)
 
 
 def test_a_plan_is_single_use_and_expires(tmp_path, monkeypatch):
@@ -1284,3 +1306,139 @@ def test_monitor_config_round_trips_the_new_alert_keys(tmp_path, monkeypatch):
     assert saved["reminderSeconds"] == 7200 and saved["notify"] is False
     assert saved["volumes"][0]["criticalFreeBytes"] == 1
     assert base["reminderSeconds"] == 86400 and base["notify"] is True
+
+
+def test_simulator_cleanup_requires_single_use_preview_and_audits(tmp_path, monkeypatch):
+    """CLS-01: fixed simctl argv, ids only, single-use preview, audited run."""
+    from types import SimpleNamespace
+    gone = "B1B2C3D4-1111-2222-3333-444455556666"
+    calls = []
+    import subprocess
+    real_run = subprocess.run
+
+    def fake_run(argv, **kwargs):
+        if not argv or argv[0] != "xcrun":
+            return real_run(argv, **kwargs)
+        assert kwargs["shell"] is False
+        if argv == ["xcrun", "simctl", "list", "-j", "devices"]:
+            payload = {"devices": {"rt": [{"udid": gone, "name": "Old", "state": "Shutdown", "isAvailable": False}]}}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        if argv == ["xcrun", "simctl", "runtime", "list", "-j"]:
+            return SimpleNamespace(returncode=0, stdout="{}", stderr="")
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("OSLAB_CLEANUP_STATE", str(tmp_path / "private-state"))
+    from cleanup_lab import deep, simulators
+    monkeypatch.setattr(deep, "platform_id", lambda: "macos")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    api = cleanup_api.CleanupAPI(REPO_ROOT)
+    inventory = api.get("/api/cleanup/simulators", {})
+    assert {a["id"] for a in inventory["actions"]} == set(simulators.ACTIONS)
+    assert inventory["runtimes"] == []
+    for body in ({"actionId": "/bin/sh"}, {"actionId": "simulators.delete-unavailable", "argv": ["sh"]},
+                 {"actionId": "simulators.delete-devices", "deviceIds": ["../../etc"]}):
+        with pytest.raises(cleanup_api.CleanupError) as refused:
+            api.post("/api/cleanup/simulators/preview", body)
+        assert refused.value.status == 400
+    preview = api.post("/api/cleanup/simulators/preview", {"actionId": "simulators.delete-unavailable"})
+    assert preview["candidateCount"] == 1
+    assert preview["command"] == ["xcrun", "simctl", "delete", "unavailable"]
+    job = api.post("/api/cleanup/simulators/run", {"previewId": preview["previewId"]})
+    wait_for(job, "done")
+    assert calls == [["xcrun", "simctl", "delete", "unavailable"]]
+    history = api.get("/api/cleanup/history", {})
+    assert history["entries"][0]["result"]["kind"] == "simulators"
+    with pytest.raises(cleanup_api.CleanupError) as reused:
+        api.post("/api/cleanup/simulators/run", {"previewId": preview["previewId"]})
+    assert reused.value.status == 409
+
+
+def test_simulator_runtimes_list_when_devices_fail(tmp_path, monkeypatch):
+    """CLS-03: runtime inventory is independent of device listing."""
+    from types import SimpleNamespace
+    import subprocess
+    real_run = subprocess.run
+    runtime_id = "D1D2D3D4-1111-2222-3333-444455556666"
+
+    def fake_run(argv, **kwargs):
+        if not argv or argv[0] != "xcrun":
+            return real_run(argv, **kwargs)
+        if argv == ["xcrun", "simctl", "list", "-j", "devices"]:
+            return SimpleNamespace(returncode=1, stdout="", stderr="simctl failed")
+        if argv == ["xcrun", "simctl", "runtime", "list", "-j"]:
+            payload = {runtime_id: {"identifier": runtime_id, "version": "15.0", "deletable": True,
+                                    "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.iOS-15-0",
+                                    "sizeBytes": 6_000_000_000}}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from cleanup_lab import deep
+    monkeypatch.setattr(deep, "platform_id", lambda: "macos")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    api = cleanup_api.CleanupAPI(REPO_ROOT)
+    inventory = api.get("/api/cleanup/simulators", {})
+    assert inventory["available"] is False
+    assert inventory["runtimes"][0]["id"] == runtime_id
+    with pytest.raises(cleanup_api.CleanupError) as refused:
+        api.post("/api/cleanup/simulators/preview", {"actionId": "simulators.delete-runtime", "deviceIds": [runtime_id]})
+    assert refused.value.status == 400
+    assert "Cannot check which simulators use this runtime" in str(refused.value)
+
+
+def test_simulator_storage_settings_accept_only_offered_volumes(tmp_path, monkeypatch):
+    """CLS-02: a saved destination from the offered volumes and a suggestion; nothing moves."""
+    from cleanup_lab import simulator_storage
+    gib = 1024 ** 3
+    (tmp_path / "Library/Developer/CoreSimulator/Devices").mkdir(parents=True)
+    external = tmp_path / "Volumes" / "Fast"
+    external.mkdir(parents=True)
+    rows = [{"mountPoint": "/", "kind": "root", "isHome": True, "freeBytes": 3 * gib, "totalBytes": 500 * gib},
+            {"mountPoint": str(external), "name": "Fast", "kind": "internal", "isHome": False,
+             "freeBytes": 800 * gib, "totalBytes": 1000 * gib}]
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(simulator_storage.paths, "platform_id", lambda: "macos")
+    monkeypatch.setattr(simulator_storage.volumes, "inventory", lambda *args, **kwargs: {"volumes": rows})
+    api = cleanup_api.CleanupAPI(REPO_ROOT)
+    report = api.get("/api/cleanup/simulator-storage", {})
+    assert report["state"] == "local"
+    assert [item["mountPoint"] for item in report["destinations"]] == [str(external)]
+    for body in ({"destination": "/"}, {"destination": "/Volumes/Nope"}, {"floorBytes": 5}, {"argv": ["sh"]}):
+        with pytest.raises(cleanup_api.CleanupError) as refused:
+            api.post("/api/cleanup/simulator-storage", body)
+        assert refused.value.status == 400
+    saved = api.post("/api/cleanup/simulator-storage", {"destination": str(external), "floorBytes": 20 * gib})
+    assert saved["config"]["destination"] == str(external)
+    assert saved["suggestion"]["action"] == "move"
+    assert (tmp_path / "Library/Developer/CoreSimulator/Devices").is_dir()
+
+
+def test_emulator_storage_settings_accept_only_offered_volumes(tmp_path, monkeypatch):
+    """CLA-02: a saved destination from the offered volumes; nothing moves."""
+    from cleanup_lab import emulator_storage
+    gib = 1024 ** 3
+    (tmp_path / ".android" / "avd").mkdir(parents=True)
+    (tmp_path / "Android" / "Sdk").mkdir(parents=True)
+    external = tmp_path / "Volumes" / "Fast"
+    external.mkdir(parents=True)
+    rows = [{"mountPoint": "/", "kind": "root", "isHome": True, "freeBytes": 3 * gib, "totalBytes": 500 * gib},
+            {"mountPoint": str(external), "name": "Fast", "kind": "internal", "isHome": False,
+             "freeBytes": 800 * gib, "totalBytes": 1000 * gib}]
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(emulator_storage.paths, "platform_id", lambda: "linux")
+    monkeypatch.setattr(emulator_storage.volumes, "inventory", lambda *args, **kwargs: {"volumes": rows})
+    api = cleanup_api.CleanupAPI(REPO_ROOT)
+    report = api.get("/api/cleanup/emulator-storage", {})
+    assert report["state"] == "local"
+    assert report["linkKind"] == "symlink"
+    assert [item["mountPoint"] for item in report["destinations"]] == [str(external)]
+    for body in ({"destination": "/"}, {"destination": "/Volumes/Nope"}, {"floorBytes": 5}, {"argv": ["sh"]}):
+        with pytest.raises(cleanup_api.CleanupError) as refused:
+            api.post("/api/cleanup/emulator-storage", body)
+        assert refused.value.status == 400
+    saved = api.post("/api/cleanup/emulator-storage", {"destination": str(external), "floorBytes": 20 * gib})
+    assert saved["config"]["destination"] == str(external)
+    assert saved["suggestion"]["action"] == "move"
+    assert (tmp_path / ".android" / "avd").is_dir()

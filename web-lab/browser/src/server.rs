@@ -3,6 +3,7 @@
 //! thread. Binds to 127.0.0.1 only — the console is the single client.
 
 use std::io::Read;
+use std::path::Path;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,9 +13,11 @@ use tao::event_loop::EventLoopProxy;
 use tiny_http::{Header, Method, Response, Server};
 
 use crate::app::UserEvent;
+use crate::auth::{self, RequestHeaders};
 use crate::protocol::{
-    normalize_url, parse_route, EvalRequest, InjectionRequest, NavigateRequest, OpenWindowRequest,
-    ProfileRequest, Route, ViewportRequest, WindowAction,
+    normalize_url, parse_route, valid_profile_id, ClickRequest, CookieImportRequest, EvalRequest,
+    InjectionRequest, NavigateRequest, OpenWindowRequest, ProfileRequest, Route, ToggleRequest,
+    ViewportRequest, WindowAction,
 };
 use crate::state::SharedState;
 
@@ -49,6 +52,13 @@ impl ApiError {
         }
     }
 
+    fn internal(message: impl Into<String>) -> Self {
+        Self {
+            status: 500,
+            message: message.into(),
+        }
+    }
+
     fn not_found(message: impl Into<String>) -> Self {
         Self {
             status: 404,
@@ -58,7 +68,12 @@ impl ApiError {
 }
 
 /// Blocks serving control requests until the process exits. Run on a worker thread.
-pub fn serve(port: u16, state: Arc<Mutex<SharedState>>, proxy: EventLoopProxy<UserEvent>) {
+pub fn serve(
+    port: u16,
+    state: Arc<Mutex<SharedState>>,
+    proxy: EventLoopProxy<UserEvent>,
+    token_path: &Path,
+) {
     let address = format!("127.0.0.1:{port}");
     let server = match Server::http(&address) {
         Ok(server) => server,
@@ -67,19 +82,56 @@ pub fn serve(port: u16, state: Arc<Mutex<SharedState>>, proxy: EventLoopProxy<Us
             std::process::exit(1);
         }
     };
+    // Written only after the bind succeeded, so a second engine that loses the port
+    // cannot replace the running engine's token.
+    let token = match auth::generate_token().and_then(|token| {
+        auth::write_token(token_path, &token)
+            .map(|()| token)
+            .map_err(|error| format!("cannot write {}: {error}", token_path.display()))
+    }) {
+        Ok(token) => token,
+        Err(error) => {
+            eprintln!("weblab: {error}");
+            std::process::exit(1);
+        }
+    };
     for mut request in server.incoming_requests() {
         let method = request.method().clone();
         let raw_url = request.url().to_string();
         let (path, query) = split_query(&raw_url);
-        let mut body = String::new();
-        let _ = request
-            .as_reader()
-            .take(MAX_BODY_BYTES as u64)
-            .read_to_string(&mut body);
+        let header = |name: &'static str| {
+            request
+                .headers()
+                .iter()
+                .find(|header| header.field.equiv(name))
+                .map(|header| header.value.as_str().to_string())
+        };
+        let (host, origin, authorization) =
+            (header("Host"), header("Origin"), header("Authorization"));
+        let verdict = auth::authorize(
+            path,
+            &RequestHeaders {
+                host: host.as_deref(),
+                origin: origin.as_deref(),
+                authorization: authorization.as_deref(),
+            },
+            port,
+            &token,
+        );
 
-        let (status, payload) = match handle(&method, path, query, &body, &state, &proxy) {
-            Ok(payload) => (200, payload),
-            Err(error) => (error.status, json!({ "error": error.message })),
+        let (status, payload) = match verdict {
+            Err(refusal) => (refusal.status, json!({ "error": refusal.message })),
+            Ok(()) => {
+                let mut body = String::new();
+                let _ = request
+                    .as_reader()
+                    .take(MAX_BODY_BYTES as u64)
+                    .read_to_string(&mut body);
+                match handle(&method, path, query, &body, &state, &proxy) {
+                    Ok(payload) => (200, payload),
+                    Err(error) => (error.status, json!({ "error": error.message })),
+                }
+            }
         };
         let response = Response::from_string(payload.to_string())
             .with_status_code(status)
@@ -113,6 +165,7 @@ fn handle(
             Ok(json!({
                 "ok": true,
                 "engine": "weblab",
+                "auth": true,
                 "version": env!("CARGO_PKG_VERSION"),
                 "port": state.port,
                 "windows": state.windows.len(),
@@ -212,12 +265,10 @@ fn handle(
             })?;
             // The main thread fills the slot and pings exactly once, whether the
             // capture succeeded or not; this thread only waits.
-            receiver
-                .recv_timeout(REPLY_TIMEOUT)
-                .map_err(|_| ApiError {
-                    status: 503,
-                    message: "the capture did not answer in time".into(),
-                })?;
+            receiver.recv_timeout(REPLY_TIMEOUT).map_err(|_| ApiError {
+                status: 503,
+                message: "the capture did not answer in time".into(),
+            })?;
             let outcome = slot
                 .lock()
                 .expect("capture slot poisoned")
@@ -268,6 +319,25 @@ fn handle(
                         })?
                         .code,
                 ),
+                WindowAction::Click => {
+                    let click = serde_json::from_str::<ClickRequest>(body)
+                        .map_err(|error| error.to_string())
+                        .and_then(ClickRequest::validate)
+                        .map_err(|error| {
+                            ApiError::bad_request(format!("invalid click request: {error}"))
+                        })?;
+                    Some(json!([click.x, click.y]).to_string())
+                }
+                WindowAction::ImportCookies => {
+                    // Validated here; the main thread parses the same body again.
+                    serde_json::from_str::<CookieImportRequest>(body)
+                        .map_err(|error| error.to_string())
+                        .and_then(CookieImportRequest::validate)
+                        .map_err(|error| {
+                            ApiError::bad_request(format!("invalid cookie import: {error}"))
+                        })?;
+                    Some(body.to_string())
+                }
                 _ => None,
             };
             let (reply, receiver) = channel();
@@ -288,7 +358,11 @@ fn handle(
                     message: "engine did not answer".into(),
                 })?
                 .map_err(ApiError::bad_request)?;
-            Ok(json!({ "ok": true, "applied": applied }))
+            let mut answer = json!({ "ok": true, "applied": true });
+            if let (Some(answer), Some(extra)) = (answer.as_object_mut(), applied.as_object()) {
+                answer.extend(extra.clone());
+            }
+            Ok(answer)
         }
         Route::Injections => match method {
             Method::Get => {
@@ -299,10 +373,22 @@ fn handle(
                 let request: InjectionRequest = serde_json::from_str(body).map_err(|error| {
                     ApiError::bad_request(format!("invalid injection request: {error}"))
                 })?;
-                let mut state = state.lock().expect("engine state poisoned");
-                let injection = state
-                    .register_injection(request.name, request.code)
-                    .map_err(ApiError::bad_request)?;
+                let injection = {
+                    let mut state = state.lock().expect("engine state poisoned");
+                    let injection = state
+                        .register_injection(request.name, request.code)
+                        .map_err(ApiError::bad_request)?;
+                    state.save().map_err(ApiError::internal)?;
+                    injection
+                };
+                // Open windows get it now; new windows get it before page scripts.
+                sink.send_user_event(UserEvent::Inject {
+                    code: injection.code.clone(),
+                })
+                .map_err(|message| ApiError {
+                    status: 503,
+                    message,
+                })?;
                 Ok(json!({ "ok": true, "injection": injection }))
             }
             _ => Err(ApiError::bad_request("method not allowed")),
@@ -311,10 +397,28 @@ fn handle(
             let mut state = state.lock().expect("engine state poisoned");
             let removed = state.remove_injection(&id);
             if removed {
+                state.save().map_err(ApiError::internal)?;
                 Ok(json!({ "ok": true, "removed": true }))
             } else {
                 Err(ApiError::not_found(format!("unknown injection: {id}")))
             }
+        }
+        Route::InjectionToggle { id } => {
+            let request: ToggleRequest = serde_json::from_str(body).map_err(|error| {
+                ApiError::bad_request(format!("invalid toggle request: {error}"))
+            })?;
+            let mut state = state.lock().expect("engine state poisoned");
+            let injection = state
+                .set_injection_enabled(&id, request.enabled)
+                .ok_or_else(|| ApiError::not_found(format!("unknown injection: {id}")))?;
+            state.save().map_err(ApiError::internal)?;
+            Ok(json!({ "ok": true, "injection": injection }))
+        }
+        Route::ProfileDelete { id } => {
+            let mut state = state.lock().expect("engine state poisoned");
+            state.remove_profile(&id).map_err(ApiError::bad_request)?;
+            state.save().map_err(ApiError::internal)?;
+            Ok(json!({ "ok": true, "removed": true }))
         }
         Route::Events => {
             let since = query
@@ -340,8 +444,17 @@ fn handle(
                 let request: ProfileRequest = serde_json::from_str(body).map_err(|error| {
                     ApiError::bad_request(format!("invalid profile request: {error}"))
                 })?;
+                if !valid_profile_id(&request.id) {
+                    return Err(ApiError::bad_request(
+                        "profile id: 1-64 letters, digits, '-' or '_'",
+                    ));
+                }
+                if request.id == "default" || request.id == "ephemeral" {
+                    return Err(ApiError::bad_request("built-in profiles cannot be changed"));
+                }
                 let mut state = state.lock().expect("engine state poisoned");
                 let profile = state.upsert_profile(request.id, request.name, request.ephemeral);
+                state.save().map_err(ApiError::internal)?;
                 Ok(json!({ "ok": true, "profile": profile }))
             }
             _ => Err(ApiError::bad_request("method not allowed")),
@@ -489,7 +602,7 @@ mod tests {
         fn send_user_event(&self, event: UserEvent) -> Result<(), String> {
             match event {
                 UserEvent::Window { reply, .. } => {
-                    let _ = reply.send(Ok(true));
+                    let _ = reply.send(Ok(serde_json::json!({})));
                 }
                 UserEvent::Screenshot { slot, done, .. } => {
                     *slot.lock().unwrap() = Some(Ok("Zm9v".to_string()));
@@ -501,7 +614,7 @@ mod tests {
                 UserEvent::Open { reply, .. } => {
                     let _ = reply.send(Ok(9));
                 }
-                UserEvent::Shutdown => {}
+                UserEvent::Shutdown | UserEvent::Inject { .. } => {}
             }
             Ok(())
         }
