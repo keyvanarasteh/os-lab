@@ -31,6 +31,12 @@ numbers.
 most 120 characters, one line); `report --target … --name …` can add or override it
 when rendering a stored report.
 
+`resolver` is present when the scan used a real DNS client: `{"servers": ["…"],
+"source": "resolv.conf" | "windows" | "environment" | "explicit" | "fallback",
+"fallback": false}`. `fallback` is true when no system resolver could be read and the
+public `1.1.1.1`/`9.9.9.9` were used, so target names went to a third party; an offline
+fixture with no resolver list has no `resolver` key at all.
+
 `score` starts at 100 and loses points per finding: critical 25, high 12, medium 5,
 low 2, info 0 — at most three findings of one severity per module. `grade` maps
 the score to `A+ … F` (97/93/90, 87/83/80, 77/73/70, 67/63/60).

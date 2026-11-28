@@ -196,6 +196,13 @@ def doctor(as_json: bool = False) -> int:
     check("catalogue", len(modules) >= 28, f"{len(modules)} check(s) registered")
     errors = plugin_report()["errors"]
     check("plugins", not errors, f"{len(errors)} plugin error(s)" if errors else "plugins load cleanly")
+    from .net.dns import system_servers
+    servers, source = system_servers()
+    listed = ", ".join(servers[:4])
+    check("dns", source != "fallback",
+          f"{listed} ({source})" if source != "fallback"
+          else f"no system resolver could be read; target names go to public {listed}",
+          False)
     for tool in ("dig", "subfinder"):
         check(tool, shutil.which(tool) is not None,
               "optional: used when present" if shutil.which(tool) else "optional: not installed", False)
@@ -216,7 +223,7 @@ def setup(as_json: bool = False) -> int:
         _print(f"setup failed: {exc}")
         return 1
     payload = {"storage": storage, "scope": describe(),
-               "next": "declare a scope, then: ./labctl websec scan example.test --preset quick"}
+               "next": "scan a host that the declared scope lists"}
     if as_json:
         _print(json.dumps(payload, indent=2))
         return 0

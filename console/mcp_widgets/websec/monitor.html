@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Web Sec monitor</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}code{font-size:11px;word-break:break-all}input,select,textarea{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);color:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--color-text-secondary,#5c5c56);padding:4px 2px}td{padding:4px 2px;border-top:1px solid var(--color-border-tertiary,#e6e4dc)}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
+<script>
+var INTERVALS = {60:"Hourly",360:"Every 6 hours",1440:"Daily",10080:"Weekly"};
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  var config = out.config || null;
+  if (!config) return k.actionResult(out, "websec_monitor");
+  var warnings = Array.isArray(out.activeWarnings) ? out.activeWarnings : [];
+  var targets = out.targets || {};
+  var events = Array.isArray(out.events) ? out.events : [];
+  var html = "<h1>Monitor " + k.chip(config.enabled ? "on" : "off", config.enabled ? "ok" : "") + "</h1>";
+  if (out.configError) html += k.notice(out.configError, "warn");
+  if (out.notifier && out.notifier.available === false) {
+    html += k.notice("Alerts stay in the dashboard on this system.", "warn");
+  }
+  if (warnings.length) {
+    html += "<h2>Active warnings</h2>" + warnings.map(function (w) {
+      return '<div class="row"><span>' + k.esc(w.target) + '<div class="muted">' + k.esc(w.message || "") + "</div></span>"
+        + k.chip(w.level, w.level === "critical" ? "bad" : "warn") + "</div>";
+    }).join("");
+  }
+  var names = Object.keys(targets);
+  html += "<h2>Targets</h2>" + (names.length ? "<table><thead><tr><th>Target</th><th>Grade</th><th>Last check</th><th>State</th></tr></thead><tbody>"
+    + names.map(function (name) {
+        var state = targets[name] || {};
+        return "<tr><td>" + k.esc(name) + "</td><td>" + k.gradeChip(state.grade)
+          + '</td><td class="muted">' + k.esc(state.lastRun ? new Date(state.lastRun * 1000).toLocaleString() : "never")
+          + '</td><td class="muted">' + k.esc(state.error || state.status || "") + "</td></tr>";
+      }).join("") + "</tbody></table>" : k.empty("No target is monitored yet."));
+  html += "<h2>Recent events</h2>" + (events.length ? events.slice(0, 10).map(function (event) {
+    return '<div class="row"><span>' + k.esc(event.target || "the scope") + '<div class="muted">' + k.esc(event.message || "") + "</div></span>"
+      + k.chip(event.kind || "", event.kind === "critical" ? "bad" : "warn") + "</div>";
+  }).join("") : k.empty("No event yet."));
+  var intervals = Array.isArray(out.intervals) && out.intervals.length ? out.intervals : [60, 360, 1440, 10080];
+  html += "<h2>Configuration</h2><div class=\"grid\">"
+    + '<label>Monitored targets<br/><textarea id="m-targets" rows="4">' + k.esc((config.targets || []).join("\n")) + "</textarea></label>"
+    + '<label>How often<br/><select id="m-interval">' + intervals.map(function (minutes) {
+        return '<option value="' + minutes + '"' + (config.intervalMinutes === minutes ? " selected" : "") + ">"
+          + k.esc(INTERVALS[minutes] || minutes + " min") + "</option>";
+      }).join("") + "</select></label>"
+    + '<label>Preset<br/><select id="m-preset">' + ["quick", "standard"].map(function (p) {
+        return '<option' + (config.preset === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select></label>"
+    + '<label>Alert on new findings<br/><select id="m-alert">' + ["critical", "high", "medium", "low"].map(function (a) {
+        return '<option' + (config.alertOn === a ? " selected" : "") + ">" + a + "</option>"; }).join("") + "</select></label>"
+    + '<label>Remind while unresolved (hours)<br/><input id="m-reminder" type="number" min="0" max="168" value="' + k.esc(config.reminderHours) + '"/></label>'
+    + '<label>Warn before the scope expires (days)<br/><input id="m-warn" type="number" min="1" max="60" value="' + k.esc(config.scopeWarnDays) + '"/></label></div>'
+    + '<p><label><input type="checkbox" id="m-enabled"' + (config.enabled ? " checked" : "") + "/> Monitor these targets</label> "
+    + '<label><input type="checkbox" id="m-notify"' + (config.notify ? " checked" : "") + "/> Desktop notifications</label></p>"
+    + '<p><button class="primary" id="m-save">Save monitor</button> <button id="m-run">Check now</button></p><p id="m-status" class="muted"></p>';
+  html += '<p class="muted">Monitor scans are always passive and use the declared scope. They run while the os-lab console is open.</p>';
+  setTimeout(function () {
+    document.getElementById("m-save").onclick = function () {
+      var next = {
+        enabled: document.getElementById("m-enabled").checked,
+        targets: document.getElementById("m-targets").value.split(/\r?\n/).map(function (line) { return line.trim().toLowerCase(); }).filter(Boolean).slice(0, 10),
+        intervalMinutes: Number(document.getElementById("m-interval").value),
+        preset: document.getElementById("m-preset").value,
+        alertOn: document.getElementById("m-alert").value,
+        notify: document.getElementById("m-notify").checked,
+        reminderHours: Math.max(0, Math.min(168, Number(document.getElementById("m-reminder").value) || 0)),
+        scopeWarnDays: Math.max(1, Math.min(60, Number(document.getElementById("m-warn").value) || 1))
+      };
+      document.getElementById("m-status").textContent = "Saving…";
+      k.callTool("websec_monitor_config", { config: next });
+    };
+    document.getElementById("m-run").onclick = function () {
+      document.getElementById("m-status").textContent = "Checking…";
+      k.callTool("websec_monitor_run", {});
+    };
+  }, 0);
+  return html;
+});
+</script>
+</body>
+</html>

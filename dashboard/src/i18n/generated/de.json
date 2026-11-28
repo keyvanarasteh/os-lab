@@ -3505,5 +3505,22 @@
   "Durable audit panel and readiness card": "Dauerhaftes Audit-Panel und Bereitschaftskarte",
   "Show the daily audit rows with their refusal codes, and replace the one-line unavailable state with the three checks that fail, the doctor command and a retry.": "Zeigt die täglichen Audit-Zeilen mit ihren Ablehnungscodes und ersetzt den einzeiligen Nicht-verfügbar-Zustand durch die drei fehlschlagenden Prüfungen, den Doctor-Befehl und einen neuen Versuch.",
   "Windows Apps tests on a real Windows runner": "Windows-Apps-Tests auf einem echten Windows-Runner",
-  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "Führt die winapps-Unit-Suite und einen Notepad-Smoke-Test auf einem Windows-Runner aus, damit ein falscher COM-Slot oder eine DPI-Regression in CI statt beim Bediener scheitert."
+  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "Führt die winapps-Unit-Suite und einen Notepad-Smoke-Test auf einem Windows-Runner aus, damit ein falscher COM-Slot oder eine DPI-Regression in CI statt beim Bediener scheitert.",
+  "The Web Sec Lab cannot run on this computer": "Das Web Sec Lab kann auf diesem Computer nicht ausgeführt werden",
+  "Alerts stay in the dashboard on this system.": "Auf diesem System bleiben Warnungen im Dashboard.",
+  "Scope": "Geltungsbereich",
+  "not usable": "nicht nutzbar",
+  "allowed hosts": "erlaubte Hosts",
+  "The scope could not be loaded.": "Der Geltungsbereich konnte nicht geladen werden.",
+  "Loading the scope…": "Geltungsbereich wird geladen…",
+  "os-lab created this scope. It covers only this computer.": "os-lab hat diesen Geltungsbereich angelegt. Er umfasst nur diesen Computer.",
+  "Scope file": "Bereichsdatei",
+  "expires": "läuft ab",
+  "Allowed hosts": "Erlaubte Hosts",
+  "Confirm removal": "Entfernen bestätigen",
+  "No host is listed.": "Kein Host ist aufgeführt.",
+  "Hosts to add": "Hinzuzufügende Hosts",
+  "Who authorized testing these hosts?": "Wer hat das Testen dieser Hosts genehmigt?",
+  "Add only hosts you own or have written permission to test.": "Fügen Sie nur Hosts hinzu, die Ihnen gehören oder für deren Test Sie eine schriftliche Erlaubnis haben.",
+  "Add to the scope": "Zum Geltungsbereich hinzufügen"
 }

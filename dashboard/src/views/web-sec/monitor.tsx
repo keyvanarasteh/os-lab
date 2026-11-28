@@ -71,6 +71,8 @@ export function MonitorPanel({ monitor, error, reload, currentTarget }: {
   const targets = targetsText.split(/\r?\n/).map((line) => line.trim().toLowerCase()).filter(Boolean);
   const invalid = targets.filter((target) => !TARGET_PATTERN.test(target));
   const set = <K extends keyof WebSecMonitorConfig>(key: K, value: WebSecMonitorConfig[K]) => setDraft({ ...draft, [key]: value });
+  // An older console does not report a notifier; only a reported absence is shown.
+  const notifier = monitor.notifier;
 
   const save = async () => {
     setBusy(true);
@@ -162,6 +164,9 @@ export function MonitorPanel({ monitor, error, reload, currentTarget }: {
         <input type="checkbox" checked={draft.notify} onChange={(event) => set("notify", event.target.checked)} />
         <span>Desktop notifications</span>
       </label>
+      {notifier && !notifier.available ? (
+        <p className="text-xs text-(--iux-muted-foreground)">Alerts stay in the dashboard on this system.</p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="iux-btn" data-variant="primary" disabled={busy || !!invalid.length || targets.length > 10} onClick={() => void save()}>
           Save monitor

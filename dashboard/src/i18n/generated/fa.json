@@ -3505,5 +3505,22 @@
   "Durable audit panel and readiness card": "پنل حسابرسی ماندگار و کارت آمادگی",
   "Show the daily audit rows with their refusal codes, and replace the one-line unavailable state with the three checks that fail, the doctor command and a retry.": "سطرهای حسابرسی روزانه را با کدهای رد نشان می‌دهد و وضعیت یک‌خطی «در دسترس نیست» را با سه بررسی ناموفق، فرمان doctor و تلاش دوباره جایگزین می‌کند.",
   "Windows Apps tests on a real Windows runner": "آزمون‌های Windows Apps روی runner واقعی ویندوز",
-  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "مجموعهٔ تست واحد winapps و یک آزمون دودی Notepad را روی runner ویندوز اجرا می‌کند تا اسلات COM نادرست یا افت DPI در CI شکست بخورد نه نزد اپراتور."
+  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "مجموعهٔ تست واحد winapps و یک آزمون دودی Notepad را روی runner ویندوز اجرا می‌کند تا اسلات COM نادرست یا افت DPI در CI شکست بخورد نه نزد اپراتور.",
+  "The Web Sec Lab cannot run on this computer": "Web Sec Lab روی این رایانه اجرا نمیشود",
+  "Alerts stay in the dashboard on this system.": "در این سیستم هشدارها در داشبورد میمانند.",
+  "Scope": "محدوده",
+  "not usable": "غیرقابل استفاده",
+  "allowed hosts": "میزبان مجاز",
+  "The scope could not be loaded.": "محدوده بارگیری نشد.",
+  "Loading the scope…": "در حال بارگیری محدوده…",
+  "os-lab created this scope. It covers only this computer.": "os-lab این محدوده را ساخته است و فقط همین رایانه را در بر می‌گیرد.",
+  "Scope file": "پروندهٔ محدوده",
+  "expires": "انقضا",
+  "Allowed hosts": "میزبان‌های مجاز",
+  "Confirm removal": "تأیید حذف",
+  "No host is listed.": "هیچ میزبانی فهرست نشده است.",
+  "Hosts to add": "میزبان‌هایی که اضافه می‌شوند",
+  "Who authorized testing these hosts?": "چه کسی آزمایش این میزبان‌ها را مجاز کرده است؟",
+  "Add only hosts you own or have written permission to test.": "فقط میزبان‌هایی را اضافه کنید که مالک آن‌ها هستید یا اجازهٔ کتبی آزمایش دارید.",
+  "Add to the scope": "افزودن به محدوده"
 }

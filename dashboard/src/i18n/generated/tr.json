@@ -3505,5 +3505,22 @@
   "Durable audit panel and readiness card": "Kalıcı denetim paneli ve hazırlık kartı",
   "Show the daily audit rows with their refusal codes, and replace the one-line unavailable state with the three checks that fail, the doctor command and a retry.": "Günlük denetim satırlarını ret kodlarıyla gösterir; tek satırlık kullanılamaz durumunu, başarısız olan üç denetim, doctor komutu ve yeniden deneme ile değiştirir.",
   "Windows Apps tests on a real Windows runner": "Gerçek bir Windows çalıştırıcısında Windows Apps testleri",
-  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "winapps birim paketini ve bir Notepad duman testini Windows çalıştırıcısında çalıştırır; böylece yanlış bir COM yuvası veya DPI gerilemesi operatörün yerine CI'da başarısız olur."
+  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "winapps birim paketini ve bir Notepad duman testini Windows çalıştırıcısında çalıştırır; böylece yanlış bir COM yuvası veya DPI gerilemesi operatörün yerine CI'da başarısız olur.",
+  "The Web Sec Lab cannot run on this computer": "Web Sec Lab bu bilgisayarda çalıştırılamıyor",
+  "Alerts stay in the dashboard on this system.": "Uyarılar bu sistemde panoda kalır.",
+  "Scope": "Kapsam",
+  "not usable": "kullanılamıyor",
+  "allowed hosts": "izinli ana bilgisayar",
+  "The scope could not be loaded.": "Kapsam yüklenemedi.",
+  "Loading the scope…": "Kapsam yükleniyor…",
+  "os-lab created this scope. It covers only this computer.": "Bu kapsamı os-lab oluşturdu. Yalnızca bu bilgisayarı kapsar.",
+  "Scope file": "Kapsam dosyası",
+  "expires": "sona erme",
+  "Allowed hosts": "İzinli ana bilgisayarlar",
+  "Confirm removal": "Kaldırmayı onayla",
+  "No host is listed.": "Listede ana bilgisayar yok.",
+  "Hosts to add": "Eklenecek ana bilgisayarlar",
+  "Who authorized testing these hosts?": "Bu ana bilgisayarların test edilmesine kim izin verdi?",
+  "Add only hosts you own or have written permission to test.": "Yalnızca sahibi olduğunuz veya test için yazılı izniniz bulunan ana bilgisayarları ekleyin.",
+  "Add to the scope": "Kapsama ekle"
 }

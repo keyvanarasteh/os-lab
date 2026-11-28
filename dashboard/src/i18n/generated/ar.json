@@ -3505,5 +3505,22 @@
   "Durable audit panel and readiness card": "لوحة تدقيق دائمة وبطاقة جاهزية",
   "Show the daily audit rows with their refusal codes, and replace the one-line unavailable state with the three checks that fail, the doctor command and a retry.": "يعرض سطور التدقيق اليومية مع رموز الرفض، ويستبدل حالة عدم التوفر ذات السطر الواحد بالفحوص الثلاثة الفاشلة وأمر doctor وإعادة المحاولة.",
   "Windows Apps tests on a real Windows runner": "اختبارات Windows Apps على مشغّل Windows حقيقي",
-  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "يشغّل مجموعة اختبارات winapps واختبار دخان على Notepad على مشغّل Windows، حتى يفشل فتحة COM خاطئة أو انحدار DPI في CI بدلًا من المشغّل."
+  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "يشغّل مجموعة اختبارات winapps واختبار دخان على Notepad على مشغّل Windows، حتى يفشل فتحة COM خاطئة أو انحدار DPI في CI بدلًا من المشغّل.",
+  "The Web Sec Lab cannot run on this computer": "يتعذر تشغيل Web Sec Lab على هذا الحاسوب",
+  "Alerts stay in the dashboard on this system.": "على هذا النظام تبقى التنبيهات في لوحة التحكم.",
+  "Scope": "النطاق",
+  "not usable": "غير قابل للاستخدام",
+  "allowed hosts": "مضيفات مسموحة",
+  "The scope could not be loaded.": "تعذر تحميل النطاق.",
+  "Loading the scope…": "جارٍ تحميل النطاق…",
+  "os-lab created this scope. It covers only this computer.": "أنشأ os-lab هذا النطاق، وهو يشمل هذا الحاسوب فقط.",
+  "Scope file": "ملف النطاق",
+  "expires": "ينتهي",
+  "Allowed hosts": "المضيفات المسموحة",
+  "Confirm removal": "تأكيد الإزالة",
+  "No host is listed.": "لا يوجد أي مضيف في القائمة.",
+  "Hosts to add": "المضيفات المراد إضافتها",
+  "Who authorized testing these hosts?": "من صرّح باختبار هذه المضيفات؟",
+  "Add only hosts you own or have written permission to test.": "أضف فقط المضيفات التي تملكها أو لديك إذن كتابي باختبارها.",
+  "Add to the scope": "إضافة إلى النطاق"
 }

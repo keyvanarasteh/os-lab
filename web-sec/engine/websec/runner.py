@@ -24,6 +24,7 @@ class ScanResult:
     outcomes: Dict[str, ModuleOutcome] = field(default_factory=dict)
     refused: bool = False
     refusal: str = ""
+    resolver: Dict[str, object] = field(default_factory=dict)
 
     @property
     def findings(self) -> List[Finding]:
@@ -45,7 +46,7 @@ class ScanResult:
         return score_and_grade(self.findings)[1]
 
     def as_dict(self, include_data: bool = True) -> Dict[str, object]:
-        return {
+        document = {
             "target": self.target,
             "url": self.url,
             "started_at": self.started_at,
@@ -60,10 +61,26 @@ class ScanResult:
             "modules": [outcome.as_dict(include_data) for outcome in self.outcomes.values()],
             "findings": [finding.as_dict() for finding in self.findings],
         }
+        if self.resolver:
+            document["resolver"] = self.resolver
+        return document
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _resolver_report(ctx) -> Dict[str, object]:
+    """Which resolvers answered, and whether the public fallback was used.
+
+    Offline fixtures carry no resolver list, so their reports stay unchanged.
+    """
+    servers = getattr(ctx.dns, "servers", None)
+    if not isinstance(servers, (list, tuple)) or not servers:
+        return {}
+    return {"servers": [str(server) for server in servers][:4],
+            "source": str(getattr(ctx.dns, "source", "") or "unknown"),
+            "fallback": bool(getattr(ctx.dns, "fallback", False))}
 
 
 def run_scan(options: Options, guard=None, context: Optional[Context] = None,
@@ -93,6 +110,7 @@ def run_scan(options: Options, guard=None, context: Optional[Context] = None,
 
     result = ScanResult(target=options.target, url=options.url, started_at=_now(),
                         duration_seconds=0.0, options=options)
+    result.resolver = _resolver_report(ctx)
     started = time.monotonic()
     produced: Dict[str, object] = {}
     if progress is not None:

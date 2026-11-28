@@ -818,11 +818,17 @@ export interface WebOverview {
 export type WebSecState = "ready" | "needs-setup" | "unavailable";
 export type WebSecSeverity = "critical" | "high" | "medium" | "low" | "info";
 export interface WebSecRequirement {
-  id: string; label: string; found: boolean; required: boolean; hint: string;
+  id: string; label: string; found: boolean; required: boolean; hint: string; checked?: boolean;
 }
 export interface WebSecStatus {
   state: WebSecState; provider: string | null; requirements: WebSecRequirement[];
   reasons: string[]; notes: string[]; version: string; python: string; storage: string;
+}
+export interface WebSecScope {
+  path: string; declared: boolean; valid: boolean; name: string; authorization: string;
+  expires: string | null; expired: boolean; error: string;
+  hosts: string[]; packages: string[]; devices: string[]; paths: string[];
+  createdByOsLab: boolean; starter: boolean; editable: boolean; readOnlyReason: string;
 }
 export interface WebSecModule {
   id: string; label: string; description: string; group: string;
@@ -897,7 +903,7 @@ export interface WebSecMonitorTarget { lastRun?: number; status?: string; error?
 export interface WebSecMonitorStatus {
   config: WebSecMonitorConfig; configError: string | null;
   targets: Record<string, WebSecMonitorTarget>; activeWarnings: WebSecMonitorWarning[];
-  events: WebSecMonitorEvent[]; intervals: number[];
+  events: WebSecMonitorEvent[]; intervals: number[]; notifier?: { available: boolean; reason: string };
   runner?: { alive: boolean; running: boolean; lastTick: { at: number; error: string; events: number; scanned: number } };
 }
 export interface WebSecPlan {
@@ -1289,6 +1295,9 @@ export const api = {
   websecPlan: (request: { target: string; preset: string; scheme: "http" | "https"; modules?: string[]; active?: boolean }) =>
     post<WebSecPlan>("/api/websec/plan", request),
   websecStats: () => call<WebSecStats>("/api/websec/runs/stats"),
+  websecScope: () => call<WebSecScope>("/api/websec/scope"),
+  websecAddScopeHosts: (hosts: string[], statement: string) => post<WebSecScope>("/api/websec/scope/hosts", { hosts, statement }),
+  websecRemoveScopeHost: (host: string) => post<WebSecScope>("/api/websec/scope/hosts/remove", { host }),
   websecFavourite: (target: string, name: string, on: boolean) => post<{ favourite: boolean }>("/api/websec/runs/favourite", { target, name, on }),
   websecDeleteRuns: (target: string, names: string[]) => post<{ deleted: number }>("/api/websec/runs/delete", { target, names }),
   websecClearRuns: (scope: { target: string } | { all: true }) => post<{ deleted: number }>("/api/websec/runs/clear", scope),
