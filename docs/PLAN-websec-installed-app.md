@@ -178,3 +178,45 @@ Notes:
   that widget or app. Say which UI hosts were not tried.
 - If a feature should stay out of MCP, record it in the matrix as not applicable with
   the reason.
+
+## Part B progress (2026-11-28)
+
+Batches B0–B7 are implemented on `fix/websec-installed-app`; B8 remains. The inventory is
+[WEB_SEC_MCP_MATRIX.md](WEB_SEC_MCP_MATRIX.md).
+
+- **B0:** open-world annotations for the three tools that contact a target (G12), verification
+  entries reset to `pending` where they only proved that the HTML reads (G13), a shared widget
+  kit (`console/mcp_widgets/websec/_kit.js`, injected by `console/mcp_ui.py`) and a report
+  fixture captured from the engine's own report builder.
+- **B1:** `websec_doctor`, `websec_setup` and `websec_plugins`; the status widget now reads the
+  real readiness payload (G7) and a setup view shows doctor checks, plugins and storage. The
+  scope read tool is **blocked**: the write guard refuses `console/websec_control.py`, so
+  `scope_view` cannot be written (see the TODO for the contract).
+- **B2–B6:** catalogue, guides, preferences, review, job, report, reports, compare, history,
+  stats, bulk and monitor widgets; scan options (CVE lookup, timeout, deadline), baseline
+  compare, severity gate, PDF/DOCX with cover fields, bulk CSV and concurrency.
+- **B7:** the workbench app reads `entries` (G6) and uses no `alert()` (G10); scan, reports,
+  history, monitor and setup apps were added.
+- **B8 (open):** per-tool proofs for doctor, setup, plugins and the app tools; prompts,
+  `console/mcp_skills/websec`, plugin docs, `lat.md`; verification entries stay `pending` until
+  each UI has its own proof. No UI host (ChatGPT, Claude Desktop, …) has been tried; the current
+  proofs are structural (`android-lab/lab/tests/test_mcp_websec_ui.py`).
+
+## Completion pass (2026-11-28)
+
+Items 4–6, the scope read tool and B8 were finished, and a review of Part B fixed:
+
+- the workbench app read saved choices one level too high;
+- the monitor app always said the monitor was unavailable (nested status);
+- history, report, scan and setup views blanked after their own action;
+- a refused scan passed the severity gate;
+- an unknown baseline was only refused after the target had been scanned;
+- PDF and DOCX exports dropped the cover fields;
+- the review widget ran the whole preset instead of the reviewed checks;
+- the scan app listed intrusive checks outside the chosen preset;
+- three widgets were titled `{title}`;
+- Windows placeholder IPv6 resolvers were treated as configured.
+
+Unverified: any MCP UI host (including whether a host shows the result of a button in
+the same view), Windows and Linux first run, and the installed app on a clean and an
+upgraded data folder (item 16).

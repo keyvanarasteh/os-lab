@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +11,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "console"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 import mcp_server  # noqa: E402
+import mcp_websec  # noqa: E402
 from test_websec_console import forbid_scans  # noqa: E402
 import websec_api  # noqa: E402
 
@@ -17,7 +19,9 @@ EXPECTED = {"websec_status", "websec_catalogue", "websec_guides", "websec_prefer
             "websec_reports", "websec_report", "websec_compare", "websec_job", "websec_review", "websec_scan",
             "websec_scan_cancel", "websec_bulk", "websec_preferences_save", "websec_monitor",
             "websec_monitor_config", "websec_monitor_run", "websec_stats", "websec_favourite",
-            "websec_delete_runs", "websec_clear_history"}
+            "websec_delete_runs", "websec_clear_history", "websec_doctor", "websec_setup", "websec_plugins", "websec_scope",
+            "websec_app_workbench", "websec_app_scan", "websec_app_reports", "websec_app_history",
+            "websec_app_monitor", "websec_app_setup"}
 
 
 def rpc(name, args=None, key="arguments"):
@@ -164,3 +168,138 @@ def test_run_management_needs_confirmation_to_delete(lab, tmp_path):
     assert not failed and done["deleted"] == 1
     failed, refusal = rpc("websec_clear_history", {"confirm": True})
     assert failed and refusal["code"] == "WEBSEC_400"
+
+
+# ── reports, gates and bulk summaries ────────────────────────────────────────
+
+def _stored(lab, name, **fields):
+    folder = lab.storage / "reports" / "localhost"
+    folder.mkdir(parents=True, exist_ok=True)
+    document = {"target": "localhost", "grade": "B+", "score": 88, "summary": {"total": 2}, "findings": [],
+                "modules": [], **fields}
+    (folder / name).write_text(json.dumps(document), encoding="utf-8")
+    return folder / name
+
+
+def test_report_returns_a_bounded_document_and_the_cover(lab):
+    fixture = json.loads((Path(REPO_ROOT) / "console" / "mcp_widgets" / "websec" / "fixtures" / "report.json")
+                         .read_text(encoding="utf-8"))
+    fixture["target"] = "localhost"
+    _stored(lab, "20261128T120000Z-88.json", **fixture)
+    failed, payload = rpc("websec_report", {"target": "localhost", "name": "20261128T120000Z-88.json",
+                                            "cover": {"client": "Example Co"}})
+    assert not failed, payload
+    document = payload["document"]
+    assert document["grade"] == fixture["grade"] and document["findings"]
+    assert document["cover"]["client"] == "Example Co"
+    assert any(module["guide"] for module in document["modules"])
+    failed, binary = rpc("websec_report", {"target": "localhost", "name": "20261128T120000Z-88.json",
+                                           "format": "pdf"})
+    assert not failed and binary["encoding"] == "base64" and binary["bytes"] > 500
+
+
+def test_scan_compares_with_a_baseline_and_reports_a_gate(lab, monkeypatch):
+    baseline = "20261101T000000Z-80.json"
+    _stored(lab, baseline, grade="B", score=80, summary={"total": 0}, findings=[])
+    report = {"target": "localhost", "grade": "A", "score": 96, "summary": {"total": 1}, "refused": False,
+              "refusal": "", "modules": [],
+              "findings": [{"severity": "high", "module": "security_analysis", "title": "HSTS is missing"}]}
+
+    def start(payload):
+        _stored(lab, "20261128T120000Z-96.json", **report)
+        return {"id": "j1", "state": "running", "kind": "scan", "target": "localhost",
+                "preset": "quick", "active": False, "started": 1}
+
+    monkeypatch.setattr(lab, "start_scan", start)
+    monkeypatch.setattr(lab, "job", lambda job_id: {"id": job_id, "state": "done", "kind": "scan",
+                                                     "target": "localhost", "preset": "quick",
+                                                     "active": False, "started": 1, "report": report})
+    failed, result = rpc("websec_scan", {"target": "localhost", "baseline": baseline, "failOn": "high",
+                                         "timeoutSeconds": 5})
+    assert not failed, result
+    assert result["gate"] == {"failOn": "high", "passed": False, "count": 1,
+                              "findings": [{"severity": "high", "module": "security_analysis",
+                                            "title": "HSTS is missing"}]}
+    assert result["diff"]["grade"] == {"current": "A", "previous": "B"}
+    failed, refusal = rpc("websec_scan", {"target": "localhost", "failOn": "urgent"})
+    assert failed and refusal["code"] == "INVALID_ARGS"
+
+
+def test_bulk_csv_and_concurrency_reach_the_console(lab, monkeypatch):
+    sent = {}
+
+    def start(payload):
+        sent.update(payload)
+        return {"id": "b1", "state": "running", "kind": "bulk", "target": "", "preset": "quick",
+                "active": False, "started": 1}
+
+    monkeypatch.setattr(lab, "start_bulk", start)
+    monkeypatch.setattr(lab, "job", lambda job_id: {
+        "id": job_id, "state": "done", "kind": "bulk", "target": "", "preset": "quick", "active": False,
+        "started": 1, "results": {"count": 2, "targets": [
+            {"target": "a.test", "grade": "A", "score": 96, "summary": {"total": 1}, "error": ""},
+            {"target": "b.test", "grade": "", "score": 0, "summary": {}, "error": "outside the declared scope"}]}})
+    failed, result = rpc("websec_bulk", {"targets": ["a.test", "b.test"], "format": "csv", "concurrency": 2})
+    assert not failed, result
+    assert result["csv"].startswith("target,grade,score,findings,error")
+    assert '"b.test"' in result["csv"] and "outside the declared scope" in result["csv"]
+    assert sent == {"targets": ["a.test", "b.test"], "preset": "quick", "concurrency": 2}
+    failed, refusal = rpc("websec_bulk", {"targets": ["a.test"], "concurrency": 99})
+    assert failed and refusal["code"] in ("INVALID_ARGS", "WEBSEC_400")
+
+
+# ── setup, scope, apps and refusals ──────────────────────────────────────────
+
+def test_doctor_setup_and_plugins_answer_from_the_engine(lab):
+    failed, setup = rpc("websec_setup")
+    assert not failed and setup["storage"]
+    failed, doctor = rpc("websec_doctor")
+    assert not failed and {"python", "storage", "scope", "dns"} <= {item["check"] for item in doctor["checks"]}
+    failed, plugins = rpc("websec_plugins")
+    assert not failed and isinstance(plugins["loaded"], list) and plugins["errors"] == []
+
+
+def test_the_scope_is_readable_and_no_tool_can_change_it(lab):
+    path = Path(os.environ["OSLAB_SCOPE_FILE"])
+    before = path.read_bytes()
+    failed, scope = rpc("websec_scope")
+    assert not failed and scope["hosts"] == ["localhost"] and scope["valid"]
+    failed, refusal = rpc("websec_scope", {"hosts": ["example.com"]})
+    assert failed and refusal["code"] == "INVALID_ARGS"
+    listed = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]
+    assert [tool["name"] for tool in listed if "scope" in tool["name"] and tool["name"].startswith("websec_")] \
+        == ["websec_scope"]
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("name, keys", [
+    ("websec_app_workbench", {"status", "preferences", "history", "monitor", "stats"}),
+    ("websec_app_scan", {"status", "preferences", "presets", "modules"}),
+    ("websec_app_history", {"entries", "stats"}),
+    ("websec_app_monitor", {"monitor"}),
+    ("websec_app_setup", {"status", "doctor", "plugins", "scope"}),
+])
+def test_apps_return_what_their_pages_read(lab, name, keys):
+    failed, payload = rpc(name)
+    assert not failed, payload
+    assert keys <= set(payload)
+
+
+def test_the_reports_app_needs_a_target_or_a_stored_run(lab):
+    failed, refusal = rpc("websec_app_reports")
+    assert failed and refusal["code"] == "INVALID_ARGS"
+    _stored(lab, "20261128T120000Z-88.json")
+    failed, payload = rpc("websec_app_reports", {"target": "localhost"})
+    assert not failed and payload["reports"][0]["name"] == "20261128T120000Z-88.json"
+
+
+def test_an_unknown_baseline_is_refused_before_the_scan_starts(lab, monkeypatch):
+    started = []
+    monkeypatch.setattr(lab, "start_scan", lambda payload: started.append(payload))
+    failed, refusal = rpc("websec_scan", {"target": "localhost", "baseline": "20200101T000000Z-1.json"})
+    assert failed and refusal["code"] == "WEBSEC_404" and started == []
+
+
+def test_a_refused_scan_never_passes_a_gate():
+    gate = mcp_websec._gate({"refused": True, "findings": []}, "high")
+    assert gate["passed"] is False and gate["refused"] is True

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Web Sec bulk validation</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}code{font-size:11px;word-break:break-all}input,select,textarea{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);color:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--color-text-secondary,#5c5c56);padding:4px 2px}td{padding:4px 2px;border-top:1px solid var(--color-border-tertiary,#e6e4dc)}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
+<script>
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  if (out.csv) return "<h1>Bulk validation</h1><pre>" + k.esc(out.csv) + "</pre>";
+  var results = out.results || null;
+  var html = "<h1>Bulk validation " + (out.state ? k.chip(out.state, out.state === "done" ? "ok" : out.state === "error" ? "bad" : "warn") : "") + "</h1>";
+  if (!results) return html + k.empty("No bulk run yet: ask for one with websec_bulk.");
+  var rows = results.targets || [];
+  html += '<p class="muted">' + k.num(results.count || rows.length) + " target(s); bulk runs are passive and still scope-checked.</p>";
+  html += "<table><thead><tr><th>Target</th><th>Grade</th><th>Score</th><th>Findings</th><th>Note</th></tr></thead><tbody>";
+  html += rows.map(function (row) {
+    return "<tr><td>" + k.esc(row.target) + "</td><td>" + (row.grade ? k.gradeChip(row.grade) : "—")
+      + "</td><td>" + (row.grade ? k.num(row.score) : "—") + "</td><td>"
+      + (row.grade ? k.num((row.summary || {}).total || 0) : "—") + '</td><td class="muted">' + k.esc(row.error || "") + "</td></tr>";
+  }).join("");
+  return html + "</tbody></table>";
+});
+</script>
+</body>
+</html>

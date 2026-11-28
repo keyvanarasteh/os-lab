@@ -4,29 +4,68 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Web Sec review</title>
-<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}</style>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}code{font-size:11px;word-break:break-all}input,select,textarea{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);color:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--color-text-secondary,#5c5c56);padding:4px 2px}td{padding:4px 2px;border-top:1px solid var(--color-border-tertiary,#e6e4dc)}</style>
 </head>
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
 <!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
 <script>
-
-window.__oslabUi.onUpdate(function (s) {
-  var d = s.output || {};
-  var checks = d.checks || d.modules || d.plan || [];
-  if (!Array.isArray(checks) && d.checks) checks = d.checks;
-  if (!Array.isArray(checks)) checks = [];
-  var rows = checks.slice(0,40).map(function(c){
-    var id = c.id || c.name || "?";
-    var label = c.label || c.title || id;
-    var active = c.active || c.intrusive ? "intrusive" : "passive";
-    return "<div class=\"row\"><span>"+label+"</span><span class=\"chip\">"+active+"</span></div>";
-  }).join("") || "<p class=\"empty\">No checks listed.</p>";
-  document.getElementById("root").innerHTML = "<h1>Review</h1>"
-    + "<p class=\"muted\">Target <code>"+(d.target||d.normalized||"—")+"</code> · "+(d.next||"Show this plan, then call websec_scan.")+"</p>"
-    + "<h2>Checks</h2>"+rows;
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  if (!out.target) return k.empty("No plan yet: ask for websec_review with a target.");
+  var scope = out.scope || {};
+  var checks = Array.isArray(out.checks) ? out.checks : [];
+  var intrusive = Array.isArray(out.intrusive) ? out.intrusive : [];
+  var refused = scope.allowed === false;
+  var html = "<h1>Review " + k.chip(out.target, refused ? "bad" : "ok") + "</h1>";
+  html += refused
+    ? k.notice("The scope refuses this target: " + (scope.reason || "not in scope"), "bad")
+    : '<p class="muted">In scope: <code>' + k.esc(scope.rule || out.target) + "</code> · "
+      + k.num(out.runs || checks.filter(function (c) { return c.runs; }).length) + " check(s) · " + k.esc(out.url || "") + "</p>";
+  html += "<h2>Intrusive checks in this selection</h2>";
+  html += intrusive.length ? intrusive.map(function (id) {
+    var match = checks.filter(function (c) { return c.id === id; })[0] || { id: id };
+    return '<div class="row"><span>' + k.esc(match.label || id) + ' <code>' + k.esc(id) + "</code></span>"
+      + k.chip("intrusive", "warn") + "</div>";
+  }).join("") : k.empty("None: this plan is passive.");
+  html += "<h2>Every check (" + k.num(checks.length) + ")</h2>";
+  html += checks.length ? "<table><thead><tr><th>Check</th><th>Weight</th><th>Runs</th><th>Note</th></tr></thead><tbody>"
+    + checks.map(function (c) {
+        return "<tr><td>" + k.esc(c.label || c.id) + "</td><td>" + k.esc(c.weight || "")
+          + '</td><td>' + (c.runs === false ? "no" : "yes") + '</td><td class="muted">' + k.esc(c.note || "") + "</td></tr>";
+      }).join("") + "</tbody></table>" : k.empty("No check selected.");
+  html += '<p id="actions" style="margin-top:10px">' + (refused ? "" : '<button id="passive">Scan passively</button>')
+    + (!refused && intrusive.length ? ' <button class="primary" id="active">Run with intrusive checks…</button>' : "")
+    + '</p><div id="confirm"></div>'
+    + (out.next ? '<p class="muted">' + k.esc(out.next) + "</p>" : "");
+  setTimeout(function () {
+    // run exactly the checks this plan listed, not whatever the preset would add
+    var reviewed = checks.map(function (c) { return c.id; });
+    var request = { target: out.target, preset: out.preset, scheme: out.scheme, modules: reviewed, active: false };
+    var passive = document.getElementById("passive");
+    if (passive) passive.onclick = function () { k.callTool("websec_scan", request); };
+    var active = document.getElementById("active");
+    if (active) active.onclick = function () {
+      var names = intrusive.map(function (id) {
+        var match = checks.filter(function (c) { return c.id === id; })[0] || {};
+        return match.label || id;
+      });
+      document.getElementById("confirm").innerHTML = '<div class="notice warn"><strong>Confirm the active scan</strong>'
+        + "<p>These intrusive checks would run against <code>" + k.esc(out.target) + "</code>:</p><ul>"
+        + names.map(function (name) { return "<li>" + k.esc(name) + "</li>"; }).join("") + "</ul>"
+        + "<p>Only with written authorization for this host.</p>"
+        + '<p><button class="primary" id="do-active">Run ' + k.num(names.length) + " intrusive check(s)</button> "
+        + '<button id="cancel-active">Cancel</button></p></div>';
+      document.getElementById("cancel-active").onclick = function () { document.getElementById("confirm").innerHTML = ""; };
+      document.getElementById("do-active").onclick = function () {
+        k.callTool("websec_scan", Object.assign({}, request, { active: true, confirm: true }));
+      };
+    };
+  }, 0);
+  return html;
 });
-
 </script>
 </body>
 </html>

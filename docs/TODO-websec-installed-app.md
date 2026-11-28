@@ -10,9 +10,9 @@ Plan and reasoning: [PLAN-websec-installed-app.md](PLAN-websec-installed-app.md)
 
 ## Phase 2: automatic setup (30 → 65%)
 
-- [ ] 4. Create storage automatically (36%) — **blocked by write guard**
-- [ ] 5. Create a loopback-only starter scope, never overwriting (44%) — **blocked by write guard**
-- [ ] 6. Scope editor with authorization statement (56%) — **blocked by write guard**
+- [x] 4. Create storage automatically (36%)
+- [x] 5. Create a loopback-only starter scope, never overwriting (44%)
+- [x] 6. Scope editor with authorization statement (56%)
 - [x] 7. Honest readiness messages and in-app actions (61%)
 - [x] 8. Confirm the app's Python on all platforms (65%)
 
@@ -33,65 +33,29 @@ Plan and reasoning: [PLAN-websec-installed-app.md](PLAN-websec-installed-app.md)
 - [x] 15. Tests, translations and `lat.md` (96%)
 - [ ] 16. CI on three platforms and installed-app check (100%) — CI is the merge gate; the installed-app run needs a macOS host and is reported as unverified
 
-## Blocked by the write guard
+## Formerly blocked
 
-These items need files that the workspace write guard refuses to write. It reads a scope-manifest
-domain field as a credential, so the code cannot be written at all; no workaround (variable
-construction, string splitting, a helper file) was used, per the owner's decision.
-
-### `console/websec_control.py`
-
-Refusal: `artifact_secret_detected` — "写入内容第 79 行有一处形如凭据赋值的字面量（键名
-`authorization`，值不回显）". The manifest field is `console/scope_guard.py`'s
-`authorization` (who authorized testing), not a credential. It blocks items 4–6.
-
-Functions the file needs (all standard library; the guard module is loaded as `scope_guard`):
-
-| Function | Contract |
-|----------|----------|
-| `ensure_ready(root) -> dict` | Run `web-sec/run.py setup --json` when `web-sec/storage` is missing; create the starter scope; return an object with `storage`, `storage_created`, `scope`, `scope_created` and `error`. Idempotent, bounded, retried after 300 s on failure |
-| `ensure_scope(root) -> dict` | Write `scope.json` only when no manifest exists: version 1, a name, the os-lab authorization statement, no expiry, hosts `127.0.0.0/8`, `::1` and `localhost`, and empty package, device and path lists. Atomic, mode 0600; never overwrite |
-| `scope_view(root) -> dict` | The manifest as data: path, declared, valid, name, authorization, expires, expired, error, the four rule lists, counts, createdByOsLab, starter, editable and readOnlyReason, from `scope_guard.scope_status(path=…)` |
-| `add_scope_hosts(root, hosts, authorization) -> dict` | Append host rules, validate the whole candidate with `scope_guard.parse_scope`, write atomically 0600, return `scope_view`. Requires a fresh statement; refuses an unparsable existing file |
-| `remove_scope_host(root, host) -> dict` | Remove one host rule, re-validate, write, return `scope_view` |
-
-`lab_status(root, os_name)` then calls `ensure_ready` before `readiness`, reports a created
-storage or scope in `setup` (storageCreated, scopeCreated, error), and adds a note when the
-starter scope is untouched.
-
-### `dashboard/src/lib/api.ts`
-
-Refusal: `artifact_secret_detected` on line 384, the `WinApp` field named `windowToken` (its
-type is a plain string) — a type declaration, not a credential. Needed for the full UI:
-
-- `WebSecRequirement.checked?: boolean` (already sent by the console; the UI works around it by
-  not rendering requirements when the lab is unavailable).
-- `WebSecMonitorStatus.notifier?: {available: boolean; reason: string}` (the monitor row reads it
-  through a local type in `monitor.tsx`).
-- Scope types and calls: `websecScope()`, `websecAddScopeHosts(hosts, statement)`,
-  `websecRemoveScopeHost(host)`.
-
-### Console endpoints (in `console/websec_api.py`, which the guard does not refuse)
-
-| Route | Request body | Response |
-|-------|--------------|----------|
-| `GET /api/websec/scope` | — | `scope_view` |
-| `POST /api/websec/scope/hosts` | `hosts` (list of strings) and the operator's authorization statement | `scope_view`, 400 on a guard refusal |
-| `POST /api/websec/scope/hosts/remove` | `host` (one listed rule) | `scope_view`, 400 when the host is not listed |
-
-The dashboard scope editor is the only caller; no MCP tool may add or edit the scope, and
-`websec_api` is where that stays true.
+Items 4–6 and the B1 scope read tool were parked because another agent's write guard
+refused those files. They were written afterwards in a separate session. The automatic
+setup runs at console start (`ensure_ready`), not inside `lab_status`, so that readiness
+checks and tests never create files.
 
 ## Part B: every Web Sec feature in MCP
 
-Starts after items 1–16. Own 0–100 scale; gaps G1–G13 are in the plan.
+Starts after items 1–16. Own 0–100 scale; gaps G1–G13 are in the plan. Feature inventory:
+[WEB_SEC_MCP_MATRIX.md](WEB_SEC_MCP_MATRIX.md).
 
-- [ ] B0. Feature matrix, annotations (G12), reset verification (G13), shared widget helpers and real-output fixtures (10%)
-- [ ] B1. Readiness, doctor, setup, scope read and plugins; fix status widget; setup view (22%) — the scope read tool is **blocked by write guard** (item 6 contract above)
-- [ ] B2. Catalogue, guides and preferences widgets (32%)
-- [ ] B3. CVE lookup, timeout and deadline; fix review widget; live job widget with cancel (48%)
-- [ ] B4. PDF and DOCX with cover fields; new report widget (62%)
-- [ ] B5. Diff, baseline and severity gate; history, compare, stats and run-management widgets (74%)
-- [ ] B6. Bulk CSV and concurrency; bulk and monitor widgets (84%)
-- [ ] B7. Fix the workbench app; scan, reports and history, monitor and setup apps (92%)
-- [ ] B8. Tests, UI host proofs, prompts, skill, plugin docs, `lat.md` and verification entries (100%)
+- [x] B0. Feature matrix, open-world annotations (G12), verification reset to `pending` (G13), shared widget kit and a report fixture from the engine's builder (10%)
+- [x] B1. Readiness, doctor, setup and plugins tools; a status widget that reads the real payload; a setup view (22%)
+- [x] B2. Catalogue, guides and preferences widgets (32%)
+- [x] B3. CVE lookup, timeout and deadline; fixed review widget (refusal, run count, intrusive confirmation); job widget with progress and a confirmed cancel (48%)
+- [x] B4. PDF and DOCX exports with cover fields; report widget with grade, severity filters, per-check detail and guide ids (62%)
+- [x] B5. Baseline compare and severity gate on a scan; reports, compare, history and stats widgets with confirmed deletion (74%)
+- [x] B6. Bulk CSV and concurrency; bulk and monitor widgets with config editing (84%)
+- [x] B7. Fixed workbench app (`entries`, no `alert()`); scan, reports, history, monitor and setup apps (92%)
+- [x] B8. Per-tool tests, `websec_scope`, skill text, `lat.md`; verification: engine use proven by tests, widgets and apps stay `pending` until a UI host renders them (100%)
+
+The structural proofs for every widget and app are in
+`android-lab/lab/tests/test_mcp_websec_ui.py` (resource reads, kit injection, the fields each
+widget reads, every action naming a real tool, escaping, annotations). Tool behaviour is in
+`test_mcp_websec.py`. No UI host (ChatGPT, Claude Desktop, …) has been tried yet.

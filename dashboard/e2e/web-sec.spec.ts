@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { WebSecCompare, WebSecGuides, WebSecJob, WebSecModule, WebSecMonitorConfig, WebSecMonitorStatus, WebSecPreferences, WebSecReport, WebSecStatus } from "../src/lib/api";
+import type { WebSecCompare, WebSecGuides, WebSecJob, WebSecModule, WebSecMonitorConfig, WebSecMonitorStatus, WebSecPreferences, WebSecReport, WebSecScope, WebSecStatus } from "../src/lib/api";
 
 const status: WebSecStatus = {
   state: "ready",
@@ -74,11 +74,18 @@ const job = (state: WebSecJob["state"], extra: Partial<WebSecJob> = {}): WebSecJ
   id: "scan-1", state, target: "example.test", preset: "standard", active: true, started: 1, ...extra
 });
 
+const starterScope: WebSecScope = {
+  path: "/tmp/oslab/scope.json", declared: true, valid: true, name: "This computer only", authorization: "Created by os-lab",
+  expires: null, expired: false, error: "", hosts: ["127.0.0.0/8", "::1", "localhost"], packages: [], devices: [], paths: [],
+  createdByOsLab: true, starter: true, editable: true, readOnlyReason: ""
+};
+
 /** Status, catalogue, empty history and reports, saved choices (GET + POST) and guides. */
 async function mockStatus(page: Page, value: WebSecStatus, saved: WebSecPreferences = defaults) {
   const posted: WebSecPreferences[] = [];
   await page.route("**/api/websec/status", (route) => route.fulfill({ json: value }));
   await page.route("**/api/websec/modules", (route) => route.fulfill({ json: { modules } }));
+  await page.route("**/api/websec/scope", (route) => route.fulfill({ json: starterScope }));
   await page.route("**/api/websec/history*", (route) => route.fulfill({ json: { entries: [] } }));
   await page.route("**/api/websec/reports*", (route) => route.fulfill({ json: { reports: [] } }));
   await page.route("**/api/websec/guides", (route) => route.fulfill({ json: guides }));
@@ -532,6 +539,7 @@ test("every workbench ability is still listed and each row opens", async ({ page
     ["History", "No scans yet."],
     ["Catalogue", "Nmap Zero Day Scan"],
     ["Guides", "Scope and authorization"],
+    ["Scope", "Hosts to add"],
     ["Environment", "History keeps 50 runs and 20 reports per target."]
   ];
   const titles = await page.getByRole("main").locator("details[id^='websec-'] > summary span.font-medium").allTextContents();
@@ -745,4 +753,24 @@ test("the sidebar links straight to the workbench rows", async ({ page }) => {
   await expect(page.locator("#websec-monitor")).toHaveAttribute("open", "");
   await nav.getByRole("button", { name: "Guides" }).click();
   await expect(page.locator("#websec-guides")).toHaveAttribute("open", "");
+});
+
+test("adding a host to the scope needs an authorization statement", async ({ page }) => {
+  await mockStatus(page, status);
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/websec/scope/hosts", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...starterScope, starter: false, hosts: [...starterScope.hosts, "app.test"] } });
+  });
+  await page.goto("/web-sec/");
+  await openRow(page, "Scope");
+  const row = page.locator("#websec-scope");
+  await expect(row.getByText("os-lab created this scope. It covers only this computer.")).toBeVisible();
+  const add = row.getByRole("button", { name: "Add to the scope" });
+  await row.getByRole("textbox", { name: "Hosts to add" }).fill("app.test");
+  await expect(add).toBeDisabled();
+  await row.getByRole("textbox", { name: "Who authorized testing these hosts?" }).fill("I own this host and may test it");
+  await add.click();
+  await expect(row.getByText("app.test", { exact: true })).toBeVisible();
+  expect(sent).toEqual([{ hosts: ["app.test"], statement: "I own this host and may test it" }]);
 });

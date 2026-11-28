@@ -20,11 +20,13 @@ import {
 import { AppShell } from "../../shell/app-shell";
 import { Badge, CopyButton, Empty, IconButton, Modal, PageHead, Section } from "../../components/ui";
 import { CareList, CareRow } from "../cleanup/care-sections";
+import { ScopePanel } from "./scope";
 import {
   api,
   hostStore,
   type WebSecBulkJob,
   type WebSecCompare,
+  type WebSecScope,
   type WebSecFinding,
   type WebSecGuides,
   type WebSecHistoryEntry,
@@ -208,6 +210,16 @@ export default function WebSecLabPage() {
   const ready = status?.state === "ready";
   const scopeNote = status?.notes.find((note) => note.startsWith("Scope")) ?? "";
   const reportTarget = (report?.target || job?.target || target).trim();
+
+  const [scope, setScope] = useState<WebSecScope | null>(null);
+  const [scopeError, setScopeError] = useState("");
+  useEffect(() => {
+    api.websecScope().then(setScope).catch((reason) => setScopeError(errorText(reason)));
+  }, []);
+  const scopeChanged = (next: WebSecScope) => {
+    setScope(next);
+    checkAgain();
+  };
 
   // The sidebar badge reads /api/host; ask it again when readiness changes (setup, new scope).
   useEffect(() => {
@@ -1249,6 +1261,19 @@ export default function WebSecLabPage() {
                 ))}
               </div>
             ) : null}
+          </CareRow>
+
+          <CareRow
+            id="websec-scope"
+            title="Scope"
+            attention={!!scope?.error}
+            summary={!scope
+              ? <span>{scopeError ? "unavailable" : "…"}</span>
+              : !scope.declared || !scope.valid
+                ? <span>not usable</span>
+                : <><span dir="ltr" className="tabular-nums">{scope.hosts.length}</span> <span>allowed hosts</span></>}
+          >
+            <ScopePanel scope={scope} error={scopeError} onChange={scopeChanged} />
           </CareRow>
 
           <CareRow

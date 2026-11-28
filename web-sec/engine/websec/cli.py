@@ -223,7 +223,7 @@ def setup(as_json: bool = False) -> int:
         _print(f"setup failed: {exc}")
         return 1
     payload = {"storage": storage, "scope": describe(),
-               "next": "declare a scope, then: ./labctl websec scan example.test --preset quick"}
+               "next": "scan a host that the declared scope lists"}
     if as_json:
         _print(json.dumps(payload, indent=2))
         return 0

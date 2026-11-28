@@ -3491,5 +3491,20 @@
   "Target window": "Fenêtre cible",
   "The cookie file must be a JSON array.": "Le fichier de cookies doit être un tableau JSON.",
   "The Web Sec Lab cannot run on this computer": "Le Web Sec Lab ne peut pas s'exécuter sur cet ordinateur",
-  "Alerts stay in the dashboard on this system.": "Sur ce système, les alertes restent dans le tableau de bord."
+  "Alerts stay in the dashboard on this system.": "Sur ce système, les alertes restent dans le tableau de bord.",
+  "Scope": "Périmètre",
+  "not usable": "inutilisable",
+  "allowed hosts": "hôtes autorisés",
+  "The scope could not be loaded.": "Impossible de charger le périmètre.",
+  "Loading the scope…": "Chargement du périmètre…",
+  "os-lab created this scope. It covers only this computer.": "os-lab a créé ce périmètre. Il ne couvre que cet ordinateur.",
+  "Scope file": "Fichier de périmètre",
+  "expires": "expire le",
+  "Allowed hosts": "Hôtes autorisés",
+  "Confirm removal": "Confirmer le retrait",
+  "No host is listed.": "Aucun hôte n'est listé.",
+  "Hosts to add": "Hôtes à ajouter",
+  "Who authorized testing these hosts?": "Qui a autorisé le test de ces hôtes ?",
+  "Add only hosts you own or have written permission to test.": "N'ajoutez que des hôtes qui vous appartiennent ou que vous êtes autorisé par écrit à tester.",
+  "Add to the scope": "Ajouter au périmètre"
 }

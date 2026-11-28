@@ -87,6 +87,16 @@ falls back to defaults with a `configError`. Intrusive mode is deliberately not 
 preference. [[web-sec/engine/websec/guides.py]] holds the guides as data, each naming
 the checks it explains; a test keeps every catalogue check in exactly one guide.
 
+[[console/websec_control.py#ensure_ready]] runs once when the console starts: it
+creates missing storage and, when no manifest exists, a starter scope limited to this
+computer ([[console/websec_control.py#ensure_scope]]). It never overwrites a file and
+leaves a manifest named by `OSLAB_SCOPE_FILE` to the operator. The workbench Scope row
+([[dashboard/src/views/web-sec/scope.tsx]]) lists the allowed hosts and is the only
+editor: [[console/websec_control.py#add_scope_hosts]] requires a statement of who
+authorized testing, validates the whole manifest with the scope guard and replaces it
+atomically with mode 0600. MCP can only read it (`websec_scope`). Tests:
+[[android-lab/lab/tests/test_websec_scope.py]].
+
 [[console/websec_control.py#lab_status]] reports Python, storage and scope
 separately, so the dashboard can say what is missing, and
 [[console/websec_control.py#build_plan]] produces the typed `status|doctor|setup`
@@ -139,13 +149,23 @@ workbench shows a banner (linked to Compare runs) and a Monitor row; MCP has
 
 [[console/mcp_websec.py]] adds the Web Sec Lab to the os-lab MCP server on the same console API, engine and scope guard as the workbench.
 
-Read-only tools cover status, the catalogue (with each check's guide), guides,
-preferences, history, reports, one rendered report, compare and job state.
+Read-only tools cover status, doctor, plugins, the scope, the catalogue (with each check's guide),
+guides, preferences, history, reports, one rendered report, compare and job state.
 `websec_review` is the plan and sends nothing to the target. `websec_scan` runs a
 scope-checked scan as a job; `active: true` also needs `confirm: true`, the
 workbench's confirmation dialog. `websec_bulk` is passive only. Tools take host
 names and report names, never paths, URLs or commands, and are refused inside
 `macos_task`. Tests: [[android-lab/lab/tests/test_mcp_websec.py]].
+
+Results a person has to act on link a UI resource: widgets for status, setup,
+catalogue, guides, preferences, review, job, report, reports, compare, history,
+stats, bulk and monitor, and apps for the workbench, scan, reports, history,
+monitor and setup. They share one kit that escapes everything a scan reports
+([[console/mcp_widgets/websec/_kit.js]]), and [[console/mcp_ui.py]] injects it and
+the host bridge. [[android-lab/lab/tests/test_mcp_websec_ui.py]] proves each
+resource reads, every action names a real tool, and each widget reads the fields
+its tool sends; [[docs/WEB_SEC_MCP_MATRIX.md]] maps every ability to its tool, UI
+and test. No UI host has been tried yet.
 
 ## Dashboard
 

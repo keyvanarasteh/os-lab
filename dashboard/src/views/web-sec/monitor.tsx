@@ -72,7 +72,7 @@ export function MonitorPanel({ monitor, error, reload, currentTarget }: {
   const invalid = targets.filter((target) => !TARGET_PATTERN.test(target));
   const set = <K extends keyof WebSecMonitorConfig>(key: K, value: WebSecMonitorConfig[K]) => setDraft({ ...draft, [key]: value });
   // An older console does not report a notifier; only a reported absence is shown.
-  const notifier = (monitor as WebSecMonitorStatus & { notifier?: { available: boolean; reason: string } }).notifier;
+  const notifier = monitor.notifier;
 
   const save = async () => {
     setBusy(true);

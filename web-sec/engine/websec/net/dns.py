@@ -225,9 +225,13 @@ def _windows_servers() -> List[str]:
     servers: List[str] = []
     for line in (completed.stdout or "").splitlines():
         try:
-            server = str(ipaddress.ip_address(line.strip()))
+            address = ipaddress.ip_address(line.strip())
         except ValueError:
             continue
+        # Windows lists fec0:0:0:ffff::1-3 on adapters with no IPv6 resolver; nothing answers there.
+        if address.version == 6 and address.is_site_local:
+            continue
+        server = str(address)
         if server not in servers:
             servers.append(server)
     return servers

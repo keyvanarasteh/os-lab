@@ -3491,5 +3491,20 @@
   "Target window": "Finestra di destinazione",
   "The cookie file must be a JSON array.": "Il file dei cookie deve essere un array JSON.",
   "The Web Sec Lab cannot run on this computer": "Web Sec Lab non può essere eseguito su questo computer",
-  "Alerts stay in the dashboard on this system.": "Su questo sistema gli avvisi restano nel pannello."
+  "Alerts stay in the dashboard on this system.": "Su questo sistema gli avvisi restano nel pannello.",
+  "Scope": "Ambito",
+  "not usable": "non utilizzabile",
+  "allowed hosts": "host consentiti",
+  "The scope could not be loaded.": "Impossibile caricare l'ambito.",
+  "Loading the scope…": "Caricamento dell'ambito…",
+  "os-lab created this scope. It covers only this computer.": "os-lab ha creato questo ambito. Copre solo questo computer.",
+  "Scope file": "File dell'ambito",
+  "expires": "scade",
+  "Allowed hosts": "Host consentiti",
+  "Confirm removal": "Conferma rimozione",
+  "No host is listed.": "Nessun host elencato.",
+  "Hosts to add": "Host da aggiungere",
+  "Who authorized testing these hosts?": "Chi ha autorizzato il test di questi host?",
+  "Add only hosts you own or have written permission to test.": "Aggiungi solo host tuoi o per i quali hai un permesso scritto.",
+  "Add to the scope": "Aggiungi all'ambito"
 }

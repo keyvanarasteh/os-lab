@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Web Sec setup</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}code{font-size:11px;word-break:break-all}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
+<script>
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  var checks = Array.isArray(out.checks) ? out.checks : null;
+  var plugins = out.loaded || out.errors ? out : null;
+  var setup = out.storage ? out : null;
+  var declared = typeof out.declared === "boolean" ? out : null;
+  if (declared) {
+    return "<h1>Test scope</h1>" + (declared.error ? k.notice(declared.error, "warn") : "")
+      + '<p class="muted">' + k.esc(declared.name || "No scope is declared.") + " · expires " + k.esc(declared.expires || "never")
+      + "<br/><code>" + k.esc(declared.path) + "</code></p>"
+      + ["hosts", "packages", "devices", "paths"].map(function (key) {
+          var list = declared[key] || [];
+          return "<h2>" + key + "</h2>" + (list.length ? "<ul>" + list.map(function (item) { return "<li><code>" + k.esc(item) + "</code></li>"; }).join("") + "</ul>" : k.empty("None."));
+        }).join("")
+      + (declared.authorization ? '<p class="muted">' + k.esc(declared.authorization) + "</p>" : "")
+      + '<p class="muted">Only a person can change the scope, in the dashboard.</p>';
+  }
+  if (!checks && !plugins && !setup) return k.empty("Waiting for a doctor, setup or plugin report…");
+  var html = "<h1>Setup and checks</h1>";
+  if (checks) {
+    var failed = checks.filter(function (c) { return c.required && !c.ok; }).length;
+    html += '<p class="muted">' + (failed ? failed + " required check(s) failed." : "Every required check passed.")
+      + " Optional checks only warn.</p><h2>Checks</h2>";
+    html += checks.map(function (c) {
+      var tone = c.ok ? "ok" : c.required ? "bad" : "warn";
+      var text = c.ok ? "ok" : c.required ? "failed" : "warn";
+      return '<div class="row"><span>' + k.esc(c.check) + '<div class="muted">' + k.esc(c.detail) + "</div></span>"
+        + k.chip(text, tone) + "</div>";
+    }).join("");
+  }
+  if (setup) {
+    html += "<h2>Storage</h2><p><code>" + k.esc(setup.storage || "—") + "</code></p>";
+    var scope = setup.scope || {};
+    html += "<h2>Scope</h2>" + (scope.manifest || scope.guard
+      ? '<p class="muted">Manifest <code>' + k.esc(scope.manifest || "—") + "</code>"
+        + (scope.guard ? '<br/>Guard <code>' + k.esc(scope.guard) + "</code>" : "") + "</p>"
+      : k.empty("No scope report in this result."));
+    if (setup.next) html += '<p class="muted">' + k.esc(setup.next) + "</p>";
+    html += '<p class="muted">Setup creates private folders only; it downloads nothing.</p>';
+  }
+  if (plugins) {
+    var loaded = Array.isArray(plugins.loaded) ? plugins.loaded : [];
+    var errors = Array.isArray(plugins.errors) ? plugins.errors : [];
+    html += '<h2>Plugins</h2><p class="muted">' + loaded.length + " loaded, " + errors.length + " with errors.</p>";
+    html += errors.length
+      ? errors.map(function (e) {
+          return '<div class="notice bad">' + k.esc(e.name || e.plugin || e.id || "plugin") + ": "
+            + k.esc(e.error || e.reason || JSON.stringify(e)) + "</div>";
+        }).join("")
+      : k.empty("Every plugin loaded cleanly.");
+  }
+  return html;
+});
+</script>
+</body>
+</html>

@@ -4,22 +4,90 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Web Sec report</title>
-<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}</style>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}code{font-size:11px;word-break:break-all}input,select,textarea{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);color:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--color-text-secondary,#5c5c56);padding:4px 2px}td{padding:4px 2px;border-top:1px solid var(--color-border-tertiary,#e6e4dc)}</style>
 </head>
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
 <!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
 <script>
-
-window.__oslabUi.onUpdate(function (s) {
-  var d = s.output || {};
-  var content = d.content || "";
-  if (typeof content !== "string") content = JSON.stringify(content,null,2);
-  document.getElementById("root").innerHTML = "<h1>Report</h1>"
-    + "<p class=\"muted\">"+(d.name||"—")+" · "+(d.format||"markdown")+(d.truncated?" (truncated)":"")+"</p>"
-    + "<pre>"+content.replace(/</g,"&lt;").slice(0,12000)+"</pre>";
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  if (!out.name) return k.empty("No report selected.");
+  var doc = out.document || null;
+  var binary = out.encoding === "base64";
+  var html = "<h1>Report</h1><p class=\"muted\">" + k.esc(out.name) + " · " + k.esc(out.format || "")
+    + (out.truncated ? " · truncated" : "") + "</p>";
+  if (binary) {
+    html += '<p class="muted">' + k.num(out.bytes) + " bytes, base64 in this result.</p>"
+      + '<p><button class="primary" id="save-binary">Download ' + k.esc(String(out.format).toUpperCase()) + "</button></p>";
+    setTimeout(function () {
+      var button = document.getElementById("save-binary");
+      if (!button) return;
+      button.onclick = function () {
+        try {
+          var raw = atob(out.content || "");
+          var bytes = new Uint8Array(raw.length);
+          for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+          var mime = out.format === "pdf" ? "application/pdf"
+            : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+          var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+          var link = document.createElement("a");
+          link.href = url;
+          link.download = ((doc && doc.target) || "report") + "." + out.format;
+          link.click();
+          URL.revokeObjectURL(url);
+        } catch (err) {
+          document.getElementById("root").insertAdjacentHTML("beforeend", k.notice("The download failed: " + err.message, "bad"));
+        }
+      };
+    }, 0);
+    return html;
+  }
+  if (!doc) return html + "<pre>" + k.esc(String(out.content || "").slice(0, 20000)) + "</pre>";
+  var guides = {};
+  (doc.modules || []).forEach(function (m) { if (m.guide) guides[m.id] = m.guide; });
+  html += '<div class="card"><div class="muted">' + k.esc(doc.target || "") + " · " + k.esc(doc.preset || "")
+    + (doc.active ? " · intrusive allowed" : " · passive") + " · " + k.esc(doc.started_at || "") + "</div>"
+    + '<div style="font-size:24px;margin:4px 0">' + k.gradeChip(doc.grade) + ' <span class="muted">' + k.num(doc.score) + "/100</span></div>"
+    + "<div>" + k.severityList(doc.summary) + "</div>"
+    + (doc.refused ? k.notice("The scope refused this scan: " + (doc.refusal || ""), "warn") : "")
+    + (doc.cover && (doc.cover.client || doc.cover.title) ? '<p class="muted">'
+        + k.esc([doc.cover.client, doc.cover.title, doc.cover.author].filter(Boolean).join(" · ")) + "</p>" : "")
+    + "</div>";
+  html += '<div id="filters" style="margin:8px 0"></div><div id="findings"></div>';
+  html += "<h2>Checks</h2><table><thead><tr><th>Check</th><th>Status</th><th>Findings</th><th>Time</th><th>Guide</th></tr></thead><tbody>"
+    + (doc.modules || []).map(function (m) {
+        return "<tr><td>" + k.esc(m.label || m.id) + "</td><td>" + k.esc(m.status || "") + "</td><td>" + k.num(m.findings || 0)
+          + '</td><td class="muted">' + k.num(m.duration_ms || 0) + ' ms</td><td class="muted">' + k.esc(m.guide || "") + "</td></tr>";
+      }).join("") + "</tbody></table>";
+  if (doc.omittedFindings) html += '<p class="muted">' + k.num(doc.omittedFindings) + " more finding(s) are in the full report.</p>";
+  setTimeout(function () {
+    var filterBar = document.getElementById("filters");
+    var target = document.getElementById("findings");
+    function draw(severity) {
+      var findings = (doc.findings || []).filter(function (f) { return severity === "all" || f.severity === severity; });
+      target.innerHTML = findings.length ? findings.map(function (f) {
+        return '<details class="card" style="margin:6px 0"><summary>' + k.chip(f.severity, k.severityTone(f.severity))
+          + " " + k.esc(f.title) + ' <code>' + k.esc(f.module) + "</code></summary>"
+          + (f.detail ? '<p class="muted">' + k.esc(f.detail) + "</p>" : "")
+          + (f.remediation ? "<p><strong>Fix</strong> " + k.esc(f.remediation) + "</p>" : "")
+          + (f.cwe ? '<p class="muted">' + k.esc(f.cwe + (f.owasp ? " · OWASP " + f.owasp : "")) + "</p>" : "")
+          + (guides[f.module] ? '<p class="muted">Guide: ' + k.esc(guides[f.module]) + "</p>" : "")
+          + "</details>";
+      }).join("") : k.empty("No findings at this severity.");
+    }
+    filterBar.innerHTML = ["all"].concat(k.SEVERITIES).map(function (sev) {
+      return '<button data-sev="' + sev + '">' + sev + "</button> ";
+    }).join("");
+    filterBar.querySelectorAll("button[data-sev]").forEach(function (button) {
+      button.onclick = function () { draw(button.dataset.sev); };
+    });
+    draw("all");
+  }, 0);
+  return html;
 });
-
 </script>
 </body>
 </html>

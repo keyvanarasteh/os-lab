@@ -19,6 +19,8 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import scope_guard
+import websec_control
 from websec_control import lab_status
 
 TARGET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$", re.ASCII)
@@ -26,6 +28,8 @@ MODULE_ID = re.compile(r"^[a-z][a-z0-9_]{0,47}$", re.ASCII)
 REPORT_NAME = re.compile(r"^[0-9A-Za-z._-]{1,120}\.json$", re.ASCII)
 FORMATS = {"json", "sarif", "markdown", "md", "text", "html"}
 BINARY_FORMATS = {"pdf", "docx"}
+COVER_KEYS = ("client", "author", "title")
+MAX_CONCURRENCY = 8
 PRESETS = {"quick", "standard", "full"}
 PAYLOAD_KEYS = {"target", "preset", "modules", "active", "cveLookup", "scheme", "timeout", "deadline"}
 MAX_MODULES = 40
@@ -221,14 +225,41 @@ class WebSecAPI:
         self._status_cache = (now, payload)
         return payload
 
+    # ── the declared scope: read by anyone local, changed only by a person ──
+    # The editing routes serve the dashboard. No MCP tool calls them.
+
     def scope(self) -> dict:
-        return self.status()
+        return websec_control.scope_view(self.root)
+
+    def edit_scope(self, action: str, data: dict) -> dict:
+        allowed = {"hosts", "statement"} if action == "add" else {"host"}
+        if not isinstance(data, dict) or set(data) - allowed:
+            raise WebSecError(400, "Unknown field(s) in the scope request")
+        try:
+            if action == "add":
+                view = websec_control.add_scope_hosts(self.root, data.get("hosts"), data.get("statement"))
+            else:
+                view = websec_control.remove_scope_host(self.root, data.get("host"))
+        except scope_guard.ScopeManifestError as exc:
+            raise WebSecError(400, str(exc)) from None
+        except (OSError, ValueError) as exc:
+            raise WebSecError(500, f"The scope could not be saved: {exc}") from None
+        self._status_cache = (0.0, {})
+        return view
 
     def modules(self) -> dict:
         return self._json(["modules", "--json"], timeout=20)
 
     def plugins(self) -> dict:
         return self._json(["plugins", "--json"], timeout=20)
+
+    def doctor(self) -> dict:
+        """Required and optional checks; the engine exits 1 when a required one fails, which is an answer."""
+        return self._engine(["doctor", "--json"], ok=(0, 1))
+
+    def setup(self) -> dict:
+        """Create the private storage tree. No downloads, no target, idempotent."""
+        return self._json(["setup", "--json"], timeout=60)
 
     # ── scans ────────────────────────────────────────────────────────────────
 
@@ -451,7 +482,7 @@ class WebSecAPI:
 
     def _validate_bulk(self, payload: dict) -> dict:
         """A bulk run is a bounded list of the same typed targets, passive only."""
-        unknown = set(payload) - {"targets", "preset"}
+        unknown = set(payload) - {"targets", "preset", "concurrency"}
         if unknown:
             raise WebSecError(400, "Unknown field(s): " + ", ".join(sorted(unknown)))
         targets = payload.get("targets")
@@ -459,6 +490,9 @@ class WebSecAPI:
             raise WebSecError(400, "targets must be a non-empty list")
         if len(targets) > MAX_BULK:
             raise WebSecError(400, f"at most {MAX_BULK} targets per bulk run")
+        concurrency = payload.get("concurrency", 4)
+        if not isinstance(concurrency, int) or isinstance(concurrency, bool) or not 1 <= concurrency <= MAX_CONCURRENCY:
+            raise WebSecError(400, f"concurrency must be between 1 and {MAX_CONCURRENCY}")
         cleaned: List[str] = []
         for target in targets:
             if not isinstance(target, str) or not TARGET.match(target.strip()):
@@ -469,7 +503,7 @@ class WebSecAPI:
         preset = payload.get("preset", "quick")
         if preset not in PRESETS:
             raise WebSecError(400, "preset must be quick, standard or full")
-        return {"targets": cleaned, "preset": preset}
+        return {"targets": cleaned, "preset": preset, "concurrency": concurrency}
 
     def start_bulk(self, payload: dict) -> dict:
         """Run the engine ``bulk`` command as one child; per-target refusals stay per-target.
@@ -496,7 +530,8 @@ class WebSecAPI:
             targets_path.write_text("\n".join(options["targets"]) + "\n", encoding="utf-8")
             os.chmod(targets_path, 0o600)
             args = [self.python, str(self.runner), "bulk", str(targets_path),
-                    "--preset", options["preset"], "--json"]
+                    "--preset", options["preset"], "--concurrency", str(options["concurrency"]),
+                    "--json"]
             with open(stdout_path, "wb") as stdout, open(stderr_path, "wb") as stderr:
                 try:
                     process = subprocess.Popen(args, cwd=self.root, stdout=stdout, stderr=stderr,
@@ -528,14 +563,15 @@ class WebSecAPI:
             raise WebSecError(400, "Invalid target")
         return self._json(["report", "--target", target, "--list", "--json"], timeout=20)
 
-    def report(self, target: str, name: str, fmt: str = "json") -> str:
+    def report(self, target: str, name: str, fmt: str = "json", cover: Optional[dict] = None) -> str:
         if not isinstance(target, str) or not TARGET.match(target):
             raise WebSecError(400, "Invalid target")
         if not isinstance(name, str) or not REPORT_NAME.match(name):
             raise WebSecError(400, "Invalid report name")
         if fmt not in FORMATS:
             raise WebSecError(400, "format must be json, sarif, markdown, text or html")
-        result = self._run(["report", "--target", target, "--name", name, "--format", fmt], timeout=20)
+        args = ["report", "--target", target, "--name", name, "--format", fmt, *self._cover_args(cover)]
+        result = self._run(args, timeout=20)
         if result.returncode != 0:
             message = (result.stderr or result.stdout or "the report could not be rendered").strip()
             raise WebSecError(404, message.splitlines()[-1][:500])
@@ -672,7 +708,22 @@ class WebSecAPI:
         self.monitor.tick_once()
         return {"queued": False, "lastTick": self.monitor.last}
 
-    def binary_report(self, target: str, name: str, fmt: str) -> str:
+    @staticmethod
+    def _cover_args(cover: Optional[dict]) -> List[str]:
+        if cover is not None and not isinstance(cover, dict):
+            raise WebSecError(400, "cover takes client, author and title as strings")
+        args: List[str] = []
+        for key, value in (cover or {}).items():
+            if key not in COVER_KEYS or not isinstance(value, str):
+                raise WebSecError(400, "cover takes client, author and title as strings")
+            text = " ".join(value.split())
+            if len(text) > 120 or any(ord(character) < 32 for character in text):
+                raise WebSecError(400, "each cover field is one line of at most 120 characters")
+            if text:
+                args.append(f"--{key}={text}")  # one argument, so a leading dash stays text
+        return args
+
+    def binary_report(self, target: str, name: str, fmt: str, cover: Optional[dict] = None) -> str:
         """A stored report as PDF or DOCX, base64 for the JSON response; the temp file is removed."""
         if not isinstance(target, str) or not TARGET.match(target):
             raise WebSecError(400, "Invalid target")
@@ -684,8 +735,8 @@ class WebSecAPI:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         out = folder / f"{uuid.uuid4().hex}.{fmt}"
         try:
-            result = self._run(["report", "--target", target, "--name", name, "--format", fmt, "--out", str(out)],
-                               timeout=30)
+            result = self._run(["report", "--target", target, "--name", name, "--format", fmt, "--out", str(out),
+                                *self._cover_args(cover)], timeout=30)
             if result.returncode != 0 or not out.is_file():
                 message = (result.stderr or result.stdout or "the export failed").strip()
                 raise WebSecError(404, message.splitlines()[-1][:500])
@@ -746,6 +797,10 @@ class WebSecAPI:
         raise WebSecError(404, f"Unknown Web Sec Lab route: {path}")
 
     def post(self, path: str, data: dict) -> dict:
+        if path == "/api/websec/scope/hosts":
+            return self.edit_scope("add", data)
+        if path == "/api/websec/scope/hosts/remove":
+            return self.edit_scope("remove", data)
         if path == "/api/websec/scans":
             return self.start_scan(data)
         if path == "/api/websec/bulk":
