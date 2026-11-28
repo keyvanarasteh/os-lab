@@ -2,10 +2,8 @@
 
 System maintenance that needs root or admin — apt's package cache, a journald
 vacuum, ``apt-get autoremove``, a Spotlight index rebuild, DISM's component
-store cleanup — is deliberately **not** a plan → clean path item: an elevated
-``rm`` would bypass the Trash rules (rule 3) and the ownership guard, which is
-exactly the bug class the lab refuses. Instead the cleaning happens inside the
-tool itself, behind the same pattern as the CLN-08 container actions: fixed argv
+store cleanup — happens inside the tool itself rather than through an elevated
+``rm``, behind the same pattern as the CLN-08 container actions: fixed argv
 from a validated allowlist (mirrored by
 ``cleanup-lab/catalog/actions/privileged.json``), a fingerprinted preview, a
 single-use confirmation id, a fresh candidate check and an audited run. The
@@ -13,6 +11,11 @@ page sends an action id and a preview id — never a command string and never a
 path. No password is stored or asked by the engine: elevation uses the
 desktop's own mechanism (polkit ``pkexec``, ``sudo -n``, the ``osascript``
 administrator dialog, or the UAC prompt through ``ShellExecuteExW``).
+
+The one elevated removal is :func:`admin_delete`, for plan items the user opted
+into and confirmed. It is permanent (root has no Trash), and it accepts only the
+entry ids and path shapes in :data:`ADMIN_DELETE`: that table lives in code, so a
+catalog overlay cannot widen what root removes.
 
 ``disk_access`` ports the read-only macOS Full Disk Access check: it tries to
 list TCC-protected folders in the user's Library and reports what it can prove,
@@ -24,6 +27,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
+import re
 import shlex
 import shutil
 import subprocess
@@ -190,6 +195,81 @@ def _parse_autoremove(text):
     return sorted(set(names))
 
 
+def _applescript_string(text):
+    """An AppleScript string literal: double quotes only, with ``\\`` and ``"`` escaped."""
+    return '"{0}"'.format(text.replace("\\", "\\\\").replace('"', '\\"'))
+
+
+#: What root may remove, per platform and catalog id. ``child`` allows a direct child
+#: of one of the folders and removes it; ``contents`` allows exactly a folder matching
+#: one of the patterns and empties it, keeping the folder and its permissions.
+ADMIN_DELETE = {
+    "macos": {
+        "system.shared-temp": ("child", ("/private/tmp",)),
+        "system.crash-reports-system": ("contents", (r"/Library/Logs/DiagnosticReports",)),
+        "system.spotlight-index": ("contents", (r"(/Volumes/[^/]+)?/\.Spotlight-V100",)),
+    },
+    "linux": {
+        "system.shared-temp": ("child", ("/tmp", "/var/tmp")),
+        "system.shared-font-caches": ("contents", (r"/var/cache/fontconfig",)),
+    },
+}
+
+#: Paths arrive as positional arguments (``mode path`` pairs), so no file name is ever
+#: parsed as shell. One status line per pair: ``<index> <exit status>``.
+ADMIN_SCRIPT = (
+    'i=0; while [ "$#" -ge 2 ]; do '
+    'if [ "$1" = contents ]; then /usr/bin/find "$2" -xdev -mindepth 1 -delete >/dev/null 2>&1; '
+    'else /bin/rm -rf {one_filesystem} -- "$2" >/dev/null 2>&1; fi; '
+    'echo "$i $?"; i=$((i+1)); shift 2; done'
+)
+
+
+def admin_target(entry_id, path, platform):
+    """``"item"`` or ``"contents"`` when root may remove this path, else ``None``."""
+    rule = ADMIN_DELETE.get(platform, {}).get(entry_id)
+    if not rule or not path or any(ord(char) < 32 or ord(char) == 127 for char in path):
+        return None
+    if not posixpath.isabs(path) or posixpath.normpath(path) != path:
+        return None
+    kind, allowed = rule
+    if kind == "child":
+        return "item" if posixpath.dirname(path) in allowed else None
+    return "contents" if any(re.fullmatch(pattern, path) for pattern in allowed) else None
+
+
+def admin_delete(targets, *, platform=None, env=None, which=shutil.which,
+                 runner=subprocess.run):
+    """Remove ``[(entry_id, path), …]`` as root behind one password prompt.
+
+    Permanent. Returns one boolean per target: whether its removal command
+    succeeded. Every target is checked against :data:`ADMIN_DELETE` first, and one
+    refusal stops the whole batch before anything runs. A refused or cancelled
+    prompt raises :class:`PrivilegeError`.
+    """
+    env = os.environ if env is None else env
+    platform = platform or paths.platform_id()
+    if not targets:
+        return []
+    pairs = []
+    for entry_id, path in targets:
+        kind = admin_target(entry_id, path, platform)
+        if kind is None:
+            raise PrivilegeError("Administrator removal is not allowed for {0}".format(path))
+        pairs.extend((kind, path))
+    script = ADMIN_SCRIPT.format(
+        one_filesystem="-x" if platform == "macos" else "--one-file-system"
+    )
+    argv = ["/bin/sh", "-c", script, "oslab-admin-delete", *pairs]
+    _name, elevated = _elevation(platform, argv, env, which=which)
+    result = _run(elevated, timeout=RUN_TIMEOUT, env=env, runner=runner)
+    if result.returncode != 0:
+        raise PrivilegeError(_trimmed(result.stderr) or "The administrator removal failed")
+    # osascript returns carriage returns; splitlines handles both.
+    status = dict(line.split(None, 1) for line in result.stdout.splitlines() if " " in line.strip())
+    return [status.get(str(index), "").strip() == "0" for index in range(len(targets))]
+
+
 def _elevation(platform, argv, env, which=shutil.which):
     """The desktop's own elevation mechanism: the engine never asks for a password."""
     if platform == "linux":
@@ -208,7 +288,7 @@ def _elevation(platform, argv, env, which=shutil.which):
         if not found:
             raise PrivilegeError("No elevation mechanism: osascript was not found")
         script = "do shell script {0} with administrator privileges".format(
-            shlex.quote(" ".join(shlex.quote(part) for part in argv))
+            _applescript_string(" ".join(shlex.quote(part) for part in argv))
         )
         return "osascript", [found, "-e", script]
     if platform == "windows":

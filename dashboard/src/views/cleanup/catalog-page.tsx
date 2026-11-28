@@ -9,7 +9,7 @@ import { ArrowClockwiseIcon, CaretRightIcon, FileIcon, FolderIcon, GearSixIcon, 
 import { Badge, Section } from "../../components/ui";
 import { formatBytes, type CleanupEntry } from "../../lib/api";
 import { BookmarkToggle } from "./bookmarks-card";
-import { CATALOG_GROUPS, groupIdOf } from "./groups";
+import { CATALOG_GROUPS, groupIdOf, isLocked, isProtected } from "./groups";
 import { GroupTile } from "./group-icon";
 
 export type CatalogPageProps = {
@@ -79,7 +79,8 @@ export function CatalogPage(props: CatalogPageProps) {
   const picked = selected.filter((id) => ids.includes(id));
   const pickedBytes = picked.reduce((sum, id) => sum + (sizes.get(id) ?? 0), 0);
   const found = inGroup.reduce((sum, entry) => sum + (sizes.get(entry.id) ?? 0), 0);
-  const blocked = (entry: CleanupEntry) => entry.cleanable === false || entry.needsPrivilege;
+  const blocked = isLocked;
+  const adminPick = picked.some((id) => inGroup.some((row) => row.id === id && row.needsPrivilege));
   const hasBlockedPick = picked.some((id) => { const entry = inGroup.find((row) => row.id === id); return entry && blocked(entry); });
   const reviewable = picked.filter((id) => { const entry = inGroup.find((row) => row.id === id); return entry && !blocked(entry); });
   return <section id={`catalog-${group.id}`} className="iux-card overflow-hidden rounded-lg border border-(--iux-border)" aria-label={group.label}>
@@ -105,7 +106,7 @@ export function CatalogPage(props: CatalogPageProps) {
         {AGE_DAYS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className="flex items-center gap-1.5 text-sm">Sort <select className="iux-input" value={order} onChange={(event) => setOrder(event.target.value as "size" | "name" | "oldest")}>
         <option value="size">Largest first</option><option value="oldest">Oldest first</option><option value="name">Name</option></select></label>
-      <button type="button" className="iux-btn" data-variant="ghost" onClick={() => setSelected([...new Set([...selected, ...shown.filter((entry) => !blocked(entry)).map((entry) => entry.id)])])}>Select visible</button>
+      <button type="button" className="iux-btn" data-variant="ghost" title="High-risk and administrator items are ticked one by one." onClick={() => setSelected([...new Set([...selected, ...shown.filter((entry) => !blocked(entry) && !isProtected(entry)).map((entry) => entry.id)])])}>Select visible</button>
       <span className="text-xs text-(--iux-muted-foreground)">{shown.length} of {inGroup.length} shown</span>
     </div>
     <ul className="divide-y divide-(--iux-border) border-t border-(--iux-border)">
@@ -121,7 +122,7 @@ export function CatalogPage(props: CatalogPageProps) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{entry.name}</p>
-            <p className="truncate text-xs text-(--iux-muted-foreground)" dir="ltr" translate="no" title={path ?? undefined}>{blocked(entry) ? "Measured only · " : ""}{path ?? entry.id}</p>
+            <p className="truncate text-xs text-(--iux-muted-foreground)" dir="ltr" translate="no" title={path ?? undefined}>{blocked(entry) ? "Measured only · " : entry.needsPrivilege ? "Administrator · " : ""}{path ?? entry.id}</p>
           </div>
           <Badge tone={riskTone(entry.risk)}>{entry.risk}</Badge>
           {modified?.get(entry.id) != null && <span className="hidden w-24 text-end text-xs text-(--iux-muted-foreground) sm:block">{dateFormat.format(new Date(modified.get(entry.id)! * 1000))}</span>}
@@ -134,6 +135,7 @@ export function CatalogPage(props: CatalogPageProps) {
     <footer className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-(--iux-border) bg-(--iux-card) px-4 py-3">
       <span className="text-sm"><b>{picked.length}</b> selected · <span dir="ltr" className="tabular-nums">{formatBytes(pickedBytes)}</span></span>
       <span className="text-xs text-(--iux-muted-foreground)">Cleanup moves files to Trash unless you choose permanent delete.</span>
+      {adminPick && <span className="text-xs text-(--iux-danger)">Items owned by the system need your administrator password and are deleted permanently.</span>}
       <span className="ms-auto flex flex-wrap items-center gap-2">
         {hasBlockedPick && !reviewable.length && <span role="status" className="text-xs text-(--iux-muted-foreground)">Selected items are measured only and cannot be removed. Pick a cleanable item.</span>}
         <button type="button" className="iux-btn" data-variant="ghost" disabled={!picked.length} onClick={() => setSelected(selected.filter((id) => !ids.includes(id)))}>Clear selection</button>

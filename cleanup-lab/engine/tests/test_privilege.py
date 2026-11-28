@@ -5,6 +5,7 @@ lookup through a fake ``which`` — no real ``sudo``, ``pkexec``, ``osascript``,
 UAC prompt or package list is ever touched (README rule 8).
 """
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -282,12 +283,106 @@ class ElevationTest(unittest.TestCase):
         self.assertEqual(argv[1], "-e")
         self.assertIn("do shell script", argv[2])
         self.assertIn("with administrator privileges", argv[2])
-        self.assertIn("'mdutil -E /'", argv[2])
+        self.assertIn('"mdutil -E /"', argv[2])
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.path.exists("/usr/bin/osacompile"),
+                         "needs the macOS AppleScript compiler")
+    def test_macos_dialog_script_compiles_for_hostile_file_names(self):
+        """Compile only: the script is never run."""
+        hostile = ["/bin/rm", "--", "/private/tmp/a \"b\" 'c' \\d $(touch x) é"]
+        argv = privilege._elevation("macos", hostile, {}, which=which_found(["osascript"]))[1]
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run(
+                ["/usr/bin/osacompile", "-o", os.path.join(folder, "check.scpt"), "-e", argv[2]],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_windows_marks_the_uac_mechanism(self):
         name, argv = privilege._elevation("windows", ["Dism.exe", "/x"], {})
         self.assertEqual(name, "uac")
         self.assertEqual(argv, ["Dism.exe", "/x"])
+
+
+class AdminDeleteTest(unittest.TestCase):
+    def test_only_listed_entries_and_shapes_are_allowed(self):
+        allowed = [
+            ("macos", "system.shared-temp", "/private/tmp/leftover", "item"),
+            ("macos", "system.crash-reports-system", "/Library/Logs/DiagnosticReports", "contents"),
+            ("macos", "system.spotlight-index", "/.Spotlight-V100", "contents"),
+            ("macos", "system.spotlight-index", "/Volumes/Data Disk/.Spotlight-V100", "contents"),
+            ("linux", "system.shared-temp", "/var/tmp/leftover", "item"),
+            ("linux", "system.shared-font-caches", "/var/cache/fontconfig", "contents"),
+        ]
+        for platform, entry_id, path, kind in allowed:
+            self.assertEqual(privilege.admin_target(entry_id, path, platform), kind, path)
+        refused = [
+            ("macos", "system.shared-temp", "/private/tmp"),
+            ("macos", "system.shared-temp", "/private/tmp/a/b"),
+            ("macos", "system.shared-temp", "/private/tmp/.."),
+            ("macos", "system.shared-temp", "/private/var/folders/zz"),
+            ("macos", "system.shared-temp", "/private/tmp/line\nbreak"),
+            ("macos", "system.crash-reports-system", "/Library/Logs"),
+            ("macos", "system.spotlight-index", "/Volumes/../.Spotlight-V100/.."),
+            ("macos", "system.spotlight-index", "/Users/me/.Spotlight-V100"),
+            ("macos", "system.user-caches", "/private/tmp/leftover"),
+            ("windows", "system.shared-temp", "C:\\Windows\\Temp\\x"),
+            ("linux", "system.shared-temp", "relative/path"),
+        ]
+        for platform, entry_id, path in refused:
+            self.assertIsNone(privilege.admin_target(entry_id, path, platform), path)
+
+    def test_one_refused_target_stops_the_batch_before_anything_runs(self):
+        runner = mock.Mock()
+        with self.assertRaises(privilege.PrivilegeError):
+            privilege.admin_delete(
+                [("system.shared-temp", "/private/tmp/ok"), ("system.shared-temp", "/etc")],
+                platform="macos", env={}, which=which_found(["osascript"]), runner=runner,
+            )
+        runner.assert_not_called()
+
+    def test_one_prompt_reports_each_target(self):
+        runner = mock.Mock(return_value=Result(stdout="0 0\r1 1\r"))
+        statuses = privilege.admin_delete(
+            [("system.shared-temp", "/private/tmp/a"), ("system.spotlight-index", "/.Spotlight-V100")],
+            platform="macos", env={}, which=which_found(["osascript"]), runner=runner,
+        )
+        self.assertEqual(statuses, [True, False])
+        runner.assert_called_once()
+
+    def test_a_refused_password_prompt_raises(self):
+        runner = mock.Mock(return_value=Result(returncode=1, stderr="User canceled. (-128)"))
+        with self.assertRaises(privilege.PrivilegeError) as raised:
+            privilege.admin_delete(
+                [("system.shared-temp", "/private/tmp/a")],
+                platform="macos", env={}, which=which_found(["osascript"]), runner=runner,
+            )
+        self.assertIn("User canceled", str(raised.exception))
+
+    @unittest.skipUnless(os.name == "posix", "needs /bin/sh")
+    def test_the_fixed_script_removes_exactly_what_it_is_given(self):
+        """The real script, run unprivileged on a temporary tree."""
+        with tempfile.TemporaryDirectory() as folder:
+            hostile = os.path.join(folder, "it's $(touch pwned) \"q\"")
+            logs = os.path.join(folder, "logs")
+            outside = os.path.join(folder, "outside")
+            for target in (hostile, os.path.join(logs, "nested"), outside):
+                os.makedirs(target)
+            open(os.path.join(outside, "keep"), "w").close()
+            open(os.path.join(logs, "nested", "old.log"), "w").close()
+            os.symlink(outside, os.path.join(logs, "link"))
+            script = privilege.ADMIN_SCRIPT.format(
+                one_filesystem="-x" if sys.platform == "darwin" else "--one-file-system"
+            )
+            done = subprocess.run(
+                ["/bin/sh", "-c", script, "test", "item", hostile, "contents", logs],
+                cwd=folder, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(done.stdout.split(), ["0", "0", "1", "0"], done.stderr)
+            self.assertFalse(os.path.exists(hostile))
+            self.assertEqual(os.listdir(logs), [])
+            self.assertTrue(os.path.exists(os.path.join(outside, "keep")))
+            self.assertFalse(os.path.exists(os.path.join(folder, "pwned")))
 
 
 class DiskAccessTest(unittest.TestCase):

@@ -322,6 +322,47 @@ def test_plan_and_clean_requests_are_typed(tmp_path, monkeypatch):
     assert caught.value.status == 404
 
 
+def test_a_high_risk_item_needs_the_plan_flag_and_the_run_confirmation(tmp_path, monkeypatch):
+    catalog_cache_target(tmp_path, monkeypatch)  # points HOME at the temp tree
+    toolchain = tmp_path / ".minikube"
+    toolchain.mkdir()
+    (toolchain / "image").write_bytes(b"x" * 30)
+    monkeypatch.delenv("MINIKUBE_HOME", raising=False)
+    api = cleanup_api.CleanupAPI(REPO_ROOT)
+
+    plain = wait_done(api.post("/api/cleanup/plan", {"entryIds": ["developers.minikube"]}))
+    assert plain.result["totals"]["ready"] == 0
+
+    for bad in ({"includeProtected": "yes"}, {"includeProtected": 1}):
+        with pytest.raises(cleanup_api.CleanupError) as caught:
+            api.post("/api/cleanup/plan", {"entryIds": ["developers.minikube"], **bad})
+        assert caught.value.status == 400, bad
+
+    job = wait_done(api.post("/api/cleanup/plan",
+                             {"entryIds": ["developers.minikube"], "includeProtected": True}))
+    assert job.request["includeProtected"] is True
+    item = next(row for row in job.result["items"] if row["status"] == "ready")
+    plan_id = job.result["planId"]
+    for bad in (
+        {},
+        {"confirmProtected": "yes"},
+        {"confirmProtected": True, "itemIds": []},
+        {"confirmProtected": True, "itemIds": None},
+        {"confirmProtected": True, "itemIds": ["99"]},
+        {"confirmProtected": True, "itemIds": [str(toolchain)]},
+    ):
+        with pytest.raises(cleanup_api.CleanupError) as caught:
+            api.post("/api/cleanup/clean", {"planId": plan_id, **bad})
+        assert caught.value.status == 400, bad
+    assert toolchain.exists()
+
+    # None of those refusals used up the single-use plan.
+    done = wait_done(api.post("/api/cleanup/clean", {
+        "planId": plan_id, "itemIds": [item["id"]], "confirmProtected": True}))
+    assert done.result["totals"]["trashed"] == 1
+    assert not toolchain.exists()
+
+
 def test_a_changed_item_fails_the_clean_and_removes_nothing(tmp_path, monkeypatch):
     catalog_cache_target(tmp_path, monkeypatch)  # points HOME at the temp tree
     entry = next(

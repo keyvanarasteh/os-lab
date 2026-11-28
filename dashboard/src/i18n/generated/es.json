@@ -3650,5 +3650,18 @@
   "Version not proven": "Versión no comprobada",
   "Vulnerabilities": "Vulnerabilidades",
   "advisories stored": "avisos almacenados",
-  "stack components": "componentes del stack"
+  "stack components": "componentes del stack",
+  "Administrator items skip the Trash and cannot be restored.": "Los elementos de administrador no pasan por la Papelera y no se pueden restaurar.",
+  "High-risk and administrator items are ticked one by one.": "Los elementos de alto riesgo y de administrador se marcan uno por uno.",
+  "I understand what can break and want to remove these items.": "Entiendo qué puede dejar de funcionar y quiero eliminar estos elementos.",
+  "Items owned by the system need your administrator password and are deleted permanently.": "Los elementos del sistema requieren su contraseña de administrador y se eliminan de forma permanente.",
+  "Needs your administrator password and is deleted permanently.": "Requiere su contraseña de administrador y se elimina de forma permanente.",
+  "Nothing is selected. Tick at least one item.": "No hay nada seleccionado. Marque al menos un elemento.",
+  "Remove high-risk items?": "¿Eliminar los elementos de alto riesgo?",
+  "Remove selected": "Eliminar seleccionados",
+  "Removing these can break installed tools, lose settings or disrupt running apps.": "Eliminarlos puede dañar herramientas instaladas, perder ajustes o interrumpir aplicaciones en ejecución.",
+  "Select all": "Seleccionar todo",
+  "Select none": "No seleccionar nada",
+  "Size unknown": "Tamaño desconocido",
+  "removed. Items moved to Trash are not yet freed.": "eliminados. Los elementos movidos a la Papelera aún no liberan espacio."
 }

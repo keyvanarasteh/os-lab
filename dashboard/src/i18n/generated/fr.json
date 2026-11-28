@@ -3650,5 +3650,18 @@
   "Version not proven": "Version non prouvée",
   "Vulnerabilities": "Vulnérabilités",
   "advisories stored": "avis enregistrés",
-  "stack components": "composants de la pile"
+  "stack components": "composants de la pile",
+  "Administrator items skip the Trash and cannot be restored.": "Les éléments administrateur ne passent pas par la corbeille et ne peuvent pas être restaurés.",
+  "High-risk and administrator items are ticked one by one.": "Les éléments à haut risque et administrateur se cochent un par un.",
+  "I understand what can break and want to remove these items.": "Je comprends ce qui peut cesser de fonctionner et je veux supprimer ces éléments.",
+  "Items owned by the system need your administrator password and are deleted permanently.": "Les éléments appartenant au système exigent votre mot de passe administrateur et sont supprimés définitivement.",
+  "Needs your administrator password and is deleted permanently.": "Exige votre mot de passe administrateur et est supprimé définitivement.",
+  "Nothing is selected. Tick at least one item.": "Rien n'est sélectionné. Cochez au moins un élément.",
+  "Remove high-risk items?": "Supprimer les éléments à haut risque ?",
+  "Remove selected": "Supprimer la sélection",
+  "Removing these can break installed tools, lose settings or disrupt running apps.": "Leur suppression peut casser des outils installés, faire perdre des réglages ou perturber des applications en cours.",
+  "Select all": "Tout sélectionner",
+  "Select none": "Tout désélectionner",
+  "Size unknown": "Taille inconnue",
+  "removed. Items moved to Trash are not yet freed.": "supprimés. Les éléments placés dans la corbeille ne libèrent pas encore d'espace."
 }

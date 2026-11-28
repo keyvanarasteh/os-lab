@@ -7,6 +7,7 @@ plan whose items changed is refused. Every test runs on a generated tree under
 """
 import errno
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -575,6 +576,183 @@ class CleanTests(unittest.TestCase):
     def test_workers_are_bounded(self):
         with self.assertRaises(clean.PlanError):
             self.build([self.caches_entry()], workers=clean.scan.MAX_WORKERS + 1)
+
+
+class ProtectedPlanTests(unittest.TestCase):
+    """High-risk and administrator entries, and running only part of a plan.
+
+    The administrator allowlist is patched to folders under ``tempfile``, and the
+    elevated removal is a local stand-in: nothing here asks for a password.
+    """
+
+    platform = "macos"
+    tearDown = CleanTests.tearDown
+
+    def setUp(self):
+        CleanTests.setUp(self)
+        # macOS puts tempfile trees under /private/var/folders, which is never
+        # removed as root; one test below covers that refusal.
+        patch = mock.patch.object(clean, "_NEVER_AS_ADMIN", ())
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    write = CleanTests.write
+    build = CleanTests.build
+    run_plan = CleanTests.run_plan
+    caches_entry = CleanTests.caches_entry
+    trash_dir = CleanTests.trash_dir
+
+    def toolchain(self, **overrides):
+        self.write(".nvm/versions/node", 40)
+        values = {"risk": "high", "cleanable": False, "defaultSelected": False}
+        values.update(overrides)
+        return make_entry("developers.nvm", {"macos": ["~/.nvm"], "linux": ["~/.nvm"]}, **values)
+
+    def root_entry(self, entry_id, relative):
+        return make_entry(entry_id, {"macos": ["~/" + relative], "linux": ["~/" + relative]},
+                          risk="medium", needsPrivilege=True, defaultSelected=False)
+
+    def allow(self, entry_id, kind, folder):
+        resolved = os.path.realpath(os.path.join(self.home, folder))
+        return mock.patch.dict(clean.privilege.ADMIN_DELETE,
+                               {"macos": {entry_id: (kind, (resolved,))}})
+
+    def test_a_high_risk_report_only_entry_needs_the_request_flag(self):
+        entry = self.toolchain()
+        self.assertEqual(self.build([entry]).payload["items"][0]["code"], "not-cleanable")
+        plan = self.build([entry], include_protected=True)
+        item = plan.payload["items"][0]
+        self.assertEqual((item["status"], item["protected"], item["admin"]), ("ready", True, False))
+        self.assertEqual(plan.payload["totals"]["protected"], 1)
+
+    def test_the_flag_does_not_unlock_other_report_only_or_credential_entries(self):
+        medium = self.toolchain(risk="medium")
+        plan = self.build([medium], include_protected=True)
+        self.assertEqual(plan.payload["items"][0]["code"], "not-cleanable")
+        self.write(".codex/auth.json", 10)
+        secret = make_entry("agents.secret", {"macos": ["~/.codex/auth.json"]}, risk="high",
+                            defaultSelected=False, cleanable=False)
+        plan = self.build([secret], include_protected=True)
+        self.assertEqual(plan.payload["items"][0]["code"], "credentials")
+
+    def test_a_protected_selection_needs_its_confirmation(self):
+        plan = self.build([self.toolchain()], include_protected=True)
+        for ids in (None, [plan.payload["items"][0]["id"]]):
+            with self.assertRaises(clean.PlanError) as raised:
+                clean.select_items(plan, ids)
+            self.assertEqual(raised.exception.code, "confirm-required")
+        confirmed = clean.select_items(plan, None, confirm_protected=True)
+        result = self.run_plan(confirmed)
+        self.assertEqual(result["totals"]["trashed"], 1)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".nvm")))
+
+    def test_unticked_items_stay_and_are_not_verified_again(self):
+        self.write("Library/Caches/app/data.bin", 10)
+        self.write("Library/Logs/app.log", 20)
+        logs = self.caches_entry("~/Library/Logs", id="system.logs")
+        plan = self.build([self.caches_entry(), logs])
+        caches_id = plan.payload["items"][0]["id"]
+        self.write("Library/Logs/new.log", 5)  # would expire the full plan
+        result = self.run_plan(clean.select_items(plan, [caches_id]))
+        self.assertEqual([row["status"] for row in result["results"]], ["trashed", "skipped"])
+        self.assertEqual(result["results"][1]["code"], "deselected")
+        self.assertTrue(os.path.exists(os.path.join(self.home, "Library/Logs/app.log")))
+        self.assertEqual(plan.payload["items"][1]["status"], "ready")  # the stored plan is untouched
+
+    def test_a_selection_can_only_narrow_the_plan(self):
+        self.write("Library/Caches/app/data.bin", 10)
+        plan = self.build([self.caches_entry()])
+        for ids in ([], ["7"], ["0", "0"], [0], "0", ["/etc"]):
+            with self.assertRaises(clean.PlanError):
+                clean.select_items(plan, ids)
+
+    def admin_plan(self, *names):
+        for name in names:
+            self.write("shared/{0}/file".format(name), 10)
+        entry = self.root_entry("system.shared-temp", "shared/" + names[0])
+        entry["paths"] = {"macos": ["~/shared/" + name for name in names]}
+        with self.allow("system.shared-temp", "child", "shared"):
+            return self.build([entry], include_protected=True, uid=os.getuid() + 1)
+
+    def test_another_accounts_item_runs_as_one_administrator_batch(self):
+        calls = []
+
+        def remove(targets, **_kwargs):
+            calls.append(targets)
+            shutil.rmtree(targets[0][1])
+            return [True, False]
+
+        with self.allow("system.shared-temp", "child", "shared"):
+            plan = self.admin_plan("a", "b")
+            self.assertEqual([(i["admin"], i["mode"]) for i in plan.payload["items"]],
+                             [(True, "delete")] * 2)
+            result = self.run_plan(clean.select_items(plan, None, confirm_protected=True),
+                                   admin_delete=remove)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([row["status"] for row in result["results"]], ["deleted", "failed"])
+        self.assertEqual(result["totals"]["bytes"], 10)
+        self.assertTrue(os.path.exists(os.path.join(self.home, "shared/b/file")))
+
+    def test_a_refused_prompt_fails_the_items_and_removes_nothing(self):
+        def refuse(targets, **_kwargs):
+            raise clean.privilege.PrivilegeError("User canceled.")
+
+        with self.allow("system.shared-temp", "child", "shared"):
+            plan = self.admin_plan("a")
+            result = self.run_plan(clean.select_items(plan, None, confirm_protected=True),
+                                   admin_delete=refuse)
+        self.assertEqual(result["results"][0]["status"], "failed")
+        self.assertIn("User canceled", result["results"][0]["error"])
+        self.assertEqual(result["totals"]["bytes"], 0)
+
+    def test_a_success_report_is_checked_against_the_disk(self):
+        with self.allow("system.shared-temp", "child", "shared"):
+            plan = self.admin_plan("a")
+            result = self.run_plan(clean.select_items(plan, None, confirm_protected=True),
+                                   admin_delete=lambda targets, **_kwargs: [True])
+        self.assertEqual(result["results"][0]["status"], "failed")
+
+    def test_a_system_folder_is_emptied_and_kept(self):
+        self.write("reports/old.crash", 30)
+        entry = self.root_entry("system.crash-reports-system", "reports")
+
+        def empty(targets, **_kwargs):
+            os.unlink(os.path.join(targets[0][1], "old.crash"))
+            return [True]
+
+        with self.allow("system.crash-reports-system", "contents", "reports"):
+            plan = self.build([entry], include_protected=True)
+            self.assertTrue(plan.payload["items"][0]["admin"])
+            self.write("reports/new.crash", 5)  # the system keeps writing; identity only
+            result = self.run_plan(clean.select_items(plan, None, confirm_protected=True),
+                                   admin_delete=empty)
+        self.assertEqual(result["results"][0]["status"], "deleted")
+        self.assertTrue(os.path.isdir(os.path.join(self.home, "reports")))
+
+    def test_an_administrator_path_off_the_list_is_refused(self):
+        self.write("shared/a/file", 10)
+        entry = self.root_entry("system.shared-temp", "shared/a")
+        plan = self.build([entry], include_protected=True, uid=os.getuid() + 1)
+        self.assertEqual(plan.payload["items"][0]["code"], "admin-unsupported")
+        self.assertEqual(plan.payload["totals"]["ready"], 0)
+
+    def test_per_account_folders_are_never_planned_even_for_their_owner(self):
+        self.write("shared/a/file", 10)
+        entry = self.root_entry("system.shared-temp", "shared/a")
+        root = os.path.realpath(os.path.join(self.home, "shared"))
+        with mock.patch.object(clean, "_NEVER_AS_ADMIN", (root,)):
+            plan = self.build([entry], include_protected=True)
+        self.assertEqual(plan.payload["items"][0]["code"], "admin-unsupported")
+        self.assertIn("per-account", plan.payload["items"][0]["reason"])
+
+    def test_the_users_own_temporary_item_still_goes_to_the_trash(self):
+        self.write("shared/a/file", 10)
+        entry = self.root_entry("system.shared-temp", "shared/a")
+        with self.allow("system.shared-temp", "child", "shared"):
+            plan = self.build([entry], include_protected=True)
+        item = plan.payload["items"][0]
+        self.assertEqual((item["status"], item["admin"], item["mode"]), ("ready", False, "trash"))
+        self.assertTrue(item["protected"])
 
 
 if __name__ == "__main__":

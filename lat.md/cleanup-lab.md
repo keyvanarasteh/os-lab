@@ -51,7 +51,7 @@ Agent home folders hold sign-in state, so the `agents.*` parents stay `cleanable
 
 The regenerable bulk inside them (`~/.codex`, `~/.zcode`, `~/.gemini`) is cleaned through narrow child entries in `cleanup-lab/catalog/agents.json` (`agents.codex-bulk`, `agents.zcode-bulk`, `agents.gemini-bulk`, plus opt-in `privacy` history entries) and `developers.codex-runtimes`.
 
-[[cleanup-lab/engine/cleanup_lab/catalog.py#credential_reason]] rejects any cleanable entry whose path is a credential or configuration file or an agent home root, and [[cleanup-lab/engine/cleanup_lab/clean.py]] re-checks every resolved path at plan time (`credentials` skip code). [[dashboard/src/views/cleanup/catalog-page.tsx]] disables the checkbox of report-only rows and explains a disabled *Review removal* button.
+[[cleanup-lab/engine/cleanup_lab/catalog.py#credential_reason]] rejects any cleanable entry whose path is a credential or configuration file or an agent home root, and [[cleanup-lab/engine/cleanup_lab/clean.py]] re-checks every resolved path at plan time (`credentials` skip code). [[dashboard/src/views/cleanup/catalog-page.tsx]] disables the checkbox of report-only rows and explains a disabled *Review removal* button. High-risk entries are the exception, per [[lat.md/cleanup-lab#Plan → clean#Protected items]].
 
 The catalog reports binary presence through `shutil.which` without a shell.
 Shell functions are tracked by their directories. Credential entries are never
@@ -168,9 +168,9 @@ callback is throttled, and a cancel returns the partial counters with
 
 Building is read-only: the guard checks each catalog path, one `lstat` walk records
 its size and a fingerprint, and the plan lists every item as ready or skipped with a
-reason. `POST /api/cleanup/plan` names catalog ids and an optional mode; `POST
-/api/cleanup/clean {planId}` verifies the fingerprints, runs once, and reports
-`trashed` / `deleted` / `skipped` / `failed`. Trash is the default; a failed Trash
+reason. `POST /api/cleanup/plan` names catalog ids, an optional mode and
+`includeProtected`; `POST /api/cleanup/clean {planId}` verifies the fingerprints,
+runs once, and reports `trashed` / `deleted` / `skipped` / `failed`. Trash is the default; a failed Trash
 is a failed item, never a silent delete, and bytes are counted only when the
 original is gone.
 
@@ -182,6 +182,37 @@ device or inode); the run removes and credits what the check just measured, and 
 confirm dialog says so. The [[cleanup-lab/engine/cleanup_lab/catalog.py#load|loader]]
 allows the flag on cleanable low-risk entries only. A plan that failed, ran or timed
 out offers **Build a new plan**.
+
+### Selecting items
+
+A run may take part of a plan. The page can only leave items out, never add a path.
+
+Each item has an `id`; `clean` accepts optional `itemIds`, and
+[[cleanup-lab/engine/cleanup_lab/clean.py#select_items]] marks the rest
+`deselected` and leaves them out of verification. A refused selection does not use
+up the single-use plan. The confirm dialog ticks groups and single paths, and keeps
+unticked paths unticked across a rebuilt plan.
+
+### Protected items
+
+High-risk and administrator entries are planned only on request and run only after a second confirmation.
+
+Without `includeProtected` they stay skipped, so quick clean, auto-clean,
+schedules, `labctl` and the MCP tools never remove them. With it, items are marked
+`protected`, `cleanable: false` is lifted for high-risk entries only, credential
+and configuration paths stay refused, and a selection holding one needs
+`confirmProtected: true`. [[dashboard/src/views/cleanup/protected-confirm.tsx]]
+lists what each entry breaks. Plans made from Advanced scan open with protected
+items unticked, because its *All* button selects everything.
+
+A root-owned item is marked `admin` and removed permanently, in either mode, by
+[[cleanup-lab/engine/cleanup_lab/privilege.py#admin_delete]]: one password prompt
+per run, one fixed script that takes paths as arguments, and an allowlist of entry
+ids and path shapes held in code so a catalog overlay cannot widen it. Temporary
+items are removed whole; the crash report, font cache and Spotlight folders are
+emptied and kept. `/private/var/folders` is never removed. An item counts as
+`deleted` only when the script reports it and the disk agrees. macOS and Linux
+only. A temporary item the user owns still goes to the Trash.
 
 ## Readiness
 
@@ -237,9 +268,9 @@ CLN-20 adds typed privileged actions: [[cleanup-lab/engine/cleanup_lab/privilege
 previews and runs root-level maintenance through the desktop's own elevation.
 
 System maintenance — `apt-get clean`, a journald vacuum, `apt-get autoremove
---purge`, the Spotlight index rebuild, DISM's component store cleanup — is
-never a plan → clean path item: an elevated `rm` would bypass the Trash rules,
-so the cleaning happens inside the tool itself, behind the CLN-08 pattern
+--purge`, the Spotlight index rebuild, DISM's component store cleanup — happens
+inside the tool itself rather than through an elevated `rm` (the one exception is
+the confirmed [[lat.md/cleanup-lab#Plan → clean#Protected items]]), behind the CLN-08 pattern
 (fixed argv from a validated allowlist mirrored by
 [[cleanup-lab/catalog/actions/privileged.json]], a fingerprinted preview, a
 single-use preview id, a fresh candidate check and an audited run). The page
@@ -739,7 +770,7 @@ Select visible skips credentials, privacy and high-risk entries, the same rule a
 
 The dashboard scan card ([[dashboard/src/views/cleanup/scan-card.tsx]]) shows "Scanning your Mac" with the category being measured, percent, bar, current path and Stop while a scan runs. When it finishes it shows "Scan complete", the selected size, a Clean action and the plan by tool group.
 
-[[dashboard/src/views/cleanup/groups.ts]] classifies every catalog entry into a tool group by id. [[dashboard/src/views/cleanup/catalog-page.tsx]] is `/cleanup/catalog/`: the group list, and with `#<group>` that group's own view (search, Size and Modified filters, sort including oldest first, select, bookmark, Rescan). Modified is the newest file time under each entry, which the scan reports as `modifiedAt` per path and per entry. Review removal sends the selection to the existing plan and confirmation dialog; nothing is cleaned without it. The sidebar has a Catalogs group with one entry per tool group. [[dashboard/src/views/cleanup/group-icon.tsx]] gives each group one icon and tint, used in the sidebar, the plan rows and the group header, and carries the per-group measured bytes from the page to the sidebar badges through `localStorage` and a window event.
+[[dashboard/src/views/cleanup/groups.ts]] classifies every catalog entry into a tool group by id. [[dashboard/src/views/cleanup/catalog-page.tsx]] is `/cleanup/catalog/`: the group list, and with `#<group>` that group's own view (search, Size and Modified filters, sort including oldest first, select, bookmark, Rescan). Modified is the newest file time under each entry, which the scan reports as `modifiedAt` per path and per entry. Review removal sends the selection to the existing plan and confirmation dialog; nothing is cleaned without it. High-risk and administrator rows are ticked one by one; *Select visible* skips them. The sidebar has a Catalogs group with one entry per tool group. [[dashboard/src/views/cleanup/group-icon.tsx]] gives each group one icon and tint, used in the sidebar, the plan rows and the group header, and carries the per-group measured bytes from the page to the sidebar badges through `localStorage` and a window event.
 
 The Permissions card in Settings opens with the Full Disk Access guide ([[dashboard/src/views/cleanup/permission-guide.tsx]]): the app that needs the grant as a tile, Open System Settings, Reveal app again, Reset permissions and, once the toggle is on, Quit & Reopen. The console names the app from its own process tree (`_host_app` in [[console/cleanup_api.py]]) and reveals or resets only that bundle; the page supplies no path.
 

@@ -38,9 +38,10 @@ MAX_ENTRY_IDS = 200
 SCAN_KEYS = ("entryIds", "workers")
 DEEP_KEYS = ("rootIds", "minIdleDays")
 #: The only keys a plan request may carry; ``mode`` defaults to ``trash``.
-PLAN_KEYS = ("entryIds", "workers", "mode")
-#: The only key a clean request may carry: which confirmed plan to run.
-CLEAN_KEYS = ("planId",)
+PLAN_KEYS = ("entryIds", "workers", "mode", "includeProtected")
+#: The only keys a clean request may carry: which confirmed plan to run, which of its
+#: item ids (all ready ones when omitted) and the high-risk confirmation.
+CLEAN_KEYS = ("planId", "itemIds", "confirmProtected")
 CONTAINER_PREVIEW_KEYS = ("actionId",)
 CONTAINER_PRUNE_KEYS = ("previewId",)
 #: Engine ``PlanError.code`` → HTTP status on the plan → clean namespace.
@@ -51,6 +52,7 @@ PLAN_STATUS = {
     "stale": 409,
     "used": 409,
     "cancelled": 409,
+    "confirm-required": 400,
 }
 BODY_KEYS = {"scan": SCAN_KEYS, "deep-scan": DEEP_KEYS, "plan": PLAN_KEYS, "clean": CLEAN_KEYS,
              "macos-leftovers": (), "packages": (), "vm-scan": (),
@@ -621,7 +623,9 @@ class CleanupJobStore:
 
         The typed keys of a scan plus ``mode`` (``trash`` by default; ``delete``
         must be explicit). ``entryIds`` is required — a plan always names what it
-        would clean. The request carries no path list and no command.
+        would clean. ``includeProtected`` admits high-risk and administrator
+        entries; running them still needs a confirmation. The request carries no
+        path list and no command.
         """
         clean = _module(root, "clean")
         scan = _module(root, "scan")
@@ -631,16 +635,25 @@ class CleanupJobStore:
         mode = request.get("mode", clean.DEFAULT_MODE)
         if mode not in clean.MODES:
             raise CleanupError(400, "mode must be one of {0}".format(", ".join(clean.MODES)))
-        job = CleanupJob("plan", {"entryIds": entry_ids, "workers": workers, "mode": mode})
+        include_protected = request.get("includeProtected", False)
+        if not isinstance(include_protected, bool):
+            raise CleanupError(400, "includeProtected must be true or false")
+        asked = {"entryIds": entry_ids, "workers": workers, "mode": mode}
+        if include_protected:
+            asked["includeProtected"] = True
+        job = CleanupJob("plan", asked)
         self._register(job)
-        return self._spawn(job, self._run_plan, (root, job, entry_ids, workers, mode))
+        return self._spawn(job, self._run_plan,
+                           (root, job, entry_ids, workers, mode, include_protected))
 
-    def start_clean(self, root, plan_id):
+    def start_clean(self, root, plan_id, item_ids=None, confirm_protected=False):
         """Claim the plan (single-use, unexpired) and run it on a worker thread.
 
-        The cheap checks — unknown, already run, past its TTL — answer here; the
-        expensive one (an item changed since the plan was made) is re-checked
-        inside the job, which then fails honestly with nothing removed.
+        The cheap checks — unknown, already run, past its TTL, a bad selection or a
+        missing high-risk confirmation — answer here; the expensive one (an item
+        changed since the plan was made) is re-checked inside the job, which then
+        fails honestly with nothing removed. A refused selection does not use up
+        the plan.
         """
         clean = _module(root, "clean")
         try:
@@ -648,12 +661,19 @@ class CleanupJobStore:
         except Exception as exc:
             raise CleanupError(500, "Audit history is unavailable: {0}".format(exc)) from exc
         try:
+            known = PLANS.get(plan_id)
+            if known is not None and not known.used:
+                clean.select_items(known.plan, item_ids, confirm_protected=confirm_protected)
             record = PLANS.claim(plan_id)
-        except PlanStoreError as exc:
+            selected = clean.select_items(record.plan, item_ids, confirm_protected=confirm_protected)
+        except (PlanStoreError, clean.PlanError) as exc:
             raise CleanupError(PLAN_STATUS.get(exc.code, 409), str(exc)) from exc
-        job = CleanupJob("clean", {"planId": plan_id})
+        asked = {"planId": plan_id}
+        if item_ids is not None:
+            asked["itemIds"] = list(item_ids)
+        job = CleanupJob("clean", asked)
         self._register(job)
-        return self._spawn(job, self._run_clean, (root, job, record.plan, clean))
+        return self._spawn(job, self._run_clean, (root, job, selected, clean))
 
     def _run_scan(self, root, job, entry_ids, workers):
         def update(payload):
@@ -672,7 +692,7 @@ class CleanupJobStore:
         finally:
             job.finishedAt = time.time()
 
-    def _run_plan(self, root, job, entry_ids, workers, mode):
+    def _run_plan(self, root, job, entry_ids, workers, mode, include_protected=False):
         def update(payload):
             job.progress = dict(payload)
 
@@ -681,6 +701,7 @@ class CleanupJobStore:
                 root,
                 entry_ids,
                 mode=mode,
+                include_protected=include_protected,
                 workers=workers,
                 cancel=job.cancel,
                 progress_callback=update,
@@ -1585,7 +1606,12 @@ class CleanupAPI:
             plan_id = body.get("planId")
             if not isinstance(plan_id, str) or not plan_id:
                 raise CleanupError(400, "planId must be the id of a built plan")
-            return JOBS.start_clean(self.root, plan_id)
+            confirm = body.get("confirmProtected", False)
+            if not isinstance(confirm, bool):
+                raise CleanupError(400, "confirmProtected must be true or false")
+            if "itemIds" in body and not isinstance(body["itemIds"], list):
+                raise CleanupError(400, "itemIds must be a list of plan item ids")
+            return JOBS.start_clean(self.root, plan_id, body.get("itemIds"), confirm)
         parts = path.strip("/").split("/")
         if len(parts) == 5 and parts[:3] == ["api", "cleanup", "jobs"] and parts[4] == "cancel":
             if body:
