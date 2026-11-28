@@ -1357,6 +1357,8 @@ def main():
     server_address = ("127.0.0.1", port)
     httpd = ThreadingHTTPServer(server_address, LabHttpHandler)
     httpd.daemon_threads = True
+    if APP:
+        APP.prune_installers()  # installers an earlier update has finished with
     print(f"=== 🛡️ os-lab web console running ===")
     print(f"URL: http://127.0.0.1:{port}")
     print("Press Ctrl+C to stop.")
