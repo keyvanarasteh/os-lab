@@ -279,7 +279,8 @@ impl App {
     /// this same runloop — the control thread waits, this thread never blocks.
     fn begin_screenshot(&mut self, id: u64, slot: CaptureSlot, done: std::sync::mpsc::Sender<()>) {
         let Some(handle) = self.windows.get(&id) else {
-            *slot.lock().expect("capture slot poisoned") = Some(Err(format!("unknown window: {id}")));
+            *slot.lock().expect("capture slot poisoned") =
+                Some(Err(format!("unknown window: {id}")));
             let _ = done.send(());
             return;
         };
@@ -291,6 +292,8 @@ impl App {
             }
             #[cfg(not(target_os = "macos"))]
             {
+                // Capture needs no view on this platform; the call below refuses.
+                let _ = handle;
                 std::ptr::null_mut()
             }
         };

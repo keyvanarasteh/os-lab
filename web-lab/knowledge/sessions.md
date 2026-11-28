@@ -21,6 +21,8 @@ applied there. For clean-slate runs on macOS, use `ephemeral`.
 
 - Events live in a 5 000-entry ring buffer in engine memory; nothing is
   written to disk automatically.
+- `storage/engine-<port>.token` holds the current run's control API token,
+  readable by its owner only; the next run replaces it.
 - `storage/engine.log` holds engine stdout/stderr only (startup line, bind
   errors) — never page content.
 - The console never forwards captured events anywhere: the control API binds

@@ -16,13 +16,16 @@ Readiness states (the dashboard renders what the backend decides):
 - ``unavailable`` — the binary is missing and cargo is not installed
 
 The engine binds to 127.0.0.1 only and keeps every capture in memory; the
-proxy adds no storage of its own (``web-lab/knowledge/sessions.md``).
+proxy adds no storage of its own (``web-lab/knowledge/sessions.md``). Each engine
+run writes a private token to its data directory, which the proxy presents on every
+request; an engine too old to require one is refused.
 """
 from __future__ import annotations
 
 import json
 import os
 import platform
+import re
 import subprocess
 import time
 import urllib.error
@@ -36,6 +39,10 @@ GET_ROUTES = ("/api/web/overview", "/api/web/windows", "/api/web/injections",
 POST_ROUTES = ("/api/web/windows", "/api/web/windows/", "/api/web/injections",
                "/api/web/profiles", "/api/web/engine/start", "/api/web/engine/stop")
 DELETE_ROUTES = ("/api/web/windows/", "/api/web/injections/")
+#: GET routes that name one window.
+GET_WINDOW_ROUTE = re.compile(r"/api/web/windows/[0-9]+/screenshot")
+OUTDATED = ("The running Web Lab engine is out of date and accepts unauthenticated requests — "
+            "stop it, run ./labctl web setup, then start it again")
 #: Paths the console answers itself, never proxied.
 LOCAL_POST = ("/api/web/engine/start", "/api/web/engine/stop")
 MAX_BODY = 512 * 1024
@@ -128,6 +135,8 @@ class WebLabAPI:
     def start_engine(self) -> dict:
         health = _healthz(self.port)
         if health is not None:
+            if not health.get("auth"):
+                raise WebLabError(409, OUTDATED)
             return {"state": "ready", "alreadyRunning": True, "engine": health}
         binary = binary_path(self.root)
         if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
@@ -189,6 +198,23 @@ class WebLabAPI:
         except (OSError, ValueError):
             return None
 
+    def _token_path(self) -> str:
+        # The engine runs with the lab directory as cwd, so a relative override resolves there.
+        data = os.environ.get("WEBLAB_DATA_DIR") or "storage"
+        return os.path.join(self.lab_dir, data, f"engine-{self.port}.token")
+
+    def _read_token(self) -> str:
+        try:
+            with open(self._token_path(), encoding="ascii") as handle:
+                return handle.read().strip()
+        except (OSError, ValueError):
+            return ""
+
+    def _require_current_engine(self) -> None:
+        health = _healthz(self.port)
+        if health is not None and not health.get("auth"):
+            raise WebLabError(409, OUTDATED)
+
     # ── proxy ────────────────────────────────────────────────────────────────
 
     def _proxy(self, method: str, path: str, body: bytes = b"") -> dict:
@@ -198,6 +224,9 @@ class WebLabAPI:
             method=method,
             headers={"Content-Type": "application/json"},
         )
+        token = self._read_token()
+        if token:
+            request.add_unredirected_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(request, timeout=20) as reply:
                 return json.loads(reply.read().decode("utf-8"))
@@ -219,8 +248,9 @@ class WebLabAPI:
     def get(self, path: str, query: dict) -> dict:
         if path == "/api/web/status":
             return self.status()
-        if path not in GET_ROUTES:
+        if path not in GET_ROUTES and not GET_WINDOW_ROUTE.fullmatch(path):
             raise WebLabError(404, f"Unknown Web Lab route: {path}")
+        self._require_current_engine()
         forward = path
         if query:
             from urllib.parse import urlencode
@@ -239,9 +269,11 @@ class WebLabAPI:
             raise WebLabError(413, "Request body too large")
         if path == "/api/web/windows" and "url" not in data:
             raise WebLabError(400, "Opening a window needs a url")
+        self._require_current_engine()
         return self._proxy("POST", path, body)
 
     def delete(self, path: str) -> dict:
         if not path.startswith(DELETE_ROUTES):
             raise WebLabError(404, f"Unknown Web Lab route: {path}")
+        self._require_current_engine()
         return self._proxy("DELETE", path)

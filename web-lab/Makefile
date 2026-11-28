@@ -4,6 +4,9 @@ PORT ?= 5077
 CARGO ?= cargo
 BROWSER_DIR := browser
 ENGINE := $(BROWSER_DIR)/target/release/weblab
+# The engine writes its per-run API token here; WEBLAB_DATA_DIR moves it.
+DATA_DIR := $(if $(WEBLAB_DATA_DIR),$(WEBLAB_DATA_DIR),storage)
+AUTH = printf 'Authorization: Bearer %s' "$$(cat '$(DATA_DIR)/engine-$(PORT).token' 2>/dev/null)"
 
 .PHONY: help preflight doctor setup up start stop status monitor open events test clean
 
@@ -28,7 +31,9 @@ preflight doctor:
 	  MINGW*|MSYS*|Windows_NT) echo "webview runtime: WebView2 (bundled with Windows 10/11)" ;; \
 	esac
 
-setup: $(ENGINE)
+# Setup always runs cargo (incremental), so an engine built from older source is replaced.
+setup:
+	cd $(BROWSER_DIR) && $(CARGO) build --release
 
 $(ENGINE):
 	cd $(BROWSER_DIR) && $(CARGO) build --release
@@ -54,11 +59,10 @@ status:
 
 open: $(ENGINE)
 	@if [ -z "$(URL)" ]; then echo "usage: make open URL=https://example.com"; exit 2; fi
-	@curl -fsS -X POST "http://127.0.0.1:$(PORT)/api/web/windows" -d '{"url":"$(URL)"}' \
-	  || { echo "engine not reachable — run make up first"; exit 1; }
+	@$(ENGINE) open '$(URL)' --port $(PORT)
 
 events:
-	@curl -fsS "http://127.0.0.1:$(PORT)/api/web/events?since=0" || { echo "engine not reachable — run make up first"; exit 1; }
+	@$(AUTH) | curl -fsS -H @- "http://127.0.0.1:$(PORT)/api/web/events?since=0" || { echo "engine not reachable — run make up first"; exit 1; }
 
 test:
 	cd $(BROWSER_DIR) && $(CARGO) test
