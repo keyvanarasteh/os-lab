@@ -11,6 +11,8 @@ import os
 import random
 import socket
 import struct
+import subprocess
+import sys
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 TYPE_BY_NAME = {
@@ -188,13 +190,12 @@ def parse_message(data: bytes) -> Dict[str, object]:
     }
 
 
-def _system_servers() -> List[str]:
-    configured = os.environ.get("WEBSEC_DNS_SERVERS")
-    if configured:
-        servers = [part.strip() for part in configured.split(",") if part.strip()]
-        if servers:
-            return servers
-    servers = []
+FALLBACK_SERVERS = ("1.1.1.1", "9.9.9.9")
+_SYSTEM_CACHE: Optional[Tuple[List[str], str]] = None
+
+
+def _resolv_conf_servers() -> List[str]:
+    servers: List[str] = []
     try:
         with open("/etc/resolv.conf", encoding="utf-8", errors="replace") as handle:
             for line in handle:
@@ -203,7 +204,61 @@ def _system_servers() -> List[str]:
                     servers.append(parts[1])
     except OSError:
         pass
-    return servers or ["1.1.1.1", "9.9.9.9"]
+    return servers
+
+
+def _windows_servers() -> List[str]:
+    """The resolvers Windows has configured, read through one fixed command.
+
+    Windows keeps no /etc/resolv.conf, so without this the client would either fail or
+    fall back to public resolvers, which sends target names to a third party.
+    """
+    command = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+               "Get-DnsClientServerAddress -ErrorAction Stop | "
+               "Select-Object -ExpandProperty ServerAddresses"]
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if completed.returncode != 0:
+        return []
+    servers: List[str] = []
+    for line in (completed.stdout or "").splitlines():
+        try:
+            server = str(ipaddress.ip_address(line.strip()))
+        except ValueError:
+            continue
+        if server not in servers:
+            servers.append(server)
+    return servers
+
+
+def _detect_servers() -> Tuple[List[str], str]:
+    servers = _windows_servers() if sys.platform == "win32" else _resolv_conf_servers()
+    if servers:
+        return servers, "windows" if sys.platform == "win32" else "resolv.conf"
+    return list(FALLBACK_SERVERS), "fallback"
+
+
+def system_servers() -> Tuple[List[str], str]:
+    """The configured resolvers and where they came from: environment, the system, or fallback.
+
+    Detection runs once per process: reading the Windows list starts PowerShell.
+    """
+    global _SYSTEM_CACHE
+    configured = os.environ.get("WEBSEC_DNS_SERVERS")
+    if configured:
+        servers = [part.strip() for part in configured.split(",") if part.strip()]
+        if servers:
+            return servers, "environment"
+    if _SYSTEM_CACHE is None:
+        _SYSTEM_CACHE = _detect_servers()
+    servers, source = _SYSTEM_CACHE
+    return list(servers), source
+
+
+def _system_servers() -> List[str]:
+    return system_servers()[0]
 
 
 class Resolver:
@@ -211,7 +266,12 @@ class Resolver:
 
     def __init__(self, servers: Optional[Sequence[str]] = None, timeout: float = 3.0,
                  attempts: int = 2):
-        self.servers = list(servers or _system_servers())
+        if servers:
+            self.servers, self.source = list(servers), "explicit"
+        else:
+            self.servers, self.source = system_servers()
+        # A scan that reaches public resolvers because nothing could be read says so in the report.
+        self.fallback = self.source == "fallback"
         self.timeout = max(0.5, float(timeout))
         self.attempts = max(1, int(attempts))
 

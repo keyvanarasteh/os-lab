@@ -109,6 +109,42 @@ class MonitorRunner:
         return True
 
 
+def stop_process_tree(process, platform: Optional[str] = None) -> str:
+    """Stop a job and everything it started; "" when it is gone, else the reason it is not.
+
+    POSIX jobs run in their own process group (``start_new_session``), so the group is
+    signalled and then killed. Windows has no ``os.killpg``: ``taskkill /T /F`` stops the
+    tree, and its failure is reported instead of raised as an AttributeError.
+    """
+    platform = platform or os.name
+    if platform == "nt":
+        try:
+            completed = subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                                       capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return f"taskkill could not run ({exc})"
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout or "taskkill failed").strip()
+            return detail.splitlines()[-1][:300] if detail else "taskkill failed"
+    else:
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+        except (OSError, AttributeError) as exc:
+            return f"the process group could not be stopped ({exc})"
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except (OSError, AttributeError) as exc:
+                return f"the process group could not be killed ({exc})"
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        return "the scan did not stop in time"
+    return ""
+
+
 def api_for(root: str) -> "WebSecAPI":
     """One API object per checkout, because scan jobs live in its memory.
 
@@ -404,17 +440,9 @@ class WebSecAPI:
         if job is None:
             raise WebSecError(404, "Unknown scan id")
         if job["state"] == "running" and job["process"].poll() is None:
-            try:
-                os.killpg(os.getpgid(job["process"].pid), signal.SIGTERM)
-            except OSError as exc:
-                raise WebSecError(500, f"The scan could not be stopped: {exc}") from None
-            try:
-                job["process"].wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(os.getpgid(job["process"].pid), signal.SIGKILL)
-                except OSError:
-                    pass
+            failure = stop_process_tree(job["process"])
+            if failure:
+                raise WebSecError(500, f"The scan could not be stopped: {failure}")
             job["state"] = "cancelled"
             job["finished"] = time.time()
         return self._job_view(job)

@@ -1,5 +1,6 @@
 """Web Sec Lab console contracts: readiness, typed plans and API validation."""
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -402,3 +403,82 @@ def test_reports_export_as_pdf_and_docx(tmp_path, monkeypatch):
     with pytest.raises(websec_api.WebSecError) as missing:
         api.get("/api/websec/report", {"target": ["localhost"], "name": ["20200101T000000Z-1.json"], "format": ["pdf"]})
     assert missing.value.status == 404
+
+
+# ── honest readiness, first launch and cancellation ──────────────────────────
+
+def test_lab_status_reports_nothing_checked_when_the_engine_does_not_answer(monkeypatch):
+    monkeypatch.setattr(websec_control, "readiness",
+                        lambda root: {"state": "unavailable", "reason": "the engine did not report readiness (exit 1)"})
+    status = websec_control.lab_status(str(ROOT), "macos")
+    assert status["state"] == "unavailable"
+    assert [item["checked"] for item in status["requirements"]] == [False, False, False]
+    assert "did not report readiness" in status["reasons"][0]
+    assert not any("Python" in reason or "storage" in reason for reason in status["reasons"])
+
+
+def test_lab_status_reads_the_guard_counts_in_its_scope_note(monkeypatch):
+    payload = dict(READY, scope={"valid": True, "name": "unit", "expires": "2099-01-01",
+                                 "counts": {"hosts": 3, "packages": 0, "devices": 0, "paths": 0}})
+    monkeypatch.setattr(websec_control, "readiness", lambda root: payload)
+    notes = websec_control.lab_status(str(ROOT), "linux")["notes"]
+    assert any("covers 3 host rule(s)" in note for note in notes)
+
+
+def test_lab_status_points_at_in_app_actions_instead_of_terminal_commands(monkeypatch):
+    payload = dict(READY, storage_writable=False, scope={"valid": False, "reason": "no scope declared"})
+    monkeypatch.setattr(websec_control, "readiness", lambda root: payload)
+    status = websec_control.lab_status(str(ROOT), "linux")
+    reasons = " ".join(status["reasons"])
+    assert "labctl" not in reasons and "scope.example.json" not in reasons
+    assert any("Setup in Readiness & setup" in reason for reason in status["reasons"])
+    assert [item["checked"] for item in status["requirements"]] == [True, True, True]
+
+
+def test_the_engine_runs_on_the_interpreter_the_console_uses(monkeypatch):
+    """No second setup path: the lab runs on whatever Python the app already uses."""
+    monkeypatch.delenv("WEBSEC_PYTHON", raising=False)
+    assert websec_control.python() == sys.executable
+    payload = websec_control.readiness(str(ROOT))
+    assert payload["python"].startswith(f"{sys.version_info[0]}.{sys.version_info[1]}")
+
+
+class FakeProcess:
+    pid = 4242
+
+    def __init__(self):
+        self.waits = []
+
+    def poll(self):
+        return None
+
+    def wait(self, timeout=None):
+        self.waits.append(timeout)
+        return 0
+
+
+def test_cancel_stops_a_scan_tree_with_taskkill_on_windows(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(websec_api.subprocess, "run", fake_run)
+    assert websec_api.stop_process_tree(FakeProcess(), platform="nt") == ""
+    assert calls[0] == ["taskkill", "/T", "/F", "/PID", "4242"]
+
+
+def test_cancel_reports_a_taskkill_failure_instead_of_raising(monkeypatch):
+    monkeypatch.setattr(websec_api.subprocess, "run",
+                        lambda argv, **kwargs: subprocess.CompletedProcess(argv, 128, "", "ERROR: not found"))
+    reason = websec_api.stop_process_tree(FakeProcess(), platform="nt")
+    assert "not found" in reason
+
+
+def test_cancel_stops_the_process_group_elsewhere(monkeypatch):
+    killed = []
+    monkeypatch.setattr(websec_api.os, "killpg", lambda pgid, sig: killed.append((pgid, sig)))
+    monkeypatch.setattr(websec_api.os, "getpgid", lambda pid: pid)
+    assert websec_api.stop_process_tree(FakeProcess(), platform="posix") == ""
+    assert killed and killed[0][1] == websec_api.signal.SIGTERM

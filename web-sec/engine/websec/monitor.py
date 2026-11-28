@@ -29,6 +29,7 @@ from datetime import date, datetime, timezone
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .config import default_storage
+from . import notify
 
 STORE = "monitor.json"
 VERSION = 1
@@ -346,7 +347,7 @@ def status(root: Optional[str] = None) -> Dict[str, object]:
     return {"config": loaded["config"], "configError": loaded["configError"],
             "targets": state.get("targets", {}), "activeWarnings": active_warnings(state),
             "events": list(reversed(state.get("events") or []))[:30],
-            "intervals": list(INTERVALS)}
+            "intervals": list(INTERVALS), "notifier": notify.availability()}
 
 
 __all__ = ["MonitorConfigError", "assess", "assess_error", "assess_scope", "active_warnings", "default_config",
