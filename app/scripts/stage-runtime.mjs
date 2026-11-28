@@ -66,6 +66,7 @@ export const REQUIRED = [
   "web-sec/engine/websec/channels.py", "web-sec/engine/websec/vault.py",
   "cve-lab/run.py", "cve-lab/engine/cvelab/__init__.py", "cve-lab/engine/cvelab/cli.py",
   "cve-lab/engine/cvelab/transport.py", "console/cve_api.py",
+  "firewall-lab/catalog.json", "firewall-lab/normalize.json",
   "docs/legal/PRIVACY.md",
   "plugins/claude/os-lab/launcher.py", "plugins/codex/os-lab/launcher.py",
   "plugins/cursor/os-lab/launcher.py", "plugins/zcode/os-lab/launcher.py", "plugins/grok/os-lab/launcher.py",

@@ -83,6 +83,8 @@ const BUNDLE_FILES: &[&str] = &[
     "cve-lab/engine/cvelab/cli.py",
     "cve-lab/engine/cvelab/transport.py",
     "console/cve_api.py",
+    "firewall-lab/catalog.json",
+    "firewall-lab/normalize.json",
     "plugins/claude/os-lab/launcher.py",
     "plugins/codex/os-lab/launcher.py",
     "plugins/cursor/os-lab/launcher.py",
@@ -406,6 +408,20 @@ mod tests {
         let bundle = tmp("empty");
         let data = tmp("data2");
         assert!(sync_bundle(&bundle, &data, "1").unwrap_err().contains("npm run stage"));
+    }
+
+    // The firewall advisor tools read the catalog and the normalize rules from the data folder
+    // even when the content pack is installed; a bundle without them fails the floor check.
+    #[test]
+    fn the_bundle_floor_includes_the_firewall_advisor_files() {
+        let d = tmp("firewall-floor");
+        fake_root(&d, "v1");
+        assert!(is_complete_bundle(&d));
+        fs::remove_file(d.join("firewall-lab/catalog.json")).unwrap();
+        assert!(!is_complete_bundle(&d));
+        fs::write(d.join("firewall-lab/catalog.json"), "x").unwrap();
+        fs::remove_file(d.join("firewall-lab/normalize.json")).unwrap();
+        assert!(!is_complete_bundle(&d));
     }
 
     #[test]
