@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Linux status</title>
-<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}</style>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;word-break:break-all}.value{text-align:right;min-width:0;overflow-wrap:anywhere}</style>
 </head>
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
@@ -13,20 +13,55 @@
 
 window.__oslabUi.onUpdate(function (s) {
   var d = s.output || {};
-  var status = d.status || d.lab || d;
-  var ready = status.readiness || status.state || status.status || "unknown";
-  var cls = ready === "ready" ? "ok" : (ready === "needs-setup" || ready === "stopped") ? "warn" : "bad";
-  var actions = status.actions || d.actions || [];
-  var list = (Array.isArray(actions)?actions:[]).slice(0,12).map(function(a){
-    var id = typeof a === "string" ? a : (a.id||a.action||JSON.stringify(a));
-    return "<li>"+id+"</li>";
-  }).join("") || "<li class=\"muted\">No actions</li>";
-  document.getElementById("root").innerHTML = "<div class=\"hero\"><div class=\"muted\">Linux Lab</div>"
-    + "<div class=\"title\">"+ready+"</div><span class=\"chip "+cls+"\">"+ready+"</span></div>"
-    + "<div class=\"card\"><h2>Actions</h2><ul>"+list+"</ul>"
-    + "<button class=\"primary\" id=\"refresh\">Refresh</button></div>"
-    + "<pre class=\"muted\">"+JSON.stringify({provider:status.provider,reasons:status.reasons,summary:status.summary},null,2)+"</pre>";
-  document.getElementById("refresh").onclick = function(){ window.__oslabUi.callTool("linux_status", {}); };
+  function esc(value) {
+    return String(value === null || value === undefined ? "" : value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function texts(items, limit) {
+    return (Array.isArray(items) ? items : []).map(function (item) {
+      return typeof item === "string" ? item : (item && (item.label || item.id || item.summary)) || "";
+    }).filter(Boolean).slice(0, limit || 12);
+  }
+  function bullets(items, empty) {
+    var rows = texts(items);
+    if (!rows.length) return "<p class=\"muted\">" + esc(empty) + "</p>";
+    return "<ul>" + rows.map(function (item) { return "<li>" + esc(item) + "</li>"; }).join("") + "</ul>";
+  }
+  var root = document.getElementById("root");
+  if (d.error) {
+    root.innerHTML = "<h1>Linux status</h1><div class=\"card\"><span class=\"chip bad\">Refused</span><p>" + esc(d.error) + "</p></div>"
+      + "<button class=\"primary\" id=\"refresh\">Try again</button>";
+    document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("linux_status", {}); };
+    return;
+  }
+  if (!d.state) {
+    root.innerHTML = "<h1>Linux status</h1><p class=\"empty\">No Linux Lab status was returned.</p>"
+      + "<button class=\"primary\" id=\"refresh\">Refresh</button>";
+    document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("linux_status", {}); };
+    return;
+  }
+  var state = String(d.state);
+  var cls = state === "ready" ? "ok" : (state === "needs-setup" || state === "stopped") ? "warn" : "bad";
+  var requirements = (Array.isArray(d.requirements) ? d.requirements : []).map(function (item) {
+    if (typeof item === "string") return item;
+    var name = item && (item.label || item.name || item.id);
+    if (!name) return "";
+    return name + (item.found === true ? " — found" : item.found === false ? " — missing" : "");
+  }).filter(Boolean);
+  root.innerHTML = "<div class=\"hero\"><div class=\"muted\">" + esc(d.label || "Linux Lab") + "</div>"
+    + "<div class=\"title\">" + esc(state) + "</div><span class=\"chip " + cls + "\">" + esc(state) + "</span></div>"
+    + (d.summary ? "<p class=\"muted\">" + esc(d.summary) + "</p>" : "")
+    + "<div class=\"card\"><h2>Details</h2>"
+    + (d.provider ? "<div class=\"row\"><span class=\"muted\">Provider</span><span class=\"value\">" + esc(d.provider) + "</span></div>" : "")
+    + "<div class=\"row\"><span class=\"muted\">Installed</span><span class=\"value\">" + (d.installed === true ? "yes" : "no") + "</span></div>"
+    + "</div>"
+    + "<div class=\"card\"><h2>Reasons</h2>" + bullets(d.reasons, "Nothing blocks this lab.") + "</div>"
+    + "<div class=\"card\"><h2>Requirements</h2>" + bullets(requirements, "No requirements reported.") + "</div>"
+    + "<div class=\"card\"><h2>Notes</h2>" + bullets(d.notes, "No notes.") + "</div>"
+    + "<div class=\"card\"><h2>Actions</h2>" + bullets(d.actions, "No actions are available on this host.")
+    + "<button class=\"primary\" id=\"refresh\">Refresh</button></div>";
+  document.getElementById("refresh").onclick = function () { window.__oslabUi.callTool("linux_status", {}); };
 });
 
 </script>

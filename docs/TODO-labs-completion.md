@@ -3,12 +3,20 @@
 Plan, findings L1–L15 and rules: [PLAN-labs-completion.md](PLAN-labs-completion.md).
 Runs in parallel with #422. Order: C0 → C4 → C5 → C2 → C3 → C1 → C6 → C7 (see "Working beside #422" in the plan). Progress is the sum of finished batch weights: C0 10, C1 12, C2 20, C3 18, C4 18, C5 6, C6 10, C7 6.
 
-**Progress: 10% (C0 finished).** C4 and C5 are partly done and are not counted until their
+**Progress: 16% (C0 and C5 finished).** C4 and C2 are partly done and are not counted until their
 remaining items close; see the progress log in [PLAN-labs-completion.md](PLAN-labs-completion.md#progress-log).
 
 - [x] C0. Verify findings, per-lab feature matrix, mark stale items, reset unproven verification ([matrix](LABS-FEATURE-MATRIX.md))
 - [ ] C1. First run per lab from a staged runtime: bundle, readiness, setup actions
 - [ ] C2. Real widget views instead of raw JSON, plan widget fix, render tests
+      — **partly done**: the two plan widgets and the two Linux widgets now render named fields
+      with escaped data, error and empty states; Refresh sends the `action` the plan tools require
+      (L2 fixed for `android_plan` and `source_plan`). `android-lab/lab/tests/test_mcp_widget_render.py`
+      runs the widget's own script under a Node stub host with real tool output (10 + 8 assertions),
+      and the four widget entries in `console/mcp_verification.json` are `verified` again.
+      Still raw: android (status, jobs, frida, overview app), ios (status, devices, resources,
+      screenshot, simulator, overview app), source (status, analyzer, candidates, overview app),
+      web (status, engine, injections, profiles, windows, overview app).
 
 ## C3: MCP coverage
 

@@ -163,9 +163,9 @@ already has the equivalent gate, the `win-lab/winapps-policy.json` allowlist, so
 targets through the guard would have added a refusal path that fails closed for every operator
 without a `scope.json`.
 
-### C5 — partly done (Source half done, 4/6 by scope)
+### C5 — done (6/6)
 
-In: `source-lab/scripts/build_reference_data.py` generates a deterministic engine map (78
+Source half: `source-lab/scripts/build_reference_data.py` generates a deterministic engine map (78
 modules, 345 symbols, 123 import edges) from `source-lab/engine/source_lab` with `--write`, fails
 with `--check` on drift, and the digest/size/date are shown in the Pipeline view; the unused
 hand-made `graph` snapshot is gone; `source-lab/engine/tests/test_reference_data.py` covers
@@ -173,12 +173,31 @@ determinism, import aliases, a new module changing the digest, a syntax error an
 blocks. `source-lab/TODO.md` NEXT-03 records the completion, and Brain stays operator-provided.
 Engine suite: 202 passed.
 
-Left: the `windows-latest` leg added to `.github/workflows/web-lab.yml` has not run; the C5b
-item stays open until the Linux/macOS/Windows jobs are green.
+The Web Lab smoke is closed: `.github/workflows/web-lab.yml` runs
+`engine (ubuntu-22.04)`, `engine (macos-latest)` and `engine (windows-latest)`, and all three
+passed on PR run [46168242055](https://github.com/keyvanarasteh/os-lab/actions/runs/46168242055)
+(fmt, clippy `-D warnings` and `cargo test` per host). A `workflow_dispatch` run on the branch
+repeated the three legs.
+
+### C2 — partly done (4 of 24 widgets and apps)
+
+The two plan widgets and the two Linux widgets render named fields instead of a JSON blob, escape
+every value from the tool, show refusal and empty states, and their Refresh now sends the `action`
+the plan tools require (L2). `android-lab/lab/tests/test_mcp_widget_render.py` executes each
+widget's own script under a stub host (`android-lab/lab/tests/widget_render.mjs`, Node) with the
+payload the tool really returns, and asserts what a person sees plus the exact tool call the
+Refresh button makes. The four entries in `console/mcp_verification.json` are `verified` with that
+proof. Nothing about this was checked in a real MCP UI host; the harness is a stub.
+
+Still raw-JSON: android status, jobs, frida and the overview app; ios status, devices, resources,
+screenshot, simulator and the overview app; source status, analyzer, candidates and the overview
+app; web status, engine, injections, profiles, windows and the overview app.
 
 ### Unverified at this stop
 
 No Windows host: clipboard, UIPI refusal and frame capture are fake-tested only. No Linux host:
 the Web Lab Linux job is unchanged and previously green. Dashboard `tsc` still shows the 27
 known local `ImportMeta`/`?raw` errors; the changed files add none. No browser (e2e) run was
-made, so the paste preview UI is unproven.
+made, so the paste preview UI and the new `/contribute/` Windows section are unproven in a
+browser. The widget render tests run under a stub host, not inside a real MCP UI host, so the
+bridge, theming and host sizing are still only proven by the resource-load test.

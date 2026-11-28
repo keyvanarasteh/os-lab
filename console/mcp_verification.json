@@ -316,8 +316,8 @@
         "proof": "android-lab/lab/tests/test_mcp_labs.py"
       },
       "widget": {
-        "status": "pending",
-        "proof": "C0 audit: test_mcp_ui_hosts.py only lists/reads the resource and checks linking; no test renders the widget with tool output yet (docs/LABS-FEATURE-MATRIX.md)."
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
       },
       "app": {
         "status": "none",
@@ -1479,8 +1479,8 @@
         "proof": "android-lab/lab/tests/test_mcp_labs.py"
       },
       "widget": {
-        "status": "pending",
-        "proof": "C0 audit: test_mcp_ui_hosts.py only lists/reads the resource and checks linking; no test renders the widget with tool output yet (docs/LABS-FEATURE-MATRIX.md)."
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
       },
       "app": {
         "status": "none",
@@ -1509,8 +1509,8 @@
         "proof": "android-lab/lab/tests/test_mcp_labs.py"
       },
       "widget": {
-        "status": "pending",
-        "proof": "C0 audit: test_mcp_ui_hosts.py only lists/reads the resource and checks linking; no test renders the widget with tool output yet (docs/LABS-FEATURE-MATRIX.md)."
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
       },
       "app": {
         "status": "none",
@@ -1955,8 +1955,8 @@
         "proof": "android-lab/lab/tests/test_mcp_labs.py"
       },
       "widget": {
-        "status": "pending",
-        "proof": "C0 audit: test_mcp_ui_hosts.py only lists/reads the resource and checks linking; no test renders the widget with tool output yet (docs/LABS-FEATURE-MATRIX.md)."
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
       },
       "app": {
         "status": "none",
