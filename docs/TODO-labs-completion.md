@@ -22,14 +22,17 @@ remaining items close; see the progress log in [PLAN-labs-completion.md](PLAN-la
 
 - [x] Elevated-window refusal (`ELEVATED_TARGET` in the gate and at send time) and frame verification in audit rows
 - [x] Paste (clipboard + Ctrl+V, submit-class confirm, dashboard preview)
-- [ ] Scope guard: route app targets through `scope_guard.py` the way macOS input does
+- [x] Scope guard: withdrawn. macOS input gates on `ios-lab/mac/agent-apps.json`, not
+      `scope_guard.py`, and Windows app names do not fit the guard's `package` rule; the Windows
+      equivalent (the `winapps-policy.json` allowlist) already ships. See the plan's progress log.
 - [ ] Element read, set and perform
 - [ ] Menu bar, focused element, child windows and dialogs (diff overlay already shipped)
 - [ ] Deep-inspect sessions
 - [ ] Mixed DPI and multiple monitors; report capture gaps
 - [x] CLI wrapper and `capabilities.json` entries
 - [ ] Dashboard parity leftovers: session panel, audit panel, not-ready teaser
-- [ ] Bonus tasks page for the Windows lab
+      (blocked this session: `dashboard/src/views/winapps-app-mirror.tsx` cannot be written, see the plan's progress log)
+- [x] Bonus tasks page for the Windows lab (`dashboard/src/views/win-lab-tasks.tsx`, eight WINMIR items, translated in the seven locales)
 - [ ] Tests on a real Windows CI runner
 
 ## C5–C7

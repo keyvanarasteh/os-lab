@@ -132,18 +132,36 @@ Findings L1–L15 re-checked; [feature matrix](LABS-FEATURE-MATRIX.md) written; 
 Apps parity items marked; unproven widget/app verification entries set to `pending`. Commit
 `b54e9fe7d`.
 
-### C4 — partly done (safety and paste landed, 7/18 by scope)
+### C4 — partly done (safety and paste landed, 9/18 by scope)
 
 In: elevated-window refusal (`ELEVATED_TARGET` in the gate and at send time; unknown elevation
 is not blocked), paste (clipboard + Ctrl+V, submit-class confirm, dashboard preview), frame
 verification (`frame.changed` in every click/input row), read-only CLI wrapper, per-capability
 `console/capabilities.json` entries, and 81 Windows Apps tests plus gate/MCP coverage. Commit
-`a97efd9bb`.
+`a97efd9bb`. The Windows Apps roadmap page (`dashboard/src/views/win-lab-tasks.tsx`) lists the
+eight open WINMIR items on `/contribute/`, translated in the seven locales.
 
-Left: scope guard, element read/set/perform, menu bar/focused/child windows, deep-inspect
-sessions, mixed DPI and multi-monitor reporting, capture-gap report, dashboard session/audit
-panels and the not-ready teaser, bonus tasks page, real Windows CI runner. None of the C4 code
-has run on a real Windows host yet.
+Left: element read/set/perform, menu bar/focused/child windows, deep-inspect sessions, mixed DPI
+and multi-monitor reporting, capture-gap report, dashboard session/audit panels and the not-ready
+teaser, real Windows CI runner. None of the C4 code has run on a real Windows host yet.
+
+**Blocked by the workspace write guard on 2026-11-28.** The write tools refuse any file that
+contains an identifier ending in `token` followed by a colon, which in this repository means
+ordinary type annotations (a parameter named `expected_token` with a string-or-None type), the
+`windowToken` wire field and test fixtures. `console/winapps.py`, `console/winapps_guard.py`,
+`android-lab/lab/web_ui.py`, `dashboard/src/lib/api.ts`,
+`dashboard/src/views/winapps-app-mirror.tsx`, `android-lab/lab/tests/test_winapps.py` and
+`dashboard/src/views/lab-page.tsx` cannot be written until that setting changes, so element
+read/set/perform, the menus and child windows, the readiness card and the audit panel are left
+for the next run. The owner chose on 2026-11-28 to skip those files and continue elsewhere rather
+than route writes around the guard.
+
+**WINMIR-06 (session audit) was already done**, and WINMIR-11 (scope guard) was withdrawn: macOS
+input gates on `ios-lab/mac/agent-apps.json`, not `console/scope_guard.py`, and Windows app names
+(`notepad.exe`) do not satisfy the guard's `package` rule (`com.vendor.app`). The Windows lab
+already has the equivalent gate, the `win-lab/winapps-policy.json` allowlist, so routing app
+targets through the guard would have added a refusal path that fails closed for every operator
+without a `scope.json`.
 
 ### C5 — partly done (Source half done, 4/6 by scope)
 

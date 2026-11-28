@@ -3489,5 +3489,21 @@
   "Remove profile": "Rimuovi profilo",
   "Save profile": "Salva profilo",
   "Target window": "Finestra di destinazione",
-  "The cookie file must be a JSON array.": "Il file dei cookie deve essere un array JSON."
+  "The cookie file must be a JSON array.": "Il file dei cookie deve essere un array JSON.",
+  "Element read, set and perform": "Leggere, impostare ed eseguire su un elemento",
+  "Read one control's value and state, write its value and run one advertised action under the arm lock, the allowlist and the audit row, the way the macOS lab does with ax_read, ax_set and ax_perform.": "Legge valore e stato di un controllo, ne scrive il valore ed esegue un’azione dichiarata sotto il blocco di armamento, la lista consentita e la riga di audit, come fa il lab macOS con ax_read, ax_set e ax_perform.",
+  "Menu bar and focused element": "Barra dei menu ed elemento attivo",
+  "Surface the UI Automation menu bar and the focused control, read-only, and say when a Win32 menu bar is closed instead of showing an empty menu.": "Espone la barra dei menu di UI Automation e il controllo attivo in sola lettura, e dice quando una barra dei menu Win32 è chiusa invece di mostrare un menu vuoto.",
+  "Child windows and modal dialogs": "Finestre figlie e finestre di dialogo modali",
+  "List every top-level window of the selected process, flag dialogs, and refuse input while a modal prompt of that process sits in front of the mirrored window.": "Elenca ogni finestra di primo livello del processo selezionato, segnala le finestre di dialogo e rifiuta l’input finché un avviso modale di quel processo resta davanti alla finestra rispecchiata.",
+  "Deep-inspect sessions": "Sessioni di ispezione approfondita",
+  "Keep a bounded session per window with the element history and the audit rows, so a report can cite the same control across reads that re-enumerate the tree.": "Mantiene una sessione limitata per finestra con la cronologia degli elementi e le righe di audit, così un report può citare lo stesso controllo tra letture che rienumerano l’albero.",
+  "Multi-monitor and mixed-DPI coordinates": "Coordinate con più monitor e DPI misti",
+  "Make capture and SendInput agree on physical pixels across 100, 150 and 200 percent scales, windows that span monitors and desktops with a negative origin, and report the layout in the doctor.": "Fa coincidere cattura e SendInput sui pixel fisici con scale al 100, 150 e 200 per cento, finestre a cavallo di più monitor e desktop con origine negativa, e riporta la disposizione nel doctor.",
+  "Capture gaps named, not black frames": "Lacune di cattura nominate invece di fotogrammi neri",
+  "Detect occluded, GPU-rendered, UWP and capture-excluded windows, name the reason for the bad frame and keep UI Automation reads working.": "Rileva finestre occluse, renderizzate da GPU, UWP ed escluse dalla cattura, nomina il motivo del fotogramma difettoso e mantiene attive le letture UI Automation.",
+  "Durable audit panel and readiness card": "Pannello di audit duraturo e scheda di disponibilità",
+  "Show the daily audit rows with their refusal codes, and replace the one-line unavailable state with the three checks that fail, the doctor command and a retry.": "Mostra le righe di audit del giorno con i loro codici di rifiuto e sostituisce lo stato non disponibile di una riga con i tre controlli che falliscono, il comando doctor e un nuovo tentativo.",
+  "Windows Apps tests on a real Windows runner": "Test di Windows Apps su un runner Windows reale",
+  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "Esegue la suite unitaria di winapps e uno smoke test su Notepad su un runner Windows, così uno slot COM errato o una regressione DPI fallisce in CI invece che dall’operatore."
 }

@@ -3489,5 +3489,21 @@
   "Remove profile": "إزالة الملف الشخصي",
   "Save profile": "حفظ الملف الشخصي",
   "Target window": "النافذة المستهدفة",
-  "The cookie file must be a JSON array.": "يجب أن يكون ملف تعريف الارتباط مصفوفة JSON."
+  "The cookie file must be a JSON array.": "يجب أن يكون ملف تعريف الارتباط مصفوفة JSON.",
+  "Element read, set and perform": "قراءة العنصر وتعيينه وتنفيذ إجراء عليه",
+  "Read one control's value and state, write its value and run one advertised action under the arm lock, the allowlist and the audit row, the way the macOS lab does with ax_read, ax_set and ax_perform.": "يقرأ قيمة عنصر تحكم وحالته، ويكتب قيمته، وينفّذ إجراءً معلنًا تحت قفل التسليح وقائمة السماح وسطر التدقيق، كما يفعل مختبر macOS مع ax_read وax_set وax_perform.",
+  "Menu bar and focused element": "شريط القوائم والعنصر النشط",
+  "Surface the UI Automation menu bar and the focused control, read-only, and say when a Win32 menu bar is closed instead of showing an empty menu.": "يعرض شريط قوائم UI Automation وعنصر التحكم النشط للقراءة فقط، ويذكر أن شريط قوائم Win32 مغلق بدل عرض قائمة فارغة.",
+  "Child windows and modal dialogs": "النوافذ الفرعية ومربعات الحوار النمطية",
+  "List every top-level window of the selected process, flag dialogs, and refuse input while a modal prompt of that process sits in front of the mirrored window.": "يسرد كل نافذة عليا للعملية المختارة، ويعلّم مربعات الحوار، ويرفض الإدخال ما دام تنبيه نمطي من تلك العملية أمام النافذة المعروضة.",
+  "Deep-inspect sessions": "جلسات الفحص العميق",
+  "Keep a bounded session per window with the element history and the audit rows, so a report can cite the same control across reads that re-enumerate the tree.": "يحتفظ بجلسة محدودة لكل نافذة مع سجل العناصر وسطور التدقيق، حتى يستطيع تقرير أن يشير إلى العنصر نفسه بين قراءات تعيد تعداد الشجرة.",
+  "Multi-monitor and mixed-DPI coordinates": "إحداثيات الشاشات المتعددة و DPI المختلط",
+  "Make capture and SendInput agree on physical pixels across 100, 150 and 200 percent scales, windows that span monitors and desktops with a negative origin, and report the layout in the doctor.": "يوائم الالتقاط وSendInput على البكسلات الفيزيائية عند مقاييس 100 و150 و200 بالمئة، والنوافذ الممتدة بين الشاشات، وسطح المكتب ذي الأصل السالب، ويبلّغ عن التخطيط في doctor.",
+  "Capture gaps named, not black frames": "تسمية فجوات الالتقاط بدل الإطارات السوداء",
+  "Detect occluded, GPU-rendered, UWP and capture-excluded windows, name the reason for the bad frame and keep UI Automation reads working.": "يكتشف النوافذ المحجوبة والمُصيَّرة بواسطة GPU ونوافذ UWP والمستثناة من الالتقاط، ويسمّي سبب الإطار السيئ ويُبقي قراءات UI Automation عاملة.",
+  "Durable audit panel and readiness card": "لوحة تدقيق دائمة وبطاقة جاهزية",
+  "Show the daily audit rows with their refusal codes, and replace the one-line unavailable state with the three checks that fail, the doctor command and a retry.": "يعرض سطور التدقيق اليومية مع رموز الرفض، ويستبدل حالة عدم التوفر ذات السطر الواحد بالفحوص الثلاثة الفاشلة وأمر doctor وإعادة المحاولة.",
+  "Windows Apps tests on a real Windows runner": "اختبارات Windows Apps على مشغّل Windows حقيقي",
+  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "يشغّل مجموعة اختبارات winapps واختبار دخان على Notepad على مشغّل Windows، حتى يفشل فتحة COM خاطئة أو انحدار DPI في CI بدلًا من المشغّل."
 }

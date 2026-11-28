@@ -3489,5 +3489,21 @@
   "Remove profile": "Profili kaldır",
   "Save profile": "Profili kaydet",
   "Target window": "Hedef pencere",
-  "The cookie file must be a JSON array.": "Çerez dosyası bir JSON dizisi olmalıdır."
+  "The cookie file must be a JSON array.": "Çerez dosyası bir JSON dizisi olmalıdır.",
+  "Element read, set and perform": "Öğe okuma, ayarlama ve eylem",
+  "Read one control's value and state, write its value and run one advertised action under the arm lock, the allowlist and the audit row, the way the macOS lab does with ax_read, ax_set and ax_perform.": "macOS Laboratuvarı'nın ax_read, ax_set ve ax_perform ile yaptığı gibi, kol kilidi, izin listesi ve denetim satırı altında tek bir denetimin değerini ve durumunu okur, değerini yazar ve ilan edilen tek eylemi çalıştırır.",
+  "Menu bar and focused element": "Menü çubuğu ve odaklı öğe",
+  "Surface the UI Automation menu bar and the focused control, read-only, and say when a Win32 menu bar is closed instead of showing an empty menu.": "UI Automation menü çubuğunu ve odaklı denetimi salt okunur olarak gösterir; Win32 menü çubuğu kapalıyken boş menü yerine bunu söyler.",
+  "Child windows and modal dialogs": "Alt pencereler ve modal iletişim kutuları",
+  "List every top-level window of the selected process, flag dialogs, and refuse input while a modal prompt of that process sits in front of the mirrored window.": "Seçili sürecin her üst düzey penceresini listeler, iletişim kutularını işaretler ve o sürecin modal bir istemi yansıtılan pencerenin önünde dururken girdiyi reddeder.",
+  "Deep-inspect sessions": "Derin inceleme oturumları",
+  "Keep a bounded session per window with the element history and the audit rows, so a report can cite the same control across reads that re-enumerate the tree.": "Pencere başına öğe geçmişini ve denetim satırlarını taşıyan sınırlı bir oturum tutar; böylece bir rapor, ağacı yeniden sayan okumalar arasında aynı denetimi anabilir.",
+  "Multi-monitor and mixed-DPI coordinates": "Çok monitörlü ve karışık DPI koordinatları",
+  "Make capture and SendInput agree on physical pixels across 100, 150 and 200 percent scales, windows that span monitors and desktops with a negative origin, and report the layout in the doctor.": "Yakalama ile SendInput'u yüzde 100, 150 ve 200 ölçeklerde, monitörler arası pencerelerde ve negatif başlangıçlı masaüstlerinde fiziksel pikseller üzerinde uzlaştırır; düzeni doctor çıktısında bildirir.",
+  "Capture gaps named, not black frames": "Siyah kare yerine adlandırılmış yakalama boşlukları",
+  "Detect occluded, GPU-rendered, UWP and capture-excluded windows, name the reason for the bad frame and keep UI Automation reads working.": "Örtülmüş, GPU ile çizilen, UWP ve yakalamadan dışlanmış pencereleri saptar, kötü karenin nedenini adlandırır ve UI Automation okumalarını çalışır tutar.",
+  "Durable audit panel and readiness card": "Kalıcı denetim paneli ve hazırlık kartı",
+  "Show the daily audit rows with their refusal codes, and replace the one-line unavailable state with the three checks that fail, the doctor command and a retry.": "Günlük denetim satırlarını ret kodlarıyla gösterir; tek satırlık kullanılamaz durumunu, başarısız olan üç denetim, doctor komutu ve yeniden deneme ile değiştirir.",
+  "Windows Apps tests on a real Windows runner": "Gerçek bir Windows çalıştırıcısında Windows Apps testleri",
+  "Run the winapps unit suite and one Notepad smoke test on a Windows runner, so a wrong COM slot or a DPI regression fails CI instead of the operator.": "winapps birim paketini ve bir Notepad duman testini Windows çalıştırıcısında çalıştırır; böylece yanlış bir COM yuvası veya DPI gerilemesi operatörün yerine CI'da başarısız olur."
 }
