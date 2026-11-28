@@ -12,7 +12,7 @@ export function SourcePipeline() {
   const stages = Array.isArray(payload.stages) ? payload.stages : [];
   const stage = stages.find(s => s.id === selected) ?? stages[0];
   return <>
-    <Section title="Pipeline" description="Architecture reference: the stage prose is curated, the engine map is generated from the engine source and checked; no live run is implied." action={<button className="iux-btn" onClick={remote.refresh}>Refresh</button>}>
+    <Section title="Pipeline" description="Pinned architecture reference; no live run or automatic regeneration is implied. The engine map below is generated from the engine source and checked." action={<button className="iux-btn" onClick={remote.refresh}>Refresh</button>}>
       {remote.loading && <Skeleton />}{remote.error && <Status value={{ ok: false, text: remote.error }} />}
       <p data-no-translate>{remote.data?.source ?? "bundled-reference"} · {remote.data?.date ?? reference.date} · {remote.data?.revision ?? reference.revision}</p>
       <p data-no-translate>{`Engine map: ${reference.generated.moduleCount} modules, ${reference.generated.symbolCount} symbols · ${reference.generated.digest.slice(0, 19)}… · generated ${reference.generated.date}`}</p>

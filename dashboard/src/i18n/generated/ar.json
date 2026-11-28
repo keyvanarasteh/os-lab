@@ -2079,7 +2079,7 @@
   "Inputs": "المدخلات",
   "Manifest candidates": "البيانات المرشحة",
   "Outputs": "المخرجات",
-  "Pinned architecture reference; no live run or automatic regeneration is implied.": "مرجع معماري مثبت؛ لا يعني تشغيلًا حيًا أو إعادة إنشاء تلقائية.",
+  "Pinned architecture reference; no live run or automatic regeneration is implied. The engine map below is generated from the engine source and checked.": "مرجع معماري مثبت؛ لا يعني تشغيلًا حيًا أو إعادة إنشاء تلقائية. خريطة المحرك أدناه تُولَّد من مصدر المحرك وتُفحَص.",
   "Pipeline reference": "مرجع مسار المعالجة",
   "Risk rules": "قواعد المخاطر",
   "Signatures": "التواقيع",

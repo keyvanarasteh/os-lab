@@ -2079,7 +2079,7 @@
   "Inputs": "ورودی‌ها",
   "Manifest candidates": "نامزدهای مانیفست",
   "Outputs": "خروجی‌ها",
-  "Pinned architecture reference; no live run or automatic regeneration is implied.": "مرجع معماری ثابت؛ به معنای اجرای زنده یا تولید خودکار نیست.",
+  "Pinned architecture reference; no live run or automatic regeneration is implied. The engine map below is generated from the engine source and checked.": "مرجع معماری ثابت؛ به معنای اجرای زنده یا تولید خودکار نیست. نقشهٔ موتور در پایین از منبع موتور تولید و بررسی می‌شود.",
   "Pipeline reference": "مرجع خط پردازش",
   "Risk rules": "قواعد ریسک",
   "Signatures": "امضاها",

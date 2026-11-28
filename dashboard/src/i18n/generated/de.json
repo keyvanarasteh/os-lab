@@ -2079,7 +2079,7 @@
   "Inputs": "Eingaben",
   "Manifest candidates": "Manifest-Kandidaten",
   "Outputs": "Ausgaben",
-  "Pinned architecture reference; no live run or automatic regeneration is implied.": "Fixierte Architekturreferenz; kein Live-Lauf oder automatische Neuerzeugung.",
+  "Pinned architecture reference; no live run or automatic regeneration is implied. The engine map below is generated from the engine source and checked.": "Fixierte Architekturreferenz; kein Live-Lauf oder automatische Neuerzeugung. Die Engine-Karte unten wird aus dem Engine-Quelltext erzeugt und geprüft.",
   "Pipeline reference": "Pipeline-Referenz",
   "Risk rules": "Risikoregeln",
   "Signatures": "Signaturen",

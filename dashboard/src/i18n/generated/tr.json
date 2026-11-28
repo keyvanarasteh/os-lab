@@ -2079,7 +2079,7 @@
   "Inputs": "Girdiler",
   "Manifest candidates": "Manifest adayları",
   "Outputs": "Çıktılar",
-  "Pinned architecture reference; no live run or automatic regeneration is implied.": "Sabitlenmiş mimari başvurusu; canlı çalıştırma veya otomatik yenileme anlamına gelmez.",
+  "Pinned architecture reference; no live run or automatic regeneration is implied. The engine map below is generated from the engine source and checked.": "Sabitlenmiş mimari başvurusu; canlı çalıştırma veya otomatik yenileme anlamına gelmez. Aşağıdaki motor haritası motor kaynağından üretilir ve denetlenir.",
   "Pipeline reference": "İşlem hattı başvurusu",
   "Risk rules": "Risk kuralları",
   "Signatures": "İmzalar",
