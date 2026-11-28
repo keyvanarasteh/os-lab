@@ -55,17 +55,34 @@ test("the workbench drives a running engine: windows, injections and the event l
   expect(opened).toEqual([{ url: "https://os-lab.dev", profile: "default", viewport: "mobile", user_agent: null }]);
 });
 
-test("a stopped engine offers Start engine and the console answers", async ({ page }) => {
-  await mockWeb(page, "stopped");
+async function countStarts(page: Page) {
   const started: string[] = [];
   await page.route("**/api/web/engine/start", (route) => {
     started.push(route.request().method());
-    return route.fulfill({ json: { state: "ready", pid: 123 } });
+    return route.fulfill({ status: 502, json: { error: "The engine exited with code 1" } });
   });
+  return started;
+}
+
+test("opening the page starts a stopped engine once and offers a retry when it fails", async ({ page }) => {
+  await mockWeb(page, "stopped");
+  const started = await countStarts(page);
+  await page.goto("/web-lab/");
+  await expect(page.getByText("The engine exited with code 1")).toBeVisible();
+  await page.waitForResponse("**/api/web/status");
+  expect(started).toEqual(["POST"]);
+  await page.getByRole("button", { name: "Start engine" }).click();
+  await expect.poll(() => started).toEqual(["POST", "POST"]);
+});
+
+test("an engine the user stopped is not started again", async ({ page }) => {
+  await page.addInitScript(() => window.sessionStorage.setItem("oslab.web.engine-stopped", "1"));
+  await mockWeb(page, "stopped");
+  const started = await countStarts(page);
   await page.goto("/web-lab/");
   await expect(page.getByText("The engine is built but not running on this computer.")).toBeVisible();
-  await page.getByRole("button", { name: "Start engine" }).click();
-  expect(started).toEqual(["POST"]);
+  await page.waitForResponse("**/api/web/status");
+  expect(started).toEqual([]);
 });
 
 test("Run JavaScript posts the code to the selected window", async ({ page }) => {

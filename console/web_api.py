@@ -26,6 +26,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -46,6 +47,73 @@ OUTDATED = ("The running Web Lab engine is out of date and accepts unauthenticat
 #: Paths the console answers itself, never proxied.
 LOCAL_POST = ("/api/web/engine/start", "/api/web/engine/stop")
 MAX_BODY = 512 * 1024
+
+
+#: Variables rustup needs to find a toolchain installed outside the home folder.
+RUST_VARIABLES = ("CARGO_HOME", "RUSTUP_HOME")
+SHELL_MARKER = b"__oslab_shell_env__\0"
+#: How long a Cargo lookup is reused: the dashboard polls readiness every few seconds.
+CARGO_TTL = 60.0
+_cargo_lookup = None
+
+
+def _login_shell_environment() -> dict:
+    """PATH and the Rust variables as the user's own shell sets them (empty on failure)."""
+    shell = os.environ.get("SHELL")
+    if os.name != "posix" or not shell or not os.path.isfile(shell):
+        return {}
+    try:
+        output = subprocess.run(
+            # Login and interactive, so both profile and rc files are read.
+            [shell, "-ilc", "printf '__oslab_shell_env__\\0'; /usr/bin/env -0"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            start_new_session=True, timeout=5,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    _, marker, body = output.partition(SHELL_MARKER)
+    if not marker:
+        return {}
+    found = {}
+    for entry in body.split(b"\0"):
+        name, _, value = entry.decode("utf-8", "replace").partition("=")
+        if name == "PATH" or name in RUST_VARIABLES:
+            found[name] = value
+    return found
+
+
+def _locate_cargo():
+    found = shutil.which("cargo")
+    if found:
+        return found, {}
+    # A desktop app starts with a minimal PATH that knows nothing about shell files.
+    shell = _login_shell_environment()
+    found = shutil.which("cargo", path=shell["PATH"]) if shell.get("PATH") else None
+    if found:
+        return found, {name: shell[name] for name in RUST_VARIABLES
+                       if shell.get(name) and not os.environ.get(name)}
+    home = os.environ.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
+    return shutil.which("cargo", path=os.path.join(home, "bin")), {}
+
+
+def find_cargo():
+    """``(path or None, variables it needs)``, looking beyond this process's PATH."""
+    global _cargo_lookup
+    if _cargo_lookup is None or time.monotonic() - _cargo_lookup[0] > CARGO_TTL:
+        _cargo_lookup = (time.monotonic(), _locate_cargo())
+    return _cargo_lookup[1]
+
+
+def cargo_environment(environ: dict) -> dict:
+    """``environ`` with Cargo reachable, for the jobs that build the engine."""
+    cargo, variables = find_cargo()
+    result = {**environ, **variables}
+    if cargo:
+        folder = os.path.dirname(cargo)
+        paths = [item for item in result.get("PATH", "").split(os.pathsep) if item]
+        if folder not in paths:
+            result["PATH"] = os.pathsep.join([folder, *paths])
+    return result
 
 
 class WebLabError(ValueError):
@@ -115,8 +183,7 @@ class WebLabAPI:
             return "ready"
         if os.path.isfile(binary_path(self.root)) and os.access(binary_path(self.root), os.X_OK):
             return "stopped"
-        import shutil
-        if shutil.which("cargo") is None:
+        if find_cargo()[0] is None:
             return "unavailable"
         return "needs-setup"
 
@@ -281,7 +348,6 @@ class WebLabAPI:
 
 def main(argv=None) -> int:
     """``python web_api.py status|doctor|start|stop`` for hosts without make or bash."""
-    import shutil
     import sys
 
     arguments = sys.argv[1:] if argv is None else argv
@@ -291,7 +357,7 @@ def main(argv=None) -> int:
     api = WebLabAPI(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     try:
         if arguments[0] == "doctor":
-            cargo = shutil.which("cargo")
+            cargo = find_cargo()[0]
             print(json.dumps({"cargo": cargo, **api.status()}, indent=2))
             return 0 if cargo or api.status()["binary"] else 1
         action = {"status": api.status, "start": api.start_engine, "stop": api.stop_engine}

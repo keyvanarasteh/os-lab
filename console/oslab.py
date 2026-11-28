@@ -244,9 +244,16 @@ def _idb_companion() -> str | None:
     return shutil.which("idb_companion") or shutil.which("idb-companion")
 
 
+def _shell_cargo() -> str | None:
+    """Cargo set up only in the user's shell files, which a desktop app does not read."""
+    import web_api
+    return web_api.find_cargo()[0]
+
+
 def _which(name: str) -> str | None:
     found = shutil.which(name)
-    return found or {"appium": _managed_appium, "idb": _managed_idb, "idb-companion": _idb_companion}.get(name, lambda: None)()
+    fallbacks = {"appium": _managed_appium, "idb": _managed_idb, "idb-companion": _idb_companion, "cargo": _shell_cargo}
+    return found or fallbacks.get(name, lambda: None)()
 
 
 def _read(path: str) -> str:
@@ -2993,6 +3000,9 @@ class JobService:
                 key = source_control.checked(source_control.storage(self.root), "control/session-hmac.key")
                 if key.is_file():
                     env["IQ_SESSION_HMAC_KEY_FILE"] = str(key)
+            if job.lab == "web":
+                import web_api
+                env = web_api.cargo_environment(env)
             popen_kw: dict = {}
             if os.name == "posix":
                 popen_kw["start_new_session"] = True

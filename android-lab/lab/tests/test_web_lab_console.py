@@ -109,3 +109,53 @@ def test_an_engine_without_authentication_is_refused_but_can_be_stopped(engine):
     assert forwarded(server) == []
     assert api.stop_engine() == {"stopped": True}
     assert forwarded(server)[0][:2] == ("POST", "/api/web/engine/stop")
+
+
+@pytest.fixture
+def minimal_path(tmp_path, monkeypatch):
+    """A desktop app's environment: no Cargo on PATH and no Rust variables."""
+    monkeypatch.setattr(web_api, "_cargo_lookup", None)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in web_api.RUST_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    return tmp_path
+
+
+def fake_cargo(folder):
+    folder.mkdir(parents=True)
+    cargo = folder / "cargo"
+    cargo.write_text("#!/bin/sh\n")
+    cargo.chmod(0o755)
+    return str(cargo)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shell files are a Unix concern")
+def test_cargo_set_up_in_shell_files_is_found_with_its_variables(minimal_path, monkeypatch):
+    cargo = fake_cargo(minimal_path / "volume" / "cargo" / "bin")
+    shell = minimal_path / "shell"
+    shell.write_text(
+        "#!/bin/sh\n"
+        "echo greeting\n"
+        f"export PATH='{minimal_path}/volume/cargo/bin' CARGO_HOME=/volume/cargo RUSTUP_HOME=/volume/rustup SECRET=1\n"
+        'eval "$2"\n')
+    shell.chmod(0o755)
+    monkeypatch.setenv("SHELL", str(shell))
+    variables = {"CARGO_HOME": "/volume/cargo", "RUSTUP_HOME": "/volume/rustup"}
+    assert web_api.find_cargo() == (cargo, variables)
+    environment = web_api.cargo_environment({"PATH": "/usr/bin"})
+    assert environment == {"PATH": f"{Path(cargo).parent}:/usr/bin", **variables}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake cargo is a shell script")
+def test_cargo_in_the_home_folder_is_found_without_a_shell(minimal_path, monkeypatch):
+    cargo = fake_cargo(minimal_path / ".cargo" / "bin")
+    monkeypatch.delenv("SHELL", raising=False)
+    assert web_api.find_cargo() == (cargo, {})
+
+
+def test_a_computer_without_cargo_reports_none(minimal_path, monkeypatch):
+    monkeypatch.delenv("SHELL", raising=False)
+    monkeypatch.setenv("USERPROFILE", str(minimal_path))
+    assert web_api.find_cargo() == (None, {})
+    assert web_api.cargo_environment({"PATH": "/usr/bin"}) == {"PATH": "/usr/bin"}
