@@ -412,7 +412,7 @@ def test_lab_status_reports_nothing_checked_when_the_engine_does_not_answer(monk
                         lambda root: {"state": "unavailable", "reason": "the engine did not report readiness (exit 1)"})
     status = websec_control.lab_status(str(ROOT), "macos")
     assert status["state"] == "unavailable"
-    assert [item["checked"] for item in status["requirements"]] == [False, False, False]
+    assert status["requirements"] == []  # nothing was checked, so nothing is reported
     assert "did not report readiness" in status["reasons"][0]
     assert not any("Python" in reason or "storage" in reason for reason in status["reasons"])
 

@@ -35,6 +35,7 @@ def readiness(root: str) -> dict:
     runner = Path(root) / "web-sec/run.py"
     if not runner.is_file():
         return {"state": "unavailable", "reason": "web-sec/run.py is missing"}
+    result = None
     try:
         result = subprocess.run([python(), str(runner), "status", "--json"],
                                 capture_output=True, text=True, timeout=10,
@@ -47,24 +48,14 @@ def readiness(root: str) -> dict:
         return payload
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         detail = ""
-        if "result" in locals():
-            try:
-                detail = (result.stderr or "").strip().splitlines()[-1][:200]
-            except (IndexError, AttributeError):
-                detail = ""
+        if result is not None:
+            detail = (result.stderr or "").strip().splitlines()[-1][:200] if (result.stderr or "").strip() else ""
         reason = f"the engine did not report readiness ({exc})"
         return {"state": "unavailable", "reason": f"{reason}: {detail}" if detail else reason}
 
 
-# Nothing was checked, so nothing is reported as missing: the engine's own answer is the reason.
-UNCHECKED = (
-    {"id": "python", "label": "Python 3.9+", "found": False, "checked": False, "required": True,
-     "hint": ""},
-    {"id": "storage", "label": "Writable Web Sec Lab storage", "found": False, "checked": False,
-     "required": True, "hint": ""},
-    {"id": "scope", "label": "Declared test scope", "found": False, "checked": False, "required": True,
-     "hint": ""},
-)
+# With no engine answer no prerequisite was checked, so none is reported: the reason says why.
+UNCHECKED: tuple = ()
 
 
 def lab_status(root: str, os_name: str) -> dict:

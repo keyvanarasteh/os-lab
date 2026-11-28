@@ -90,13 +90,28 @@ the checks it explains; a test keeps every catalogue check in exactly one guide.
 [[console/websec_control.py#lab_status]] reports Python, storage and scope
 separately, so the dashboard can say what is missing, and
 [[console/websec_control.py#build_plan]] produces the typed `status|doctor|setup`
-command the operator confirms. [[console/websec_api.py#WebSecAPI]] starts one scan
+command the operator confirms. A prerequisite is reported only when the engine
+actually answered: with no engine the status names that failure instead of
+guessing at Python or storage, and every hint points at an in-app action rather
+than a terminal command. The engine runs on the interpreter the console already
+uses ([[console/websec_control.py#python]]), so the app's own Python 3.11 is
+enough and `WEBSEC_PYTHON` only overrides it. [[console/websec_api.py#WebSecAPI]] starts one scan
 child process at a time, tails the engine's JSONL progress file so a running job
 reports per-check state, runs bounded passive bulk validation through the engine,
 reads the report back with a size cap, and validates every stored report name
 before opening it. It also serves `/api/websec/preferences` (GET, POST),
 `/api/websec/plan` (POST), `/api/websec/compare` and `/api/websec/guides` through
 the engine; an engine usage error answers 400.
+
+## Name resolution
+
+[[web-sec/engine/websec/net/dns.py#system_servers]] reads the resolvers the host has configured: `/etc/resolv.conf` on macOS and Linux, and one fixed `Get-DnsClientServerAddress` command on Windows.
+
+When neither can be read the client keeps working through the public
+`1.1.1.1`/`9.9.9.9`, and the report says so: `resolver.servers`, `resolver.source`
+and `resolver.fallback` record which servers answered ([[web-sec/knowledge/report-schema.md]]).
+`doctor` prints the same line, so sending target names to a third party is never
+silent. Detection runs once per process.
 
 ## Monitor
 
@@ -110,7 +125,12 @@ each run with the previous one: `warning` (a new finding at or above the thresho
 or a grade drop), `critical` (a new critical, or a fall to D/F), `escalated`,
 `reminder` while unresolved, `recovered`, `scope-expiring`/`scope-expired`, and one
 `error` per distinct failure. [[web-sec/engine/websec/notify.py]] sends a native
-notification per actionable event with fixed argv. An idle tick writes nothing,
+notification per actionable event with fixed argv. The text is an argument on
+macOS (osascript) and Linux (notify-send) and goes through the environment to a
+fixed PowerShell toast script on Windows, so no host name or finding title can
+become code or markup. [[web-sec/engine/websec/notify.py#availability]] reports
+whether a notifier exists at all, and the workbench Monitor row says when alerts
+stay in the dashboard. An idle tick writes nothing,
 and [[console/websec_api.py#MonitorRunner]] never overlaps a workbench scan. The
 workbench shows a banner (linked to Compare runs) and a Monitor row; MCP has
 `websec_monitor`, `websec_monitor_config` and `websec_monitor_run`.
@@ -130,6 +150,12 @@ names and report names, never paths, URLs or commands, and are refused inside
 ## Dashboard
 
 `/web-sec/` is the workbench (sidebar: Workbench, Monitor, Compare runs, History, Bulk validation, Guides, Readiness & setup; each row link opens its row by hash), implemented in [[dashboard/src/views/web-sec/pages.tsx]] on the one-click standard of [[lat.md/ux-readiness.md#One-click standard]].
+
+Both Web Sec pages use the shared content container
+(`mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6`), and a lab that cannot
+run shows one explanation with a retry and a link to Readiness & setup instead of a
+disabled form followed by empty rows. The workbench asks `/api/host` again when
+readiness changes, so the sidebar badge follows a setup without a reload.
 
 One primary action, **Scan** (shortcut `S` when no field has focus), goes from a
 target to a graded report; a one-line summary names the preset, protocol and check
