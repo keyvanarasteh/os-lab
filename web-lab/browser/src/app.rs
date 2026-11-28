@@ -292,6 +292,8 @@ impl App {
             }
             #[cfg(not(target_os = "macos"))]
             {
+                // Capture needs no view on this platform; the call below refuses.
+                let _ = handle;
                 std::ptr::null_mut()
             }
         };
