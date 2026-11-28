@@ -1,0 +1,83 @@
+# Plan: complete the other labs
+
+Audit of 2026-11-28 on master `2d471acdd`, for every lab except Web Sec Lab, which is
+covered by #422. Tracking: [TODO-labs-completion.md](TODO-labs-completion.md).
+
+**Start after #422 is merged.** Both change `console/mcp_ui.py`, the shared widget
+bridge, `console/mcp_verification.json` and the locale catalogs. Merge master first and
+reuse the widget helpers #422 adds.
+
+## How this was checked
+
+Repository files, open pull requests, MCP tool and resource listings, and a few
+read-only MCP calls from a checkout on one Mac. No lab was exercised in the dashboard,
+in an MCP UI host, on Windows or on Linux. Checklists in the repository may be stale:
+verify every item in code before implementing it.
+
+## Findings
+
+| # | Lab | Missing or broken | Evidence |
+|---|-----|-------------------|----------|
+| L1 | Android, iOS, Linux, Source, Web | 15 of their 24 widgets and apps print the tool result as raw JSON | `console/mcp_widgets/`, `console/mcp_apps/` |
+| L2 | Android, Source | The plan widget's Refresh calls the plan tool without its required `action`, so it fails | `android/widgets/plan.html`, `source/widgets/plan.html`; empty calls answer `Missing argument(s): action` |
+| L3 | All with UI | Widgets are marked `verified`, but the tests check that resources load and are linked, not that they render the tool's data | `android-lab/lab/tests/test_mcp_ui_hosts.py`, `console/mcp_verification.json` |
+| L4 | Windows | No MCP tools for the Windows VM lab | no `windows_` or `win_` tool in `console/mcp_*.py`; `winapps_` is a different lab |
+| L5 | Linux | Three tools, no app, no job observation | `console/mcp_linux.py`, no `mcp_apps/linux` |
+| L6 | Firewall | Nine tools, no widget or app | `console/mcp_firewall.py`, verification `none` |
+| L7 | Firewall | Some MCP tools read an installed content pack and others the repository, so counts can disagree (FWX-01) | recorded in draft #408; not re-checked here |
+| L8 | Windows Apps | Five tools, no widget or app | verification `none` |
+| L9 | Web | Tools added in #411 (open, close, navigate, click, eval, cookies, storage, events, screenshot) have no UI | tool list |
+| L10 | Windows Apps | Open parity items: paste, elevated-window refusal, frame verification, element read/set/perform, menus and child windows, deep inspect, mixed DPI, capture gaps, session audit, capabilities entries, CLI, dashboard parity, scope guard, Windows CI runner | `win-lab/PLAN-winapps-parity.md` (21 unchecked; some already done, for example MCP read tools and the bundled `winapps.py`) |
+| L11 | Source | Brain and Pipeline data are snapshots that cannot be regenerated (NEXT-03) | `source-lab/TODO.md` |
+| L12 | Web | Preview, popups, downloads, setup and engine control never verified on Linux or Windows | `docs/TODO-web-lab-complete.md` |
+| L13 | Android, iOS, Linux, Windows | No dedicated browser specs for their pages and readiness states | `dashboard/e2e/` (iOS has partial coverage in shared specs) |
+| L14 | Dashboard | UX checklist still open: code for A–C and I–M merged in #142 without final acceptance; D–H, N and V3–V4 not done | `docs/UX_GUIDELINE_PATCH_TODO.md` |
+| L15 | All | First run in the installed app is unproven per lab and platform. Web Sec was broken this way | #422 findings F1–F4 |
+
+## Fixes and reasoning
+
+The percentage is cumulative progress from 0 to 100. Each batch ends with light checks,
+a commit and a push.
+
+| Batch | Work | Covers | Why here | % |
+|-------|------|--------|----------|---|
+| C0 | Verify L1–L15. Feature matrix per lab: dashboard, console, CLI, MCP tool, widget, app, test, platforms. Mark stale checklist items. Set unproven verification entries to `pending` | L3 | Later batches need a true list | 0 → 10 |
+| C1 | First run per lab in a staged runtime copy: honest readiness, working setup action or a plain manual step, nothing missing from the bundle | L15 | A lab that cannot start matters more than extra features | 10 → 22 |
+| C2 | Replace raw-JSON widgets with real views; fix plan widgets; render tests fed with real tool output | L1–L3 | Fixes what already ships before adding more | 22 → 42 |
+| C3 | MCP coverage: Windows Lab status, doctor, plan and jobs; Linux jobs and app; Firewall single data source, widgets and app; Windows Apps widgets; UI for the new Web tools | L4–L9 | Same patterns as C2 | 42 → 60 |
+| C4 | Windows Apps parity, in this order: refusals and safety (elevation, scope guard, audit, frame verification), paste and element actions, windows and menus, deep inspect, display and capture gaps, CLI and capabilities, CI runner | L10 | Safety checks land before new input abilities | 60 → 78 |
+| C5 | Reproducible Source data; Web Lab Linux and Windows CI smoke | L11, L12 | Small, independent | 78 → 84 |
+| C6 | Browser specs for lab pages and states; run the UX evidence passes and fix only failed cells; translations | L13, L14 | After the pages stop changing | 84 → 94 |
+| C7 | CI on all platforms, `lat.md`, capabilities, prompts, skills, verification proofs, final matrix | all | Proof | 94 → 100 |
+
+## Rules
+
+- Same console API and guards for dashboard, CLI and MCP.
+- New MCP tools take typed values only. Reading and planning are free; anything that
+  changes the host keeps its preview, confirmation and human gate. Windows Lab tools
+  start at status, doctor, plan and jobs, with no apply.
+- Non-goals stay: no `macos_arm` tool, no Windows Apps click or input MCP tools, no
+  firewall mutation tools. Windows Apps input remains dashboard-only and armed.
+- Widgets escape all data, use no external resources and show empty and error states.
+- Platform support marked `none` in `console/capabilities.json` is deliberate.
+- A platform or device that was not tried is reported as unverified, never as done.
+
+## Not in scope
+
+| Excluded | Reason |
+|----------|--------|
+| Web Sec Lab | #422, and #336 for the domain portfolio |
+| Cleanup Lab roadmap (CLN-14, 17, 18, 19, 26 and later) | on-hold drafts #153–#156, #228, #231, #234–#239, #291; one task per PR |
+| macOS REPL and allowlist port, Linux OS-13, OS-28, OS-41, Windows app mirror plan, MCP client connect | on-hold PRs #302, #266, #278, #301, #211, #306, #317 |
+| Firewall Lab next pages and tools | on-hold #408; only FWX-01 and widgets are taken here |
+| macOS pentest plan, PENT and other student tasks | new features with their own reservation and proof rules |
+| Source NEXT-01, 02, 04; Web Lab CDP attach | need an owner design decision |
+| Source items excluded by owner | retired from the queue |
+| Native-speaker translation review | needs people |
+| Agent host plugin checklists (Claude, Codex and others) | not a lab |
+
+## Decisions for review
+
+1. One PR for all of this, as requested. It will be large; the batches are written so it
+   can be split at any batch boundary.
+2. On-hold work is left alone. Say which item to pull in if that is wrong.
