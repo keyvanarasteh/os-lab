@@ -1,13 +1,13 @@
 # TODO: complete the other labs
 
 Plan, findings L1–L15 and rules: [PLAN-labs-completion.md](PLAN-labs-completion.md).
-Start after #422 is merged.
+Runs in parallel with #422. Order: C0 → C4 → C5 → C2 → C3 → C1 → C6 → C7 (see "Working beside #422" in the plan). Progress is the sum of finished batch weights: C0 10, C1 12, C2 20, C3 18, C4 18, C5 6, C6 10, C7 6.
 
-- [ ] C0. Verify findings, per-lab feature matrix, mark stale items, reset unproven verification (10%)
-- [ ] C1. First run per lab from a staged runtime: bundle, readiness, setup actions (22%)
-- [ ] C2. Real widget views instead of raw JSON, plan widget fix, render tests (42%)
+- [ ] C0. Verify findings, per-lab feature matrix, mark stale items, reset unproven verification
+- [ ] C1. First run per lab from a staged runtime: bundle, readiness, setup actions
+- [ ] C2. Real widget views instead of raw JSON, plan widget fix, render tests
 
-## C3: MCP coverage (60%)
+## C3: MCP coverage
 
 - [ ] Windows Lab status, doctor, plan and jobs tools with widgets
 - [ ] Linux Lab jobs and app
@@ -15,7 +15,7 @@ Start after #422 is merged.
 - [ ] Windows Apps widgets
 - [ ] UI for the Web Lab window tools
 
-## C4: Windows Apps parity (78%)
+## C4: Windows Apps parity
 
 - [ ] Elevated-window refusal, scope guard, session and control audit, frame verification
 - [ ] Paste; element read, set and perform
@@ -27,6 +27,6 @@ Start after #422 is merged.
 
 ## C5–C7
 
-- [ ] C5. Regenerate Source Brain and Pipeline data; Web Lab Linux and Windows CI smoke (84%)
-- [ ] C6. Lab page browser specs, UX evidence passes and fixes, translations (94%)
-- [ ] C7. Cross-platform CI, `lat.md`, capabilities, prompts, skills, verification proofs, final matrix (100%)
+- [ ] C5. Regenerate Source Brain and Pipeline data; Web Lab Linux and Windows CI smoke
+- [ ] C6. Lab page browser specs, UX evidence passes and fixes, translations
+- [ ] C7. Cross-platform CI, `lat.md`, capabilities, prompts, skills, verification proofs, final matrix

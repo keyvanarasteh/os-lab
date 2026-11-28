@@ -3,9 +3,8 @@
 Audit of 2026-11-28 on master `2d471acdd`, for every lab except Web Sec Lab, which is
 covered by #422. Tracking: [TODO-labs-completion.md](TODO-labs-completion.md).
 
-**Start after #422 is merged.** Both change `console/mcp_ui.py`, the shared widget
-bridge, `console/mcp_verification.json` and the locale catalogs. Merge master first and
-reuse the widget helpers #422 adds.
+**Runs in parallel with #422.** Ownership and order are in
+[Working beside #422](#working-beside-422).
 
 ## How this was checked
 
@@ -49,6 +48,30 @@ a commit and a push.
 | C5 | Reproducible Source data; Web Lab Linux and Windows CI smoke | L11, L12 | Small, independent | 78 → 84 |
 | C6 | Browser specs for lab pages and states; run the UX evidence passes and fix only failed cells; translations | L13, L14 | After the pages stop changing | 84 → 94 |
 | C7 | CI on all platforms, `lat.md`, capabilities, prompts, skills, verification proofs, final matrix | all | Proof | 94 → 100 |
+
+## Working beside #422
+
+Another agent is implementing #422 at the same time. These rules replace the order of
+the table above; each batch's weight is the size of its step in the `%` column, and
+progress is the sum of finished weights.
+
+**Order:** C0 → C4 → C5 → C2 → C3 → C1 → C6 → C7.
+
+| Files | Rule while #422 is open |
+|-------|-------------------------|
+| `web-sec/**`, `console/websec_*`, `console/mcp_websec.py`, `console/mcp_widgets/websec/`, `console/mcp_apps/websec/`, `dashboard/src/views/web-sec/`, `lat.md/web-sec.md`, Web Sec verification and locale entries | owned by #422: do not edit |
+| `console/mcp_widgets/_bridge.js`, `console/scope_guard.py` | owned by #422: use, do not edit |
+| `app/scripts/stage-runtime.mjs` and its test, `app/src-tauri/src/runtime.rs`, `.github/workflows/unit.yml` | already changed by #422: C1 bundle and CI edits wait until it is merged |
+| `console/mcp_ui.py`, `console/mcp_server.py`, `console/mcp_prompts.py`, `console/mcp_verification.json`, `android-lab/lab/tests/test_mcp_ui_hosts.py`, locale catalogs, shared dashboard shell | shared: add small lab-specific entries only, no reformatting, renaming or reordering |
+
+- Put new shared widget code inside each widget, or in new test helpers, until #422 is
+  merged; then adopt its helpers and remove duplicates.
+- Merge `origin/master` before every batch, and again when #422 lands. Never merge or
+  cherry-pick the unmerged #422 branch.
+- On a conflict keep both sides' entries.
+- If a batch cannot proceed without an owned file, leave that item unticked and take
+  the next one.
+- Do not mark #423 ready before #422 is merged and its changes are in this branch.
 
 ## Rules
 
