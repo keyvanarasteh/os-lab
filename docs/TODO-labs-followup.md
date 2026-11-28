@@ -3,11 +3,49 @@
 Plan, file references and rules: [PLAN-labs-followup.md](PLAN-labs-followup.md).
 Progress is the sum of finished batch weights: F0 4, F1 14, F2 16, F3 22, F4 12, F5 10, F6 6, F7 10, F8 6.
 
-**Progress: 0%.**
+**Progress: 4%.**
 
 ## F0: verify
 
-- [ ] Compare every item below with current master; tick with evidence what already exists
+- [x] Compare every item below with current master; tick with evidence what already exists
+
+### F0 evidence notes (2026-11-28)
+
+- Starting-point correction: the plan table undercounts the Windows Apps lab. #423 also landed
+  WINMIR-01a-d (click, double/right click, type, key, scroll, paste, UIPI refusal, frame
+  verification), WINMIR-02a/b (element tree read with revision and diff overlay), WINMIR-12b
+  (`console/capabilities.json`) and the read-only CLI (`win-lab/PLAN-winapps-parity.md`).
+- F1: not started. Staging tooling exists (`app/scripts/stage-runtime.mjs` with
+  `app/scripts/stage-runtime.test.mjs`; `app/src-tauri/src/runtime.rs` has inline bundle-list
+  tests) but no lab has been run from a staged tree.
+- F2: all 20 listed widget/app files still end in `JSON.stringify`; their `mcp_verification.json`
+  entries are `widget: pending` / `app: pending`. Render tests cover only `source/plan.html` +
+  `android/plan.html` (`android-lab/lab/tests/test_mcp_widget_render.py:54`) and `linux/status.html`
+  + `linux/doctor.html` (`:126`), matching the four `verified` widgets. Shared helpers exist only
+  as `console/mcp_widgets/websec/_kit.js` (#422).
+- F3: `console/mcp_windows.py` missing; `console/mcp_linux.py` has only status/doctor/plan (no job
+  tools) and there is no `mcp_apps/linux/`; FWX-01 confirmed — `firewall_status`/`firewall_catalog`
+  read `firewall-lab/catalog.json` directly (`console/mcp_firewall.py:275`) while the ranked tools
+  go through `Catalog.load` with provenance; no firewall widgets/app; all five `winapps_*` tools
+  have `widget: none`; the nine `web_*` window tools exist with confirmations but `widget: none`.
+- F4: element set/perform missing. Element read exists at dashboard level (WINMIR-02a, #316:
+  `winapps_window_elements`/`winapps_search_elements`, `android-lab/lab/tests/test_winapps.py:591`,
+  routes in `android-lab/lab/web_ui.py:670`, `dashboard/src/lib/api.ts:1203`) but there is no
+  agent-facing tool matching `macos_get_app_state`. Unknown elevation is still allowed:
+  `require_deliverable_input` refuses only `elevated is True` (`console/winapps.py:439`). Owner
+  decision pending.
+- F5: menubar/focused (WINMIR-10a), child windows (10b) and deep-inspect sessions (05) missing.
+  Mixed DPI: per-monitor DPI awareness and coordinate-math tests exist
+  (`test_winapps.py:232`, `:854`) but hardware is unverified (WINMIR-03 open). Capture gaps:
+  occlusion/hung-window fallbacks exist (`test_winapps.py:382`, `:522`, `:534`) but UWP/GPU/DRM gaps
+  are not detected or reported. `frameChanged` timing unverified on a host.
+- F6: `dashboard/src/views/winapps-app-mirror.tsx` renders audit rows but has no session panel, no
+  audit download and no not-ready teaser; no winapps tests on `windows-latest`; `web-lab.yml` runs
+  `cargo test` but there is no staged-runtime winapps packaging check.
+- F7: e2e specs exist for source, web-lab, web-sec, winapps, firewall-devices, cleanup and the
+  shell; no Android/iOS/Linux/Windows lab-page or readiness specs; UX evidence passes not started;
+  translations pending on new copy.
+- F8: not started.
 
 ## F1: first run from a staged runtime (L15)
 
