@@ -164,3 +164,33 @@ Console: `android-lab/lab/tests/test_websec_console.py`, `test_mcp_websec.py`.
 Dashboard: `npm run check`, `npm run test:i18n`, the new e2e cases, `scripts/e2e.sh
 --changed` in an owner-approved mode. Graph: `lat check` with a `lat.md/web-sec.md`
 section per phase (and `lat.md/cve-lab.md` for Phase 4).
+
+## Parallel implementation beside #422 and #423
+
+Added 2026-11-28. The Web Sec Lab has landed, so work starts now, in this branch and
+PR (batches below replace "one PR per item" for this run). #422 is changing the Web Sec
+Lab and #423 the other labs at the same time.
+
+| Batch | Items | When | % |
+|-------|-------|------|---|
+| P0 | Check this plan against current code; fix names and assumptions; define the stack inventory schema shared by WSD-03 and CVE-03 | now | 0 → 5 |
+| P1 | CVE-01, 02, 06, 09: `cve-lab/engine`, sources, normalised records, bounded store, offline fixtures | now | 5 → 25 |
+| P2 | CVE-03, 04: matching and priority as pure code over the inventory schema | now | 25 → 35 |
+| P3 | New engine modules only: portfolio store (WSD-01), RDAP client (WSD-06), expiry and signal evaluation (WSD-07, 11), with injected transports and clocks | now | 35 → 45 |
+| P4 | Merge #422, then wire portfolio, ownership, inventory and import: WSD-01 CLI, 02–05; RDAP allowlist | after #422 | 45 → 60 |
+| P5 | Scheduler, timeline, "test everything": WSD-08–10 | after #422 | 60 → 70 |
+| P6 | Notifications: WSD-12–16 | after #422 | 70 → 82 |
+| P7 | CVE Lab console, readiness, bundle, dashboard, warnings and MCP: CVE-05, 07, 08 | after #422 | 82 → 95 |
+| P8 | `lat.md`, translations, scope entries, CI on all platforms | after #422 | 95 → 100 |
+
+| Files | Rule while #422 is open |
+|-------|-------------------------|
+| `cve-lab/**`, `lat.md/cve-lab.md`, new files under `web-sec/engine/` | this PR |
+| Existing files under `web-sec/**`, `console/websec_*`, `console/mcp_websec.py`, Web Sec widgets, apps, views and `lat.md/web-sec.md`, `console/scope_guard.py` | #422: do not edit |
+| `app/scripts/stage-runtime.mjs` and test, `app/src-tauri/src/runtime.rs`, `.github/workflows/unit.yml` | #422: wait until merged |
+| `console/oslab.py`, `console/mcp_ui.py`, `console/mcp_server.py`, `console/mcp_verification.json`, locale catalogs, dashboard shell, `lat.md/lat.md` | shared with #423: small own entries only, no reformatting |
+
+- The plan's principles stay: scope and ownership first, passive by default, defensive
+  only, secrets never in the repository or JSON stores.
+- New sources are advisory APIs only. Tests use fixtures and no network.
+- Do not mark the PR ready before #422 is merged into this branch.

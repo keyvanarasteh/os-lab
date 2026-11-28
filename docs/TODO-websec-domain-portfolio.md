@@ -46,3 +46,17 @@ engine + console + dashboard + MCP + tests (one-click standard), in its own PR.
 - [ ] `lat.md/web-sec.md` sections per phase; `lat.md/cve-lab.md` for Phase 4.
 - [ ] Translations for every new string in all active locales.
 - [ ] `knowledge/scope-and-authorization.md`: RDAP and every advisory source with a written reason.
+
+## Run order beside #422 and #423
+
+Batches, file ownership and percentages are in the plan under "Parallel implementation".
+
+- [ ] P0. Verify the plan; shared stack inventory schema (5%)
+- [ ] P1. CVE-01, 02, 06, 09 (25%)
+- [ ] P2. CVE-03, 04 (35%)
+- [ ] P3. New engine modules: portfolio store, RDAP, expiry and signal evaluation (45%)
+- [ ] P4. After #422: WSD-01–05 wired (60%)
+- [ ] P5. After #422: WSD-08–10 (70%)
+- [ ] P6. After #422: WSD-12–16 (82%)
+- [ ] P7. After #422: CVE-05, 07, 08 and lab integration (95%)
+- [ ] P8. Docs, translations, scope entries, CI (100%)
