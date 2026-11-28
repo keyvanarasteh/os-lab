@@ -126,6 +126,10 @@ TOOLS = [
     {"name": "websec_portfolio", "description": "The domain portfolio: every domain the owner is responsible for, with its label, environment, verification, whether intrusive checks are authorized, its check settings and its detected/declared stack. One host returns just that domain. Read-only.", "inputSchema": _obj({"target": TARGET})},
     {"name": "websec_portfolio_edit", "description": "Add, update or remove a portfolio domain. The engine refuses a host the scope does not cover. Authorizing intrusive checks is not available over MCP; a person does that. Requires confirm: true after the user approved the change.", "inputSchema": _obj({"action": {"enum": ["add", "update", "remove"]}, "host": TARGET, "label": {"type": "string"}, "environment": {"enum": ["production", "staging", "development", "internal"]}, "owner": {"type": "string"}, "notes": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 12}, "confirm": {"type": "boolean"}}, ["action", "host", "confirm"])},
     {"name": "websec_portfolio_verify", "description": "Prove domain ownership. Without check it returns the value and the exact place to publish it (a TXT record or a file under /.well-known/). With check: true and the published value it looks it up and records the proof, which needs confirm: true because it changes the domain record.", "inputSchema": _obj({"host": TARGET, "method": {"enum": ["dns-txt", "well-known"], "default": "dns-txt"}, "value": {"type": "string"}, "check": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["host"])},
+    {"name": "websec_notify", "description": "Notification channels, routing and the in-app inbox. The channel config reports whether a secret is configured, never the secret; items can be filtered by status (open, acknowledged, resolved, all) and by target. Read-only.", "inputSchema": _obj({"status": {"enum": ["open", "acknowledged", "resolved", "all"], "default": "open"}, "target": TARGET})},
+    {"name": "websec_notify_ack", "description": "Acknowledge open inbox items, so a reminder stops repeating. Takes ids or all: true. Requires confirm: true after the user approved it.", "inputSchema": _obj({"ids": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "all": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["confirm"])},
+    {"name": "websec_notify_snooze", "description": "Snooze one inbox item for 1-30 days, or until its check recovers (untilResolved: true). Requires confirm: true after the user approved it.", "inputSchema": _obj({"id": {"type": "string"}, "days": {"type": "integer", "minimum": 1, "maximum": 30}, "untilResolved": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["id", "confirm"])},
+    {"name": "websec_notify_config", "description": "Replace the notification config: channels (desktop, email with STARTTLS, webhook, inbox), routing per domain and severity, quiet hours (critical is never held) and the digest. Secrets come from the OS keychain or an env-referenced file and are never sent here; the result never returns one. Requires confirm: true.", "inputSchema": _obj({"config": {"type": "object"}, "confirm": {"type": "boolean"}}, ["config", "confirm"])},
     {"name": "websec_app_workbench", "description": "Web Sec workbench MCP App: readiness, saved choices, recent history, monitor state and totals, with links into review, scan, reports and monitor.", "inputSchema": _obj(),
      "_meta": mcp_ui.ui_meta(A["workbench"])},
     {"name": "websec_app_scan", "description": "Scan MCP App: readiness, saved choices, the check catalogue and presets, with the review, scan and job actions a person needs to start and watch one scan.", "inputSchema": _obj(),
@@ -152,6 +156,7 @@ _RO_SET = {
     "websec_status", "websec_catalogue", "websec_guides", "websec_preferences", "websec_history",
     "websec_reports", "websec_report", "websec_compare", "websec_job", "websec_review",
     "websec_monitor", "websec_stats", "websec_doctor", "websec_plugins", "websec_scope", "websec_portfolio",
+    "websec_notify",
     "websec_app_workbench", "websec_app_scan", "websec_app_reports", "websec_app_monitor",
     "websec_app_setup", "websec_app_history",
 }
@@ -440,6 +445,36 @@ def _dispatch(api, name, args):
                                       code="CONFIRM_REQUIRED")
             payload.update({"check": True, "value": args.get("value")})
         return api.save_portfolio(payload)
+    if name == "websec_notify":
+        _check(args, ["status", "target"])
+        status = str(args.get("status") or "open")
+        target = str(args.get("target") or "").strip()
+        return api.notifications({"status": [status], "target": [target] if target else []})
+    if name == "websec_notify_ack":
+        _check(args, ["ids", "all", "confirm"], ["confirm"])
+        if args.get("confirm") is not True:
+            raise oslab.PlanError("Acknowledging items needs confirm: true after the user approved it",
+                                  code="CONFIRM_REQUIRED")
+        ids = args.get("ids") or []
+        if not isinstance(ids, list) or not ids and args.get("all") is not True:
+            raise oslab.PlanError("send ids or all: true", code="INVALID_ARGS")
+        return api.save_notifications({"action": "ack", "ids": ids, "all": args.get("all") is True})
+    if name == "websec_notify_snooze":
+        _check(args, ["id", "days", "untilResolved", "confirm"], ["id", "confirm"])
+        if args.get("confirm") is not True:
+            raise oslab.PlanError("Snoozing needs confirm: true after the user approved it",
+                                  code="CONFIRM_REQUIRED")
+        payload = {"action": "snooze", "id": args["id"]}
+        if args.get("untilResolved") is True:
+            payload["untilResolved"] = True
+        else:
+            payload["days"] = args.get("days")
+        return api.save_notifications(payload)
+    if name == "websec_notify_config":
+        _check(args, ["config", "confirm"], ["config", "confirm"])
+        if args.get("confirm") is not True:
+            raise oslab.PlanError("Changing the notification config needs confirm: true", code="CONFIRM_REQUIRED")
+        return api.save_notifications({"action": "config", "config": args["config"]})
     if name == "websec_job":
         _check(args, ["jobId"], ["jobId"])
         return _brief(api.job(str(args["jobId"])))

@@ -274,8 +274,13 @@ def _registration(signals: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
     return {}
 
 
-def overview(state: Mapping[str, Any], host: str) -> Dict[str, Any]:
-    """What the Domains row shows for one domain, from what the scheduler stored."""
+def overview(state: Mapping[str, Any], host: str, domain: Optional[Mapping[str, Any]] = None,
+             now: Optional[float] = None) -> Dict[str, Any]:
+    """What the Domains row shows for one domain, from what the scheduler stored.
+
+    With ``domain`` and ``now`` it also answers when each check runs next, which is
+    what the row's per-check list shows; without them the stored facts stand alone.
+    """
     entry = domain_state(state, host)
     checks = entry.get("checks") if isinstance(entry.get("checks"), Mapping) else {}
     timeline = entry.get("timeline") if isinstance(entry.get("timeline"), list) else []
@@ -287,12 +292,24 @@ def overview(state: Mapping[str, Any], host: str) -> Dict[str, Any]:
         except (TypeError, ValueError, AttributeError):
             continue
         last_run = stamp if last_run is None else max(last_run, stamp)
+    listed: Dict[str, Dict[str, Any]] = {}
+    for key, value in (checks.items() if isinstance(checks, Mapping) else []):
+        item = dict(value) if isinstance(value, Mapping) else {}
+        settings = (domain or {}).get("checks") if domain is not None else None
+        if isinstance(settings, Mapping) and isinstance(settings.get(key), Mapping):
+            item["enabled"] = bool(settings[key].get("enabled"))
+            item["every"] = str(settings[key].get("every") or "")
+            if now is not None:
+                try:
+                    item["due"] = next_due(host, str(key), settings[key], item, now)
+                except ScheduleError:
+                    item["due"] = None
+        listed[str(key)] = item
     return {"lastRun": last_run, "grade": entry.get("grade", ""), "status": entry.get("status", ""),
             "error": entry.get("error", ""), "report": entry.get("report", ""),
             "certificate": _certificate(signals), "registration": _registration(signals),
             "signals": sorted(signals.values(), key=lambda item: str(item.get("id"))),
-            "checks": {str(key): dict(value) for key, value in checks.items()
-                       if isinstance(value, Mapping)} if isinstance(checks, Mapping) else {},
+            "checks": listed,
             "timeline": list(reversed(timeline))[:20]}
 
 
@@ -300,7 +317,9 @@ def record_run(state: Mapping[str, Any], host: str, check_ids: Sequence[str], no
                status: str = "ok", error: str = "", grade: str = "", report: str = "",
                signals: Optional[Sequence[Mapping[str, Any]]] = None,
                registration: Optional[Mapping[str, Any]] = None,
-               ran_modules: Sequence[str] = ()) -> Dict[str, Any]:
+               ran_modules: Sequence[str] = (),
+               results: Optional[Mapping[str, Any]] = None,
+               skipped: Sequence[str] = ()) -> Dict[str, Any]:
     """Merge one finished run into the state and return the new state (pure).
 
     ``check_ids`` are the checks this run covered, ``signals`` the *open* signals
@@ -312,9 +331,11 @@ def record_run(state: Mapping[str, Any], host: str, check_ids: Sequence[str], no
     checks = {key: dict(value) for key, value in (entry.get("checks") or {}).items()
               if isinstance(value, Mapping)}
     stamp = int(now)
+    held = {str(check_id) for check_id in skipped}
     for check_id in check_ids:
+        own_status = "skipped" if str(check_id) in held else status
         checks[str(check_id)] = {**checks.get(str(check_id), {}), "lastRun": stamp,
-                                 "status": status, "error": error[:300]}
+                                 "status": own_status, "error": error[:300]}
     entry["checks"] = checks
     entry["status"] = status
     entry["error"] = error[:300]
@@ -325,6 +346,9 @@ def record_run(state: Mapping[str, Any], host: str, check_ids: Sequence[str], no
     entry["lastRun"] = stamp
     if registration is not None:
         entry["registration"] = dict(registration)
+    if results is not None:
+        entry["results"] = {str(key): value for key, value in results.items()
+                            if key in ("ssl_san", "registration")}
     if signals is not None:
         stored = {str(signal.get("id")) + "|" + str(signal.get("subject") or ""): dict(signal)
                   for signal in signals if isinstance(signal, Mapping)}

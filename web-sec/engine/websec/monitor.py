@@ -26,7 +26,7 @@ import os
 import re
 import time
 from datetime import date, datetime, timezone
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
 from .config import default_storage
 from . import notify
@@ -278,24 +278,40 @@ def _append(state: Dict[str, object], events: List[Dict[str, object]]) -> None:
 
 def tick(force: bool = False, root: Optional[str] = None, clock: Callable[[], float] = time.time,
          scan: Optional[Callable] = None, scope_status: Optional[Callable] = None,
-         notifier: Optional[Callable] = None) -> Dict[str, object]:
-    """Scan the due targets passively, store the reports, evaluate and notify."""
-    from . import notify as notify_module
+         notifier: Optional[Callable] = None, registration: Optional[Callable] = None,
+         force_domain: str = "", scan_modules: Optional[Callable] = None) -> Dict[str, object]:
+    """Scan what is due: the monitored targets and the portfolio's scheduled checks.
+
+    ``force`` re-scans the monitored targets now; ``force_domain`` runs every enabled
+    check of one portfolio domain now ("test everything"). Both are passive unless
+    the portfolio already holds a proof and the per-domain authorization.
+    """
+    from . import portfolio as portfolio_module
+    from . import schedule as schedule_module
+    from . import signals as signals_module
     from .history import History
     from .scope import Guard
 
     loaded = load(root)
     config, state = loaded["config"], loaded["state"]
     now = clock()
-    if not (config["enabled"] or force):
+    domains = portfolio_module.list_domains()
+    schedule_state = schedule_module.load(root)
+    schedule_error = str(schedule_state.get("configError") or "")
+    due_domains = ([] if schedule_error or not domains else
+                   schedule_module.due(domains, schedule_state, now, force_host=force_domain)
+                   [:schedule_module.MAX_SCANS_PER_TICK])
+    legacy_due = [] if force_domain else due_targets(config, state, now, force)
+    if not (config["enabled"] or force or force_domain) and not due_domains:
         # off: touch nothing, so the console can tick every minute for free
-        return {"newEvents": [], "notifications": [], "activeWarnings": active_warnings(state), "scanned": []}
+        return {"newEvents": [], "notifications": [], "activeWarnings": active_warnings(state),
+                "scanned": [], "portfolioScanned": [], "scheduleError": schedule_error}
     before = json.dumps(state, sort_keys=True)
     events: List[Dict[str, object]] = []
     events += assess_scope((scope_status or (lambda: Guard().status()))(), state, config, now)
     history = History()
     scanned: List[str] = []
-    for host in due_targets(config, state, now, force):
+    for host in legacy_due:
         scanned.append(host)
         entry = dict((state["targets"].get(host) or {}))
         try:
@@ -309,12 +325,116 @@ def tick(force: bool = False, root: Optional[str] = None, clock: Callable[[], fl
             entry, produced = assess_error(host, entry, reason[:300], now)
         state["targets"][host] = entry
         events += produced
+    portfolio_scanned: List[Dict[str, object]] = []
+    for item in due_domains:
+        domain = next((entry for entry in domains if entry.get("host") == item["host"]), None)
+        if domain is None:
+            continue
+        schedule_state, produced = _run_domain(item, domain, schedule_state, history, now,
+                                               scan_modules, registration, portfolio_module,
+                                               schedule_module, signals_module)
+        events += produced
+        portfolio_scanned.append({"host": item["host"], "checks": [check["id"] for check in item["checks"]],
+                                  "status": schedule_module.domain_state(schedule_state, item["host"]).get("status", "")})
     _append(state, events)
     if json.dumps(state, sort_keys=True) != before:
         _write({"config": config, "state": state}, root)
-    deliveries = (notifier or notify_module.send_all)(events, enabled=bool(config["notify"])) if events else []
+    if due_domains:
+        schedule_module.save(schedule_state, root)
+    deliveries: object = []
+    if events:
+        if notifier is not None:
+            deliveries = notifier(events, enabled=bool(config["notify"]))
+        else:
+            from . import channels as channels_module
+            try:
+                settings = channels_module.load_config(root)["config"]
+                if not config["notify"]:
+                    settings = {**settings, "channels": {**settings["channels"],
+                                                         "desktop": {**settings["channels"]["desktop"],
+                                                                     "enabled": False}}}
+                deliveries = channels_module.deliver(events, config=settings, root=root, now=now)
+            except Exception as exc:  # a broken inbox never breaks a tick
+                deliveries = {"error": str(exc)[:300]}
     return {"newEvents": events, "notifications": deliveries, "activeWarnings": active_warnings(state),
-            "scanned": scanned}
+            "scanned": scanned, "portfolioScanned": portfolio_scanned, "scheduleError": schedule_error}
+
+
+def _run_domain(item: Dict[str, object], domain: Dict[str, object], schedule_state: Dict[str, object],
+                history, now: float, scan: Optional[Callable], registration: Optional[Callable],
+                portfolio_module, schedule_module, signals_module):
+    """One domain's due checks in one scan, its signals and its timeline entry.
+
+    An intrusive check that is due but not authorized is recorded as ``skipped``
+    rather than run or silently forgotten: the row then says why it did not run.
+    """
+    host = str(item["host"])
+    check_ids = [str(check["id"]) for check in item["checks"]]
+    allowed = set(portfolio_module.intrusive_for(domain))
+    held = [check_id for check_id in check_ids
+            if check_id in portfolio_module.INTRUSIVE_CHECKS and check_id not in allowed]
+    runnable = [check_id for check_id in check_ids if check_id not in held]
+    modules = schedule_module.modules_for(runnable)
+    entry = schedule_module.domain_state(schedule_state, host)
+    results = dict(entry.get("results") or {})
+    status, error, grade, report_name, ran = "ok", "", "", "", []
+    if not runnable:
+        status = "skipped"
+        error = "Intrusive checks need a verified, authorized domain"
+    if modules:
+        try:
+            document = (scan or _scan_modules)(host, modules, bool(allowed & set(runnable)))
+            stored = history.append(document)
+            report_name = str(stored.get("name") or "")
+            grade = str(document.get("grade") or "")
+            ran = modules
+            data = _module_data(document, "ssl_san")
+            if data is not None:
+                results["ssl_san"] = data
+        except Exception as exc:
+            status = "error"
+            error = (str(getattr(exc, "reason", "") or exc) or exc.__class__.__name__)[:300]
+    if "registration" in runnable:
+        try:
+            record = (registration or _registration)(host)
+            data = record.as_dict() if hasattr(record, "as_dict") else dict(record or {})
+            results["registration"] = data
+            if data.get("error"):
+                status, error = "error", str(data["error"])[:300]
+        except Exception as exc:
+            status, error = "error", (str(exc) or exc.__class__.__name__)[:300]
+    previous_results = entry.get("results") if isinstance(entry.get("results"), Mapping) else {}
+    open_signals = signals_module.evaluate(domain, results, now, previous=previous_results)
+    stored_signals = entry.get("signals") if isinstance(entry.get("signals"), Mapping) else {}
+    produced = signals_module.changes(list(stored_signals.values()), open_signals, now, host)
+    if error and entry.get("error") != error:
+        produced.append(_event(now, "error", host, error))
+    schedule_state = schedule_module.record_run(
+        schedule_state, host, check_ids, now, status=status, error=error, grade=grade,
+        report=report_name, signals=open_signals,
+        registration=results.get("registration") if isinstance(results.get("registration"), Mapping) else None,
+        ran_modules=ran, results=results, skipped=held)
+    return schedule_state, produced
+
+
+def _module_data(document: Dict[str, object], module_id: str):
+    for module in document.get("modules") or []:
+        if isinstance(module, Mapping) and module.get("id") == module_id and module.get("status") == "ok":
+            return module.get("data")
+    return None
+
+
+def _registration(host: str):
+    from .net.rdap import registration
+    return registration(host)
+
+
+def _scan_modules(host: str, modules: List[str], active: bool) -> Dict[str, object]:
+    from . import report as report_module
+    from .config import Options
+    from .runner import run_scan
+    options = Options.build(host, modules=tuple(modules), active=active, keep_history=False)
+    return report_module.build(run_scan(options))
 
 
 def _previous(history, host: str, entry: Dict[str, object]) -> Optional[Dict[str, object]]:

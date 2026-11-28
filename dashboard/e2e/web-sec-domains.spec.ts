@@ -80,6 +80,21 @@ function portfolioOf(...domains: WebSecDomain[]): WebSecPortfolio {
   return { action: "status", path: "/tmp/websec/storage/portfolio.json", count: domains.length, domains };
 }
 
+const notifications = {
+  config: {
+    enabled: true,
+    channels: {
+      desktop: { enabled: true }, inbox: { enabled: true },
+      email: { enabled: false, to: "", host: "", port: 587, starttls: true, minimum: "high", secretConfigured: false },
+      webhook: { enabled: false, format: "slack", minimum: "high", secretConfigured: false }
+    },
+    route: { channels: ["inbox", "desktop"], minimum: "high" },
+    routes: {}, quietHours: { from: "", to: "" }, digest: { every: "immediate", hour: 8 }
+  },
+  configError: "", notifier: { available: true, reason: "" },
+  inbox: { items: [], counts: { open: 0 } }
+};
+
 /** Every endpoint the workbench reads on load, with the portfolio under test. */
 async function mockBase(page: Page, value: WebSecPortfolio) {
   await page.route("**/api/websec/status", (route) => route.fulfill({ json: status }));
@@ -93,6 +108,7 @@ async function mockBase(page: Page, value: WebSecPortfolio) {
     targets: 0, runs: 0, reports: 0, bytes: 0, favourites: 0, grades: {}, latestFindings: {}, latest: [] } }));
   await page.route("**/api/websec/preferences", (route) => route.fulfill({ json: { preferences, configError: null, version: 1 } }));
   await page.route("**/api/websec/portfolio", (route) => route.fulfill({ json: value }));
+  await page.route("**/api/websec/notifications*", (route) => route.fulfill({ json: notifications }));
 }
 
 async function openRows(page: Page) {
@@ -232,6 +248,8 @@ test("every workbench row, Domains included, is listed and opens", async ({ page
     ["Compare runs", "Run two scans of this target to compare them."],
     ["Domains", "Add a domain"],
     ["Monitor", "Monitor these targets"],
+    ["Notifications", "Send notifications"],
+    ["Inbox", "Acknowledge all"],
     ["Bulk validation", "Targets file"],
     ["History", "No scans yet."],
     ["Catalogue", "Nmap Zero Day Scan"],

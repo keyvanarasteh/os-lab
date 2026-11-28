@@ -257,6 +257,11 @@ def signature(signal: Mapping[str, Any]) -> str:
     return f"{signal.get('id')}|{signal.get('subject')}"
 
 
+def _rank(severity: Any) -> int:
+    value = str(severity or "info")
+    return SEVERITIES.index(value) if value in SEVERITIES else len(SEVERITIES)
+
+
 def events(signals: Sequence[Mapping[str, Any]], now: float, target: str = "") -> List[Dict[str, Any]]:
     """Monitor-shaped events for the signals that deserve one."""
     produced: List[Dict[str, Any]] = []
@@ -281,5 +286,33 @@ def recovered(previous: Sequence[Mapping[str, Any]], current: Sequence[Mapping[s
             for signal in previous if signature(signal) not in still]
 
 
-__all__ = ["CERTIFICATE_LADDER", "REGISTRATION_LADDER", "SEVERITIES", "certificate", "evaluate",
-           "events", "ladder", "recovered", "registration", "signature", "step"]
+def changes(previous: Sequence[Mapping[str, Any]], current: Sequence[Mapping[str, Any]],
+            now: float, target: str = "") -> List[Dict[str, Any]]:
+    """Only what changed between two evaluations: new, worse and resolved signals.
+
+    ``events()`` speaks for every open signal, which would repeat an expiry warning
+    on every run. A scheduler stores the last evaluation and calls this instead:
+    a new signal and a signal that got worse produce an event, a disappeared signal
+    produces ``recovered``, and an unchanged one stays quiet.
+    """
+    before = {signature(signal): signal for signal in previous or []}
+    after = {signature(signal): signal for signal in current or []}
+    fresh = [signal for key, signal in after.items() if key not in before]
+    produced = events(fresh, now, target)
+    for key, signal in after.items():
+        was = before.get(key)
+        if was is None:
+            continue
+        before_rank = _rank(was.get("severity"))
+        now_rank = _rank(signal.get("severity"))
+        if now_rank < before_rank:
+            produced.append({"at": _at(now), "kind": "escalated", "target": target or str(signal.get("subject") or ""),
+                             "message": f"{signal.get('title')}. Worse than before: {was.get('title')}."[:400],
+                             "signal": key, "severity": str(signal.get("severity") or "info")})
+    gone = [signal for key, signal in before.items() if key not in after]
+    produced.extend(recovered(gone, current, now, target))
+    return produced
+
+
+__all__ = ["CERTIFICATE_LADDER", "REGISTRATION_LADDER", "SEVERITIES", "certificate", "changes",
+           "evaluate", "events", "ladder", "recovered", "registration", "signature", "step"]

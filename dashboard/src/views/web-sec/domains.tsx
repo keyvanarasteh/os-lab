@@ -23,6 +23,11 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 const ENVIRONMENTS = ["production", "staging", "development", "internal"] as const;
 const METHODS = ["dns-txt", "well-known"] as const;
 
+/** The scheduler's per-check facts; `portfolio-client.ts` cannot be extended right now. */
+type CheckState = { lastRun?: number; status?: string; error?: string; enabled?: boolean; every?: string; due?: number | null };
+const checkState = (domain: WebSecDomain, checkId: string): CheckState =>
+  (domain.summary?.checks?.[checkId] ?? {}) as CheckState;
+
 function when(seconds?: number | null): string {
   if (!seconds) return "never";
   return new Date(seconds * 1000).toLocaleString();
@@ -76,6 +81,7 @@ export function DomainsPanel({ reloadKey, onChanged }: { reloadKey?: number; onC
   const [proofValue, setProofValue] = useState("");
   const [verifyNote, setVerifyNote] = useState<{ host: string; ok: boolean; text: string } | null>(null);
   const [imported, setImported] = useState<WebSecImportReport | null>(null);
+  const [checking, setChecking] = useState("");
 
   const load = () => {
     portfolioApi.list()
@@ -163,6 +169,36 @@ export function DomainsPanel({ reloadKey, onChanged }: { reloadKey?: number; onC
       return result;
     });
   };
+
+  const checkDomain = (target: string) => {
+    const before = domainByName(target)?.summary?.lastRun ?? null;
+    setChecking(target);
+    void act(`check-${target}`, async () => {
+      const result = await portfolioApi.save({ action: "check", host: target });
+      setNotice(`Checking every enabled check of ${target} now; the timeline fills in when it finishes.`);
+      void waitForRun(target, before);
+      return result;
+    });
+  };
+
+  const waitForRun = async (target: string, before: number | null) => {
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      try {
+        const next = await portfolioApi.list();
+        setPortfolio({ ...next, domains: next.domains ?? [] });
+        const run = domainByName(target, next.domains ?? [])?.summary?.lastRun ?? null;
+        if (run !== null && run !== before) break;
+      } catch {
+        break;
+      }
+    }
+    setChecking("");
+    onChanged?.();
+  };
+
+  const domainByName = (target: string, list: WebSecDomain[] = domains) =>
+    list.find((entry) => entry.host === target);
 
   const setActive = (target: string, enable: boolean) => {
     void act(`active-${target}`, async () => {
@@ -270,6 +306,11 @@ export function DomainsPanel({ reloadKey, onChanged }: { reloadKey?: number; onC
                     <td className="py-2">
                       <div className="flex flex-wrap justify-end gap-1">
                         <button type="button" className="iux-btn" data-variant="ghost" onClick={() => edit(domain)}>Edit</button>
+                        <button type="button" className="iux-btn" data-variant="outline"
+                          disabled={busy !== "" || checking === domain.host}
+                          onClick={() => checkDomain(domain.host)}>
+                          {checking === domain.host ? "Checking…" : "Test everything"}
+                        </button>
                         {domain.verified ? (
                           unverifying === domain.host ? (
                             <>
@@ -316,6 +357,50 @@ export function DomainsPanel({ reloadKey, onChanged }: { reloadKey?: number; onC
           </table>
         </div>
       ) : <p className="text-(--iux-muted-foreground)">No domain yet. Add one below, or import the scope or the monitor's targets.</p>}
+
+      {domains.length ? (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-(--iux-muted-foreground)">Checks and timeline</summary>
+          <div className="mt-2 space-y-3">
+            {domains.map((domain) => {
+              const timeline = domain.summary?.timeline ?? [];
+              return (
+                <div key={domain.host}>
+                  <p className="font-medium" dir="ltr" translate="no">{domain.host}</p>
+                  <ul className="mt-1 grid gap-1 sm:grid-cols-2">
+                    {Object.entries(domain.checks ?? {}).map(([checkId, setting]) => {
+                      const state = checkState(domain, checkId);
+                      return (
+                        <li key={checkId} className="flex flex-wrap items-center gap-x-2">
+                          <span className="font-mono" translate="no">{checkId}</span>
+                          <span className={setting.enabled ? "" : "text-(--iux-muted-foreground)"}>
+                            {setting.enabled ? setting.every : "off"}
+                          </span>
+                          <span className="text-(--iux-muted-foreground)">{state.status || "not run"}</span>
+                          {state.due ? <span className="text-(--iux-muted-foreground)">next {when(state.due)}</span> : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {timeline.length ? (
+                    <ol className="mt-1 space-y-0.5 text-(--iux-muted-foreground)">
+                      {timeline.slice(0, 6).map((entry, index) => (
+                        <li key={`${entry.at}-${index}`} className="flex flex-wrap gap-x-2">
+                          <span>{when(entry.at)}</span>
+                          <span className={entry.status === "error" ? "text-(--iux-danger)" : ""}>{entry.status}</span>
+                          {entry.grade ? <span>{entry.grade}</span> : null}
+                          <span translate="no">{(entry.checks ?? []).join(", ")}</span>
+                          {(entry.signals ?? []).length ? <span translate="no">{(entry.signals ?? []).join(", ")}</span> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : <p className="text-(--iux-muted-foreground)">No scheduled run yet.</p>}
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1 text-xs">

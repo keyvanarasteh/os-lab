@@ -46,6 +46,7 @@ import { GuideModal } from "./guides";
 import { ComparePanel, regressed, runLabel } from "./compare";
 import { intervalLabel, MonitorBanner, MonitorPanel } from "./monitor";
 import { DomainsPanel } from "./domains";
+import { InboxPanel, NotificationsPanel } from "./notifications";
 import { portfolioApi, type WebSecPortfolio } from "./portfolio-client";
 import { HistoryPanel } from "./history";
 
@@ -210,6 +211,10 @@ export default function WebSecLabPage() {
   const [portfolio, setPortfolio] = useState<WebSecPortfolio | null>(null);
   const [portfolioError, setPortfolioError] = useState("");
   const [portfolioReload, setPortfolioReload] = useState(0);
+  // notifications and the inbox (WSD-12…15)
+  const [notify, setNotify] = useState<{ config?: Record<string, unknown>; inbox?: { counts?: Record<string, number> }; configError?: string } | null>(null);
+  const [notifyError, setNotifyError] = useState("");
+  const [notifyReload, setNotifyReload] = useState(0);
 
   const report = loadedReport ?? (job?.state === "done" ? job.report : undefined);
   const running = job?.state === "running";
@@ -287,6 +292,16 @@ export default function WebSecLabPage() {
       })
       .catch((reason) => setPortfolioError(errorText(reason)));
   }, [portfolioReload]);
+
+  useEffect(() => {
+    fetch("/api/websec/notifications?status=open", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((value) => {
+        setNotify(value);
+        setNotifyError(value?.error || "");
+      })
+      .catch((reason) => setNotifyError(errorText(reason)));
+  }, [notifyReload]);
 
   // Saved choices: read once, then every change is written back (debounced). A store from
   // another version is read by the engine; ids the catalogue no longer lists are kept.
@@ -1164,7 +1179,38 @@ export default function WebSecLabPage() {
             <MonitorPanel monitor={monitor} error={monitorError} reload={loadMonitor} currentTarget={target.trim()} />
           </CareRow>
 
-          <CareRow id="websec-bulk" title="Bulk validation" summary={bulkSummary}>
+          <CareRow
+            id="websec-notifications"
+            title="Notifications"
+            attention={!!notify?.configError || !!notifyError}
+            summary={!notify
+              ? <span>{notifyError ? "unavailable" : "…"}</span>
+              : <>
+                  <span dir="ltr" className="tabular-nums">
+                    {Object.values((notify.config?.channels ?? {}) as Record<string, { enabled?: boolean }>).filter((channel) => channel.enabled).length}
+                  </span> <span>channels</span> ·
+                  <span dir="ltr">{(notify.config?.route as { minimum?: string } | undefined)?.minimum ?? "high"}</span>
+                  {(notify.config?.quietHours as { from?: string } | undefined)?.from ? <span> · quiet hours</span> : null}
+                </>}
+          >
+            <NotificationsPanel reloadKey={notifyReload} onChanged={() => setNotifyReload((value) => value + 1)} />
+          </CareRow>
+
+          <CareRow
+            id="websec-inbox"
+            title="Inbox"
+            attention={!!(notify?.inbox?.counts?.open)}
+            summary={<>
+              <span dir="ltr" className="tabular-nums">{notify?.inbox?.counts?.open ?? 0}</span> <span>open</span>
+              {notify?.inbox?.counts?.snoozed ? <><span> · </span><span dir="ltr" className="tabular-nums">{notify.inbox.counts.snoozed}</span> <span>snoozed</span></> : null}
+            </>}
+          >
+            <InboxPanel reloadKey={notifyReload} changed={() => setNotifyReload((value) => value + 1)}
+              onInspect={(host) => { setTarget(host); openRow("websec-domains"); }} />
+          </CareRow>
+
+          <CareRow
+            id="websec-bulk" title="Bulk validation" summary={bulkSummary}>
             <div className="flex flex-wrap items-end gap-3 text-sm">
               <label className="flex min-w-0 flex-col gap-1">
                 <span className="text-(--iux-muted-foreground)">Targets file</span>
