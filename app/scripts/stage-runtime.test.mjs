@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allowed, INCLUDE, missingRequired, REQUIRED, select, stageTargetEngine } from "./stage-runtime.mjs";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -152,6 +152,28 @@ test("every lab folder in the console ships in the desktop bundle", () => {
   const missing = dirs.filter((dir) => !INCLUDE.some((root) => dir === root || dir.startsWith(`${root}/`)));
   assert.deepEqual(missing, [], "a lab folder in console/oslab.py is missing from INCLUDE");
   for (const path of ["web-sec/run.py", "web-sec/engine/websec/cli.py", "web-sec/engine/websec/scope.py"]) {
+    assert.ok(REQUIRED.includes(path), path);
+    assert.deepEqual(select([path]), [path]);
+  }
+});
+
+// README documents `./labctl …`; the stage script keeps the mode, so the tracked mode must stay +x.
+test("the staged labctl stays executable", () => {
+  const repo = join(import.meta.dirname, "..", "..");
+  const root = mkdtempSync(join(tmpdir(), "stage-labctl-"));
+  try {
+    assert.deepEqual(stageTracked(repo, root, ["labctl"]), ["labctl"]);
+    assert.notStrictEqual(statSync(join(root, "labctl")).mode & 0o111, 0,
+      "./labctl must stay executable in the staged runtime");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Firewall Lab advisor files ship with the desktop runtime", () => {
+  const selected = select(["firewall-lab/catalog.json", "firewall-lab/normalize.json", "firewall-lab/storage/scan.sqlite3"]);
+  assert.deepEqual(selected, ["firewall-lab/catalog.json", "firewall-lab/normalize.json"]);
+  for (const path of selected) {
     assert.ok(REQUIRED.includes(path), path);
     assert.deepEqual(select([path]), [path]);
   }

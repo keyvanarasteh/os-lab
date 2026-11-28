@@ -9,13 +9,47 @@
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
 <!-- MCP_BRIDGE -->
+<!-- MCP_KIT -->
 <script>
+var k = window.__oslabKit;
+function refreshHtml() { return '<p><button id="refresh">Refresh</button></p>'; }
+function wireRefresh() {
+  setTimeout(function () {
+    var b = document.getElementById("refresh");
+    if (b) b.onclick = function () { k.callTool(TOOL, ARGS); };
+  }, 0);
+}
+function stateTone(state) {
+  return state === "ready" ? "ok" : (state === "needs-setup" || state === "stopped" || state === "partial") ? "warn" : state ? "bad" : "";
+}
+function bulletList(items, emptyMessage) {
+  var rows = (Array.isArray(items) ? items : []).map(function (item) {
+    if (typeof item === "string") return item;
+    var name = item && (item.label || item.name || item.id || item.summary);
+    if (!name) return "";
+    var extra = item.found === true ? " — found" : item.found === false ? " — missing"
+      : item.required === false ? " — optional" : item.description ? " — " + item.description : "";
+    return name + extra;
+  }).filter(Boolean);
+  if (!rows.length) return k.empty(emptyMessage);
+  return "<ul>" + rows.map(function (row) { return "<li>" + k.esc(row) + "</li>"; }).join("") + "</ul>";
+}
+function when(value) {
+  if (!value) return "never";
+  var d = new Date(typeof value === "number" ? value < 100000000000 ? value * 1000 : value : value);
+  return isNaN(d.getTime()) ? k.esc(String(value)) : d.toLocaleString();
+}
+function rows(tableHtml, emptyMessage) { return tableHtml || k.empty(emptyMessage); }
 
-window.__oslabUi.onUpdate(function (s) {
-  var d = s.output || {};
-  document.getElementById("root").innerHTML = "<h1>iOS screenshot</h1>"
-    + "<p class=\"muted\">Capture via ios_screenshot (simulator or real device). Drive stays on the dashboard.</p>"
-    + "<pre class=\"muted\">"+JSON.stringify(d,null,2)+"</pre>";
+var TOOL = "ios_screenshot", ARGS = {};
+k.mount(function (out) {
+  wireRefresh();
+  if (k.stateOf(out) === "error") return k.failure(out) + refreshHtml();
+  if (!out.ok) return k.empty("No screenshot result was returned.") + refreshHtml();
+  var html = "<h1>iOS screenshot " + k.chip("captured", "ok") + "</h1>"
+    + '<p class="muted">The PNG (' + k.num(out.bytes) + " bytes) is delivered by the host next to this card; "
+    + "the capture itself stays read-only and the drive stays confirm-gated on the dashboard.</p>";
+  return html + refreshHtml();
 });
 
 </script>

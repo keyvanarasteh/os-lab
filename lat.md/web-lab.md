@@ -95,6 +95,13 @@ Web Lab jobs, so setup can build with that toolchain.
 
 [[console/mcp_web.py]] exposes observation tools and actions; every action needs `confirm: true`, and cookie values are redacted unless requested.
 
+Each tool links a widget that renders its result. The window action widgets offer
+"Run again" with the call's own arguments (a Refresh that dropped `windowId` would answer
+`Missing argument(s)`), `web_events` refreshes after the last sequence, and
+`web_screenshot` returns the JPEG beside a text and structured result.
+[[android-lab/lab/tests/test_mcp_widget_render.py]] renders all nine with engine-shaped
+payloads; no MCP UI host was opened for them.
+
 On Windows the console runs [[console/web_api.py]] and a PowerShell setup script
 in place of `make` and `bash`.
 

@@ -7,7 +7,7 @@ description: Use the os-lab MCP Windows Apps Lab MCP tools (winapps_*). Prefer g
 
 Related MCP tools: `winapps_*`.
 
-Windows-only, read-only allowlist. No agent input tools.
+Windows-only, read-only allowlist. No agent input tools. Every tool links a widget (`winapps_apps`, `winapps_screenshot`, `winapps_capabilities`, `winapps_doctor`, `winapps_audit`) that renders the same payload, and audit rows never carry window titles or typed values.
 
 ## Rules
 

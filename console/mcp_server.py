@@ -42,6 +42,7 @@ import mcp_websec  # noqa: E402
 import mcp_android  # noqa: E402
 import mcp_ios  # noqa: E402
 import mcp_linux  # noqa: E402
+import mcp_windows  # noqa: E402
 import mcp_web  # noqa: E402
 import mcp_source  # noqa: E402
 import mcp_firewall  # noqa: E402
@@ -356,6 +357,7 @@ TOOLS += mcp_websec.TOOLS  # the Web Sec Lab workbench, on the same console API 
 TOOLS += mcp_android.TOOLS
 TOOLS += mcp_ios.TOOLS
 TOOLS += mcp_linux.TOOLS
+TOOLS += mcp_windows.TOOLS
 TOOLS += mcp_web.TOOLS
 TOOLS += mcp_source.TOOLS
 TOOLS += mcp_firewall.TOOLS
@@ -397,6 +399,7 @@ WIN_TOOLS = [
         "description": "The on-screen Windows desktop windows this agent may see: only apps on the policy "
                        "allowlist, never restricted windows. `withheld` counts the rest (read-only).",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "_meta": mcp_ui.ui_meta(mcp_ui.WINAPPS_WIDGET["apps"]),
     },
     {
         "name": "winapps_screenshot",
@@ -407,22 +410,26 @@ WIN_TOOLS = [
             "required": ["windowId"],
             "additionalProperties": False,
         },
+        "_meta": mcp_ui.ui_meta(mcp_ui.WINAPPS_WIDGET["screenshot"]),
     },
     {
         "name": "winapps_capabilities",
         "description": "Why you see what you see: allowlist and restriction counts, policy errors, and "
                        "that this lab supports no input (read-only).",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "_meta": mcp_ui.ui_meta(mcp_ui.WINAPPS_WIDGET["capabilities"]),
     },
     {
         "name": "winapps_doctor",
         "description": "Desktop session, this console's elevation and one capture probe (read-only).",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "_meta": mcp_ui.ui_meta(mcp_ui.WINAPPS_WIDGET["doctor"]),
     },
     {
         "name": "winapps_audit",
         "description": "The newest audit rows for this lab: agent calls and refusals, without titles (read-only).",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "_meta": mcp_ui.ui_meta(mcp_ui.WINAPPS_WIDGET["audit"]),
     },
 ]
 
@@ -468,26 +475,33 @@ def win_tool_call(name: str, args: dict) -> dict:
         winapps_guard.audit(REPO_ROOT, "refused", audience="agent", code="INVALID_ARGS", tool=name)
         raise winapps_guard.GuardError("Tool arguments must be a JSON object", "INVALID_ARGS")
     if name == "winapps_apps":
-        return _text(winapps_guard.list_windows(REPO_ROOT, "agent", tool=name))
+        return mcp_ui.result(winapps_guard.list_windows(REPO_ROOT, "agent", tool=name),
+                             resource_uri=mcp_ui.WINAPPS_WIDGET["apps"])
     if name == "winapps_screenshot":
         png = winapps_guard.screenshot(REPO_ROOT, args.get("windowId"), "agent", tool=name)
-        return {"content": [{"type": "image", "data": base64.b64encode(png).decode(), "mimeType": "image/png"}]}
+        return mcp_ui.result({"ok": True, "windowId": args.get("windowId"), "bytes": len(png)},
+                             resource_uri=mcp_ui.WINAPPS_WIDGET["screenshot"],
+                             extra_content=[{"type": "image", "data": base64.b64encode(png).decode(),
+                                             "mimeType": "image/png"}])
     if name == "winapps_capabilities":
         summary = winapps_guard.policy_summary(REPO_ROOT)
         winapps_guard.audit(REPO_ROOT, "capabilities", audience="agent", tool=name)
-        return _text({"allowedApps": summary["allowedApps"], "restrictedApps": summary["restrictedApps"],
+        return mcp_ui.result({"allowedApps": summary["allowedApps"], "restrictedApps": summary["restrictedApps"],
                       "restrictedTitles": summary["restrictedTitles"], "policyError": summary["policyError"],
                       "exists": summary["exists"], "audience": "agent", "inputSupported": False,
                       # The arm state lives in the HTTP console's process; this one would only see its
                       # own (always disarmed) copy, so only the fixed rules are reported, never an owner.
                       "inputGate": {"armedIn": "console", "allowlistRequired": True,
                                     "confirmForSubmit": True, "agentCanArm": False,
-                                    "elevatedTargetsRefused": True}})
+                                    "elevatedTargetsRefused": True}},
+                             resource_uri=mcp_ui.WINAPPS_WIDGET["capabilities"])
     if name == "winapps_doctor":
-        return _text(winapps_guard.doctor(REPO_ROOT, "agent", tool=name))
+        return mcp_ui.result(winapps_guard.doctor(REPO_ROOT, "agent", tool=name),
+                             resource_uri=mcp_ui.WINAPPS_WIDGET["doctor"])
     if name == "winapps_audit":
         winapps_guard.audit(REPO_ROOT, "audit", audience="agent", tool=name)
-        return _text(winapps_guard.audit_rows(200, audience="agent"))
+        return mcp_ui.result(winapps_guard.audit_rows(200, audience="agent"),
+                             resource_uri=mcp_ui.WINAPPS_WIDGET["audit"])
     raise winapps_guard.GuardError(f"Unknown tool {name}", "UNKNOWN_TOOL")
 
 
@@ -509,6 +523,8 @@ def tool_call(name: str, args: dict) -> dict:
         return mcp_ios.call(name, args, REPO_ROOT)
     if name in mcp_linux.NAMES:
         return mcp_linux.call(name, args, REPO_ROOT)
+    if name in mcp_windows.NAMES:
+        return mcp_windows.call(name, args, REPO_ROOT)
     if name in mcp_web.NAMES:
         return mcp_web.call(name, args, REPO_ROOT)
     if name in mcp_source.NAMES:

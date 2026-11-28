@@ -58,7 +58,10 @@ and install from a bundled app.
 
 It also ships the host marketplace manifests and `scripts/*-plugin.py` helpers.
 It refuses private resource/storage/archive inputs. Desktop updates preserve
-private state.
+private state. The staged `labctl` must keep its executable bit (README documents
+`./labctl …`), and the Firewall Lab advisor files (`firewall-lab/catalog.json`,
+`firewall-lab/normalize.json`) are part of both the staging `REQUIRED` list and
+the app-side `BUNDLE_FILES` floor, each with a contract test.
 
 On first launch and after an app update, the native launcher prepares bundled files on a blocking
 worker and reports file progress before starting the console. It shows a slow or stalled disk hint

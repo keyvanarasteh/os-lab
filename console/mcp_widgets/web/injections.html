@@ -9,15 +9,50 @@
 <body>
 <main id="root"><p class="muted">Waiting for data…</p></main>
 <!-- MCP_BRIDGE -->
+<!-- MCP_KIT -->
 <script>
+var k = window.__oslabKit;
+function refreshHtml() { return '<p><button id="refresh">Refresh</button></p>'; }
+function wireRefresh() {
+  setTimeout(function () {
+    var b = document.getElementById("refresh");
+    if (b) b.onclick = function () { k.callTool(TOOL, ARGS); };
+  }, 0);
+}
+function stateTone(state) {
+  return state === "ready" ? "ok" : (state === "needs-setup" || state === "stopped" || state === "partial") ? "warn" : state ? "bad" : "";
+}
+function bulletList(items, emptyMessage) {
+  var rows = (Array.isArray(items) ? items : []).map(function (item) {
+    if (typeof item === "string") return item;
+    var name = item && (item.label || item.name || item.id || item.summary);
+    if (!name) return "";
+    var extra = item.found === true ? " — found" : item.found === false ? " — missing"
+      : item.required === false ? " — optional" : item.description ? " — " + item.description : "";
+    return name + extra;
+  }).filter(Boolean);
+  if (!rows.length) return k.empty(emptyMessage);
+  return "<ul>" + rows.map(function (row) { return "<li>" + k.esc(row) + "</li>"; }).join("") + "</ul>";
+}
+function when(value) {
+  if (!value) return "never";
+  var d = new Date(typeof value === "number" ? value < 100000000000 ? value * 1000 : value : value);
+  return isNaN(d.getTime()) ? k.esc(String(value)) : d.toLocaleString();
+}
+function rows(tableHtml, emptyMessage) { return tableHtml || k.empty(emptyMessage); }
 
-window.__oslabUi.onUpdate(function (s) {
-  var d = s.output || {};
-  var payload = d;
-  document.getElementById("root").innerHTML = "<h1>Web injections</h1>"
-    + "<button class=\"primary\" id=\"refresh\">Refresh</button>"
-    + "<pre class=\"muted\">"+JSON.stringify(payload,null,2)+"</pre>";
-  document.getElementById("refresh").onclick = function(){ window.__oslabUi.callTool("web_injections", {}); };
+var TOOL = "web_injections", ARGS = {};
+k.mount(function (out) {
+  wireRefresh();
+  if (k.stateOf(out) === "error") return k.failure(out) + refreshHtml();
+  var injections = Array.isArray(out) ? out : (Array.isArray(out.injections) ? out.injections : []);
+  var html = "<h1>Web injections " + k.chip(k.num(injections.length) + " defined", "") + "</h1>";
+  html += rows(injections.length ? injections.map(function (injection) {
+    return '<div class="card"><div class="row"><span>' + k.esc(injection.name || injection.id)
+      + '</span><span class="value">' + k.chip(injection.enabled ? "enabled" : "disabled", injection.enabled ? "ok" : "") + "</span></div>"
+      + "<pre>" + k.esc(String(injection.code || "").slice(0, 300)) + (String(injection.code || "").length > 300 ? "…" : "") + "</pre></div>";
+  }).join("") : k.empty("No injection is defined. Add one from the dashboard Web Lab page."));
+  return html + refreshHtml();
 });
 
 </script>

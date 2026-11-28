@@ -45,7 +45,7 @@ PROMPTS = [
         "name": "mcp_coverage_status",
         "description": "Summarize MCP verification status for one section (or all): engineUsage, widgets, apps, and open TODOs from the gap plan.",
         "arguments": [
-            {"name": "section", "description": "macos | cleanup | websec | winapps | android | ios | linux | web | source | firewall | all", "required": False},
+            {"name": "section", "description": "macos | cleanup | websec | winapps | android | ios | linux | windows | web | source | firewall | plugin | all", "required": False},
         ],
     },
     {
@@ -86,6 +86,13 @@ PROMPTS.append({
         {"name": "context", "description": "What the firewall is for: site, users, link speed, services", "required": True},
         {"name": "budgetUsd", "description": "Optional spending limit in USD", "required": False},
     ],
+})
+
+
+PROMPTS.append({
+    "name": "windows_lab_flow",
+    "description": "Windows VM Lab: read readiness and doctor depth, preview a guarded action, then leave boot, setup and reset to the dashboard's confirm flow.",
+    "arguments": [],
 })
 
 
@@ -185,6 +192,16 @@ def get_prompt(name: str, arguments: dict | None = None) -> dict:
                 "4. After installation, call {1}_plugin_verify and report missing tools."
                 .format(title, host)
             )
+    if name == "windows_lab_flow":
+        return _messages(
+            "Windows VM Lab observe → preview → hand off.\n"
+            "1. windows_status: report ready / needs-setup / unavailable with its reasons.\n"
+            "2. windows_doctor: host virtualization, KVM/WSL signals, the lab status and a doctor plan preview.\n"
+            "3. windows_plan with an action id from windows_status; show the command, effects and limits. "
+            "Nothing runs.\n"
+            "4. windows_jobs / windows_job follow the console's jobs; they never start or stop the VM.\n"
+            "5. Boot, setup and reset stay on the dashboard's confirm flow; there is no MCP apply tool."
+        )
     if name == "mcp_coverage_status":
         data = _load_verification()
         section = (args.get("section") or "all").lower()

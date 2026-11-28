@@ -1,5 +1,7 @@
-/* Shared helpers for the Web Sec widgets and apps; mcp_ui injects this file where a
- * widget asks for it.
+/* Shared helpers for the MCP widgets and apps of every lab; mcp_ui injects this
+ * file where a widget declares the kit placeholder (the MCP_KIT marker; the Web
+ * Sec widgets still declare their older WEBSEC_KIT marker, which injects the
+ * same file).
  *
  * Everything a scan reports comes from an untrusted target (titles, host names,
  * response headers, evidence), so every value goes through esc() before it is
@@ -70,13 +72,16 @@
     return notice(text, "bad");
   }
 
-  /** Draw on every host update; a render error becomes a message, never an empty frame. */
+  /** Draw on every host update; a render error becomes a message, never an empty frame.
+   * The second argument is the call's input (when the host replays it), so a widget can
+   * offer a Refresh that sends the arguments its tool requires. */
   function mount(render) {
     var root = document.getElementById("root");
     function draw(state) {
       var output = (state && state.output) || {};
+      var input = (state && state.input) || null;
       try {
-        root.innerHTML = render(output);
+        root.innerHTML = render(output, input);
       } catch (err) {
         root.innerHTML = notice("This result could not be shown.", "bad") + "<pre>" + esc(err && err.message) + "</pre>";
       }
@@ -131,7 +136,7 @@
     return notice(text, "warn") + '<p><button id="websec-reload">Reload this view</button></p>';
   }
 
-  window.__oslabWebsec = {
+  window.__oslabKit = {
     actionResult: actionResult,
     esc: esc,
     num: num,
@@ -147,4 +152,6 @@
     mount: mount,
     callTool: callTool
   };
+  // The Web Sec widgets predate the general kit and keep their old global name.
+  window.__oslabWebsec = window.__oslabKit;
 })();

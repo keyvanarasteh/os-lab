@@ -246,3 +246,12 @@ Makefile that builds `hedef-weak` (all mitigations off) and `hedef-hardened`
 the weak one. Offline tests in [[linux-lab/tests/pent05_test.sh]] use a fake
 `readelf` and a fake crash target; [[linux-lab/tests/test_pent05.py]] also parses
 both tools' `--json` output with `json.loads`.
+
+## MCP tools
+
+[[console/mcp_linux.py]] observes the lab; it never starts or changes the VM.
+
+`linux_status`, `linux_doctor`, `linux_plan`, `linux_jobs`, `linux_job` and the
+`linux_app_overview` app link a widget or the app. Jobs come from the running console or the
+local job service. Setup and lifecycle stay confirm-gated on the dashboard, and
+[[android-lab/lab/tests/test_mcp_widget_render.py]] renders them with real output.

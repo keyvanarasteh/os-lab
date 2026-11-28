@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Firewall compare</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.ok{background:#d9f0df}.warn{background:#fde8c8}.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.hero{padding:8px 0 12px}.hero .title{font-size:22px;font-weight:700;letter-spacing:-0.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;word-break:break-all}.value{text-align:right;min-width:0;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc);vertical-align:top}th{color:var(--color-text-secondary,#5c5c56);font-weight:600;white-space:nowrap}.notice{padding:8px 10px;border-radius:8px;margin:8px 0}.notice.ok{background:#d9f0df}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- MCP_KIT -->
+<script>
+var k = window.__oslabKit;
+var TOOL = "firewall_compare";
+function refreshHtml(label) { return '<p><button id="refresh">' + (label || "Refresh") + "</button></p>"; }
+function needsInputHtml() { return '<p class="muted">Refresh needs the original call arguments; ask the tool again from the chat.</p>'; }
+function actionRefresh(input) { return input && typeof input === "object" ? refreshHtml("Run again") : needsInputHtml(); }
+function wireRefresh(argsFor) {
+  setTimeout(function () {
+    var b = document.getElementById("refresh");
+    if (!b) return;
+    b.onclick = function () {
+      var args = typeof argsFor === "function" ? argsFor() : (argsFor || {});
+      k.callTool(TOOL, args || {});
+    };
+  }, 0);
+}
+function withInput(input, extra) {
+  var args = {}, key;
+  if (input && typeof input === "object") {
+    for (key in input) if (Object.prototype.hasOwnProperty.call(input, key)) args[key] = input[key];
+  }
+  if (extra) {
+    for (key in extra) if (Object.prototype.hasOwnProperty.call(extra, key)) args[key] = extra[key];
+  }
+  return args;
+}
+function stateTone(state) {
+  return state === "ready" ? "ok" : (state === "needs-setup" || state === "stopped" || state === "partial") ? "warn" : state ? "bad" : "";
+}
+function yes(value) {
+  return value === true ? "yes" : value === false ? "no" : value === null || value === undefined ? "unknown" : String(value);
+}
+function detailRow(label, value) {
+  return '<div class="row"><span class="muted">' + k.esc(label) + '</span><span class="value">' + k.esc(value) + "</span></div>";
+}
+function bulletList(items, emptyMessage) {
+  var rows = (Array.isArray(items) ? items : []).map(function (item) {
+    if (typeof item === "string") return item;
+    var name = item && (item.label || item.name || item.id || item.summary);
+    if (!name) return "";
+    var extra = item.found === true ? " — found" : item.found === false ? " — missing"
+      : item.required === false ? " — optional" : item.description ? " — " + item.description : "";
+    return name + extra;
+  }).filter(Boolean);
+  if (!rows.length) return k.empty(emptyMessage);
+  return "<ul>" + rows.map(function (row) { return "<li>" + k.esc(row) + "</li>"; }).join("") + "</ul>";
+}
+function when(value) {
+  if (!value) return "never";
+  var d = new Date(typeof value === "number" ? value < 100000000000 ? value * 1000 : value : value);
+  return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+}
+function sourceLine(out) {
+  return '<p class="muted">Answered by <code>' + k.esc(out.dataSource || "bundled") + "</code>"
+    + (out.dataVersion ? " at version <code>" + k.esc(out.dataVersion) + "</code>" : "") + ".</p>";
+}
+function parseValue(value) {
+  if (typeof value !== "string") return value;
+  try { return JSON.parse(value); } catch (err) { return value; }
+}
+function clipped(value, limit) {
+  var text = typeof value === "string" ? value : JSON.stringify(value);
+  if (text === undefined || text === null) text = String(value);
+  return text.length > limit ? text.slice(0, limit) + "…" : text;
+}
+function table(headers, bodyRows, emptyMessage) {
+  if (!bodyRows || !bodyRows.length) return k.empty(emptyMessage);
+  var head = "<tr>" + headers.map(function (h) { return "<th>" + k.esc(h) + "</th>"; }).join("") + "</tr>";
+  return "<table><thead>" + head + "</thead><tbody>" + bodyRows.join("") + "</tbody></table>";
+}
+function stat(stats, suffix) {
+  if (!stats || stats.median === undefined || stats.median === null) return "—";
+  return k.num(stats.median) + (suffix || "");
+}
+function money(value) { return value === null || value === undefined ? "—" : "$" + k.num(value); }
+function cite(row) {
+  var bits = [row.company, row.branch, row.segment, row.quotedAs ? "quoted as " + row.quotedAs : ""].filter(Boolean);
+  return "<li>" + k.esc(bits.join(" · "))
+    + (row.priceUsd === null || row.priceUsd === undefined ? "" : " — " + k.esc(money(row.priceUsd)))
+    + (row.reason ? " — " + k.esc(row.reason) : "") + "</li>";
+}
+k.mount(function (out) {
+  wireRefresh(function () {
+    var products = Array.isArray(out.products) ? out.products : [];
+    return { productKeys: products.map(function (product) { return product.key; }).filter(Boolean) };
+  });
+  if (k.stateOf(out) === "error") return k.failure(out) + refreshHtml("Try again");
+  var products = Array.isArray(out.products) ? out.products : [];
+  if (!products.length) return k.empty("No product was compared.") + refreshHtml();
+  var head = "<tr><th></th>" + products.map(function (product) {
+    return "<th>" + k.esc(product.model || product.key) + "</th>";
+  }).join("") + "</tr>";
+  function line(label, cell) {
+    return "<tr><td>" + k.esc(label) + "</td>" + products.map(function (product) { return "<td>" + cell(product) + "</td>"; }).join("") + "</tr>";
+  }
+  var rows = head
+    + line("Vendor", function (p) { return k.esc(p.vendor || "—"); })
+    + line("Throughput (median)", function (p) { return stat(p.throughputGbps, " Gbps"); })
+    + line("Single price", function (p) { return money(p.priceUsd && p.priceUsd.single ? p.priceUsd.single.median : null); })
+    + line("HA pair price", function (p) { return money(p.priceUsd && p.priceUsd.haPair ? p.priceUsd.haPair.median : null); })
+    + line("Chosen / quoted", function (p) { return k.num(p.timesChosen || 0) + " / " + k.num(p.timesQuoted || 0); })
+    + line("Confidence", function (p) { return k.chip(p.confidence || "—", p.confidence === "high" ? "ok" : p.confidence === "low" ? "warn" : ""); });
+  var evidence = products.map(function (product) {
+    var record = product.evidence || {};
+    var chosen = Array.isArray(record.chosenIn) ? record.chosenIn : [];
+    var passed = Array.isArray(record.passedOverIn) ? record.passedOverIn : [];
+    var omitted = record.omitted || {};
+    return '<div class="card"><h2>' + k.esc(product.model || product.key) + " evidence</h2>"
+      + '<p class="muted">Chosen in</p>'
+      + (chosen.length ? "<ul>" + chosen.slice(0, 3).map(cite).join("") + "</ul>" : k.empty("No design chose this product."))
+      + (omitted.chosenIn ? '<p class="muted">' + k.num(omitted.chosenIn) + " more chosen quote(s) not shown.</p>" : "")
+      + '<p class="muted">Passed over in</p>'
+      + (passed.length ? "<ul>" + passed.slice(0, 3).map(cite).join("") + "</ul>" : k.empty("No design passed over it."))
+      + (omitted.passedOverIn ? '<p class="muted">' + k.num(omitted.passedOverIn) + " more passed-over quote(s) not shown.</p>" : "")
+      + "</div>";
+  }).join("");
+  return "<h1>Compare " + k.esc(products.map(function (product) { return product.model || product.key; }).join(" vs ")) + "</h1>"
+    + sourceLine(out)
+    + "<table><thead>" + head + "</thead><tbody>"
+    + rows.slice(head.length) + "</tbody></table>"
+    + evidence + refreshHtml();
+});
+
+</script>
+</body>
+</html>

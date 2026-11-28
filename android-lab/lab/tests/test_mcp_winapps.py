@@ -73,7 +73,12 @@ def test_winapps_screenshot_returns_image_content(on_windows, monkeypatch):
     monkeypatch.setattr(winapps_guard, "screenshot", fake)
     result = call("winapps_screenshot", {"windowId": 12})
     assert result["isError"] is False
-    assert result["content"] == [{"type": "image", "data": base64.b64encode(png).decode(), "mimeType": "image/png"}]
+    # The text fallback and structuredContent feed the widget; the PNG follows for the host.
+    assert json.loads(result["content"][0]["text"]) == {"ok": True, "windowId": 12, "bytes": len(png)}
+    assert result["structuredContent"] == {"ok": True, "windowId": 12, "bytes": len(png)}
+    assert result["content"][1] == {"type": "image", "data": base64.b64encode(png).decode(),
+                                    "mimeType": "image/png"}
+    assert result["_meta"]["ui"]["resourceUri"] == "ui://os-lab/winapps/widgets/screenshot.html"
     assert seen == {"window_id": 12, "audience": "agent", "tool": "winapps_screenshot"}
 
 

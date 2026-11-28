@@ -5,7 +5,9 @@ description: Find, compare and recommend firewalls with the os-lab MCP Firewall 
 
 # Firewall Lab MCP
 
-All tools are read-only content from `firewall-lab/companies/` (or the downloaded content pack). Nothing touches a live firewall.
+All tools are read-only content from one catalog source: the downloaded content pack when installed, else the bundled `firewall-lab/companies/`. `firewall_status`, `firewall_catalog` and `firewall_app_overview` name the source and version that answered. Nothing touches a live firewall.
+
+Each tool links a widget that renders the same payload, and `firewall_app_overview` is the lab overview app.
 
 | Need | Tool |
 | --- | --- |

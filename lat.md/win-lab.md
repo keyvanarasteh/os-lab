@@ -102,9 +102,19 @@ line is never followed by another); identical rows (including the tool) within a
 are counted, not repeated. The agent's own view of
 the audit hides other audiences' rows and the app name of any refusal.
 The MCP server adds read-only `winapps_*` tools on Windows and no arm or input tool.
+Each of them links a widget (`winapps_apps`, `winapps_screenshot`, `winapps_capabilities`,
+`winapps_doctor`, `winapps_audit`); `winapps_screenshot` returns the PNG beside a text and
+structured result so the widget can name the window and size.
 The console's UI Automation, search, stream, click and input routes call
 `require_window` first, so a restricted window is refused there as well, and a
 screenshot keeps the `windowToken` identity check.
+
+The Windows VM lab, which boots the `dockur/windows` stack on a Linux/KVM host,
+has its own observe-only tools in [[console/mcp_windows.py]]: `windows_status`,
+`windows_doctor`, `windows_plan`, `windows_jobs` and `windows_job`. They never start,
+stop or configure the VM; the plan tool previews the dashboard's guarded flow. Every
+one links a widget, and [[android-lab/lab/tests/test_mcp_widget_render.py]] renders
+each widget and the Windows Apps ones with the tools' real output.
 
 ### Input gate
 

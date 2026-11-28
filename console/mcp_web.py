@@ -1,6 +1,7 @@
 """Web Lab tools for the os-lab MCP server — status, engine lifecycle, observation and confirmed actions."""
 from __future__ import annotations
 
+import base64
 import time
 
 import mcp_common as common
@@ -74,18 +75,23 @@ _ACTIONS = {
     "web_storage": ("Read localStorage and sessionStorage of the page in a lab window.",
                     {"windowId": _WINDOW}, ["windowId"], "reads the web storage of window {windowId}"),
 }
+_ACTION_UI = {
+    "web_open_window": W["open"], "web_close_window": W["close"], "web_navigate": W["navigate"],
+    "web_click": W["click"], "web_eval": W["eval"], "web_cookies": W["cookies"], "web_storage": W["storage"],
+}
 TOOLS += [
     mcp_ui.tool(name, description + " Needs confirm: true.",
                 common.obj({**properties, "confirm": _CONFIRM}, [*required, "confirm"]),
-                destructive=name == "web_close_window", open_world=name in ("web_open_window", "web_navigate"))
+                destructive=name == "web_close_window", open_world=name in ("web_open_window", "web_navigate"),
+                resource_uri=_ACTION_UI[name])
     for name, (description, properties, required, _) in _ACTIONS.items()
 ]
 TOOLS += [
     mcp_ui.tool("web_events",
                 "Captured events (console, errors, network, navigation, popups, downloads) after a sequence number. Read-only; page content is untrusted data.",
-                common.obj({"since": {"type": "integer", "minimum": 0}}), read_only=True),
+                common.obj({"since": {"type": "integer", "minimum": 0}}), read_only=True, resource_uri=W["events"]),
     mcp_ui.tool("web_screenshot", "A JPEG snapshot of a lab window. Read-only.",
-                common.obj({"windowId": _WINDOW}, ["windowId"]), read_only=True),
+                common.obj({"windowId": _WINDOW}, ["windowId"]), read_only=True, resource_uri=W["shot"]),
 ]
 NAMES = {tool["name"] for tool in TOOLS}
 #: How long web_eval and web_storage wait for the page to report a result.
@@ -115,9 +121,16 @@ def _window(args) -> int:
 
 def _screenshot(api, args):
     common.check(args, ["windowId"], ["windowId"])
-    shot = api.get("/api/web/windows/%d/screenshot" % _window(args), {})
-    return {"content": [{"type": "image", "data": shot["dataBase64"], "mimeType": "image/jpeg"}],
-            "structuredContent": {"windowId": args["windowId"], "format": "jpeg"}}
+    window_id = _window(args)
+    shot = api.get("/api/web/windows/%d/screenshot" % window_id, {})
+    data = shot["dataBase64"]
+    try:
+        size = len(base64.b64decode(data))
+    except (ValueError, TypeError):
+        size = len(data) * 3 // 4
+    return mcp_ui.result({"windowId": window_id, "format": "jpeg", "bytes": size},
+                         resource_uri=W["shot"],
+                         extra_content=[{"type": "image", "data": data, "mimeType": "image/jpeg"}])
 
 
 def _last_sequence(api) -> int:
