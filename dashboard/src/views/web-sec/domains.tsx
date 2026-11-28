@@ -82,6 +82,7 @@ export function DomainsPanel({ reloadKey, onChanged }: { reloadKey?: number; onC
   const [verifyNote, setVerifyNote] = useState<{ host: string; ok: boolean; text: string } | null>(null);
   const [imported, setImported] = useState<WebSecImportReport | null>(null);
   const [checking, setChecking] = useState("");
+  const [showChecks, setShowChecks] = useState(false);
 
   const load = () => {
     portfolioApi.list()
@@ -359,10 +360,10 @@ export function DomainsPanel({ reloadKey, onChanged }: { reloadKey?: number; onC
       ) : <p className="text-(--iux-muted-foreground)">No domain yet. Add one below, or import the scope or the monitor's targets.</p>}
 
       {domains.length ? (
-        <details className="text-xs">
+        <details className="text-xs" onToggle={(event) => setShowChecks(event.currentTarget.open)}>
           <summary className="cursor-pointer text-(--iux-muted-foreground)">Checks and timeline</summary>
           <div className="mt-2 space-y-3">
-            {domains.map((domain) => {
+            {(showChecks ? domains : []).map((domain) => {
               const timeline = domain.summary?.timeline ?? [];
               return (
                 <div key={domain.host}>

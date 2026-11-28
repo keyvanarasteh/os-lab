@@ -133,14 +133,16 @@ test("the Domains row lists verification, expiry, grade and stack chips", async 
   await expect(summary).toContainText("1 authorized");
 
   const row = await openRows(page);
-  await expect(row.getByText("shop.test", { exact: true })).toBeVisible();
-  await expect(row.getByText("dns-txt", { exact: true })).toBeVisible();
-  await expect(row.getByText("Nginx 1.24.0", { exact: true })).toBeVisible();
+  await expect(row.getByRole("table").getByText("shop.test", { exact: true })).toBeVisible();
+  await expect(row.getByRole("table").getByText("dns-txt", { exact: true })).toBeVisible();
+  await expect(row.getByRole("table").getByText("Nginx 1.24.0", { exact: true })).toBeVisible();
   await expect(row.getByText("expires in 12 d", { exact: true })).toBeVisible();
   await expect(row.getByText("expires in 200 d", { exact: true })).toBeVisible();
   await expect(row.getByLabel("Authorize intrusive checks for shop.test")).toBeChecked();
   await expect(row.getByLabel("Authorize intrusive checks for blog.test")).toBeDisabled();
   await expect(row.getByText("verify first", { exact: true })).toBeVisible();
+  await row.getByText("Checks and timeline", { exact: true }).click();
+  await expect(row.getByText("No scheduled run yet.", { exact: true }).first()).toBeVisible();
 });
 
 test("adding a domain posts the typed record and shows the engine's refusal", async ({ page }) => {
@@ -185,7 +187,7 @@ test("a proof is shown, checked and only then records the verification", async (
   await page.goto("/web-sec/");
   const row = await openRows(page);
   await row.getByRole("button", { name: "Issue proof" }).click();
-  await expect(row.getByText("TXT _oslab-websec.blog.test")).toBeVisible();
+  await expect(row.getByText("TXT _oslab-websec.blog.test", { exact: true })).toBeVisible();
   await expect(row.getByText("oslab-websec-abc12345")).toBeVisible();
   expect(sent.at(-1)).toEqual({ action: "verify", host: "blog.test", method: "dns-txt" });
 
@@ -223,7 +225,8 @@ test("intrusive checks are authorized per domain, and only after verification", 
   });
   await page.goto("/web-sec/");
   const row = await openRows(page);
-  await row.getByLabel("Authorize intrusive checks for shop.test").check();
+  // The box follows the stored record, so it is clicked rather than "checked".
+  await row.getByLabel("Authorize intrusive checks for shop.test").click();
   await expect(row.getByRole("status")).toContainText("Intrusive checks authorized");
   expect(sent.at(-1)).toEqual({ action: "active", host: "shop.test", enable: true });
 });
@@ -265,8 +268,8 @@ test("every workbench row, Domains included, is listed and opens", async ({ page
     ["Scope", "Hosts to add"],
     ["Environment", "History keeps 50 runs and 20 reports per target."]
   ];
-  const titles = await page.getByRole("main").locator("details[id^='websec-'] > summary span.font-medium").allTextContents();
-  expect(titles).toEqual(rows.map(([title]) => title));
+  await expect(page.getByRole("main").locator("details[id^='websec-'] > summary span.font-medium"))
+    .toHaveText(rows.map(([title]) => title));
   for (const [title, content] of rows) {
     const row = page.getByRole("main").locator("details[id^='websec-']").filter({ has: page.getByText(title, { exact: true }) });
     await expect(row.getByText(content, { exact: true }).first()).toBeHidden();
