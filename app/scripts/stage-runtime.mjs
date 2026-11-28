@@ -25,7 +25,7 @@ const out = resolve(here, "..", "src-tauri", "resources", "os-lab");
 // doctor looks for plugins/<host>/os-lab/launcher.py relative to the bundled root.
 export const INCLUDE = [
   "labctl", "console", "source-lab", "cleanup-lab", "android-lab", "linux-lab", "win-lab",
-  "ios-lab", "firewall-lab", "web-lab", "web-sec", "docs/legal", "LICENSE", "plugins",
+  "ios-lab", "firewall-lab", "web-lab", "web-sec", "cve-lab", "docs/legal", "LICENSE", "plugins",
   ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json", ".grok-plugin/marketplace.json",
   "scripts/claude-plugin.py", "scripts/codex-plugin.py", "scripts/cursor-plugin.py",
   "scripts/zcode-plugin.py", "scripts/grok-plugin.py",
@@ -63,6 +63,9 @@ export const REQUIRED = [
   "web-lab/Makefile", "web-lab/browser/Cargo.toml", "web-lab/browser/src/main.rs", "console/web_api.py",
   "web-sec/run.py", "web-sec/engine/websec/__init__.py", "web-sec/engine/websec/cli.py",
   "web-sec/engine/websec/scope.py",
+  "web-sec/engine/websec/channels.py", "web-sec/engine/websec/vault.py",
+  "cve-lab/run.py", "cve-lab/engine/cvelab/__init__.py", "cve-lab/engine/cvelab/cli.py",
+  "cve-lab/engine/cvelab/transport.py", "console/cve_api.py",
   "docs/legal/PRIVACY.md",
   "plugins/claude/os-lab/launcher.py", "plugins/codex/os-lab/launcher.py",
   "plugins/cursor/os-lab/launcher.py", "plugins/zcode/os-lab/launcher.py", "plugins/grok/os-lab/launcher.py",

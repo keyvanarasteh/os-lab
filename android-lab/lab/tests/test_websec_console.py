@@ -506,6 +506,28 @@ def test_portfolio_add_list_verify_and_remove(tmp_path, monkeypatch):
     assert api.get("/api/websec/portfolio", {})["count"] == 0
 
 
+def test_portfolio_unverify_is_a_console_action(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    api.post("/api/websec/portfolio", {"action": "add", "host": "localhost"})
+    stored = tmp_path / "storage" / "portfolio.json"
+    payload = json.loads(stored.read_text(encoding="utf-8"))
+    payload["domains"][0]["verified"] = {"method": "dns-txt",
+                                         "value": "oslab-websec-k7Qp2vR9xT4mB8nL",
+                                         "at": "2026-12-01T00:00:00Z"}
+    payload["domains"][0]["activeAuthorized"] = True
+    stored.write_text(json.dumps(payload), encoding="utf-8")
+    # The list is the status view now: each domain carries what the scheduler knows.
+    listed = api.get("/api/websec/portfolio", {})
+    assert listed["domains"][0]["summary"]["lastRun"] is None
+    assert listed["domains"][0]["summary"]["certificate"] == {}
+    withdrawn = api.post("/api/websec/portfolio", {"action": "unverify", "host": "localhost"})
+    assert withdrawn["domain"]["verified"] is None
+    assert withdrawn["domain"]["activeAuthorized"] is False
+    with pytest.raises(websec_api.WebSecError) as refused:
+        api.post("/api/websec/portfolio", {"action": "unverify"})
+    assert refused.value.status == 400
+
+
 def test_portfolio_refuses_an_uncovered_host_and_bad_bodies(tmp_path, monkeypatch):
     api = _engine_api(tmp_path, monkeypatch)
     with pytest.raises(websec_api.WebSecError) as refused:
@@ -544,3 +566,91 @@ def test_a_scan_of_an_unknown_host_leaves_the_portfolio_alone(tmp_path, monkeypa
                        "modules": [{"id": "web_technologies", "status": "ok",
                                     "data": {"server": "nginx/1.24.0"}}]})
     assert api.get("/api/websec/portfolio", {})["count"] == 0
+
+
+def test_notifications_are_readable_configurable_and_move_through_the_inbox(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    view = api.get("/api/websec/notifications", {})
+    assert view["inbox"]["items"] == [] and "passwordEnv" not in json.dumps(view)
+    api.post("/api/websec/notifications",
+             {"action": "config", "config": {"quietHours": {"from": "22:00", "to": "07:00"}}})
+    api.post("/api/websec/notifications",
+             {"action": "config", "config": {"channels": {"desktop": {"enabled": False}}}})
+    saved = api.get("/api/websec/notifications", {})["config"]
+    assert saved["quietHours"]["from"] == "22:00" and saved["channels"]["desktop"]["enabled"] is False
+    (tmp_path / "storage" / "inbox.json").write_text(json.dumps({"version": 1, "state": {}, "items": [
+        {"id": "ntf-0123456789", "at": 1, "target": "localhost", "severity": "high", "message": "worse",
+         "signal": "monitor|localhost", "status": "open"}]}), encoding="utf-8")
+    assert api.post("/api/websec/notifications", {"action": "ack", "ids": ["ntf-0123456789"]})["acknowledged"] == 1
+    assert api.get("/api/websec/notifications", {"status": ["open"]})["inbox"]["items"] == []
+    assert len(api.get("/api/websec/notifications", {"status": ["all"]})["inbox"]["items"]) == 1
+    api.post("/api/websec/notifications", {"action": "resolve", "id": "ntf-0123456789"})
+    assert api.get("/api/websec/notifications", {"status": ["resolved"]})["inbox"]["items"]
+    for body in ({"action": "shout"}, {"action": "ack"}, {"action": "ack", "ids": ["--all"]},
+                 {"action": "snooze", "id": "ntf-0123456789", "days": 99}, {"action": "test", "channel": "inbox"},
+                 {"action": "config", "config": {"channels": {"email": {"passwordEnv": "HOME"}}}}):
+        with pytest.raises(websec_api.WebSecError) as refused:
+            api.post("/api/websec/notifications", body)
+        assert refused.value.status == 400
+
+
+def test_domain_checks_queue_one_behind_another(tmp_path, monkeypatch):
+    api = _engine_api(tmp_path, monkeypatch)
+    ran = []
+    monkeypatch.setattr(api, "_run", lambda args, **kwargs: ran.append(args) or
+                        websec_api.subprocess.CompletedProcess(args, 0, "{}", ""))
+    runner = websec_api.MonitorRunner(api)
+    runner.wake(domain="a.test")
+    runner.wake(domain="b.test")
+    runner.wake(force=True)
+    for _ in range(3):
+        assert runner.tick_once()
+    assert [args[3:] for args in ran] == [["--domain", "a.test"], ["--domain", "b.test"], ["--force"]]
+
+
+def test_the_cve_routes_validate_and_answer_from_the_engine(tmp_path, monkeypatch):
+    monkeypatch.setenv("OSLAB_CVE_STORE", str(tmp_path / "cve"))
+    api = _engine_api(tmp_path, monkeypatch)
+    assert api.get("/api/websec/cve/status", {})["ready"] is False
+    assert api.get("/api/websec/cve/matches", {})["count"] == 0
+    assert api.get("/api/websec/cve/export", {"format": ["csv"]})["body"].startswith("domain,cve,")
+    saved = api.post("/api/websec/cve/schedule", {"enabled": True, "hours": 12})
+    assert saved["enabled"] is True and api.get("/api/websec/cve/status", {})["schedule"]["hours"] == 12
+    for path, body in (("sync", {"sources": ["exploitdb"]}), ("sync", {"sources": "kev"}),
+                       ("schedule", {"enabled": "yes"}), ("schedule", {"enabled": True, "hours": 1}),
+                       ("triage", {"host": "localhost", "cve": "--help", "status": "open"}),
+                       ("triage", {"host": "localhost", "cve": "CVE-2024-0001", "status": "not-affected"}),
+                       ("triage", {"command": "x"})):
+        with pytest.raises(websec_api.WebSecError) as refused:
+            api.post(f"/api/websec/cve/{path}", body)
+        assert refused.value.status == 400, (path, body)
+
+
+def test_a_scheduled_sync_runs_once_per_period_and_announces_what_is_new(tmp_path, monkeypatch):
+    monkeypatch.setenv("OSLAB_CVE_STORE", str(tmp_path / "cve"))
+    sent = []
+    cve = websec_api.cve_api.CveAPI(str(ROOT), sys.executable, sent.extend)
+    replies = {"sync": {"stored": 3, "sources": {"kev": {"status": "ok"}}},
+               "warnings": {"events": [{"kind": "warning", "signal": "cve|a"}]}}
+    calls = []
+    monkeypatch.setattr(cve, "_json", lambda args, timeout=60.0: calls.append(args) or replies[args[0]])
+    assert cve.tick(now=100000) is False                      # off until a person turns it on
+    cve.save_schedule(True, 24)
+    assert cve.tick(now=100000) is True
+    cve.thread.join(timeout=10)
+    assert cve.job["state"] == "done" and cve.job["warnings"] == {"sent": 1, "error": ""}
+    assert [args[:2] for args in calls] == [["sync", "--json"], ["warnings", "--json"],
+                                            ["warnings", "--commit"]]
+    assert sent == replies["warnings"]["events"]
+    assert cve.tick(now=100000 + 3600) is False
+
+
+def test_a_warning_is_not_recorded_when_the_inbox_refuses_it(tmp_path, monkeypatch):
+    def refuse(events):
+        raise websec_api.WebSecError(502, "inbox unreadable")
+    cve = websec_api.cve_api.CveAPI(str(ROOT), sys.executable, refuse)
+    calls = []
+    monkeypatch.setattr(cve, "_json", lambda args, timeout=60.0:
+                        calls.append(args) or {"events": [{"kind": "warning"}]})
+    assert "inbox unreadable" in cve.warn()["error"]
+    assert all("--commit" not in args for args in calls)

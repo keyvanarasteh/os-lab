@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import cve_api
 import scope_guard
 import websec_control
 from websec_control import lab_status
@@ -37,13 +38,14 @@ MAX_BULK = 20
 MAX_JOBS = 20
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_BODY = 64 * 1024
-PORTFOLIO_ACTIONS = {"add", "update", "remove", "active", "verify", "import"}
+PORTFOLIO_ACTIONS = {"add", "update", "remove", "active", "verify", "unverify", "check", "import"}
 PORTFOLIO_FIELDS = {"action", "host", "label", "environment", "owner", "notes", "tags",
                     "enable", "method", "value", "check", "source"}
 PORTFOLIO_ENVIRONMENTS = {"production", "staging", "development", "internal"}
 PORTFOLIO_METHODS = {"dns-txt", "well-known"}
 PORTFOLIO_SOURCES = {"scope", "monitor"}
 PORTFOLIO_TEXT = {"label": 200, "owner": 120, "notes": 500}
+_ITEM_ID = re.compile(r"^ntf-[0-9a-f]{10}$")
 
 
 def _host(value) -> str:
@@ -81,8 +83,9 @@ class MonitorRunner:
         self.stop = threading.Event()
         self.woken = threading.Event()
         self.force = False
+        self.domains: List[str] = []                # "test everything" requests, oldest first
         self.thread: Optional[threading.Thread] = None
-        self.last = {"at": 0.0, "error": "", "events": 0, "scanned": 0}
+        self.last = {"at": 0.0, "error": "", "events": 0, "scanned": 0, "domains": 0, "domain": ""}
 
     def ensure_started(self) -> None:
         if self.thread is not None and self.thread.is_alive():
@@ -93,13 +96,19 @@ class MonitorRunner:
     def alive(self) -> bool:
         return self.thread is not None and self.thread.is_alive()
 
-    def wake(self, force: bool = False) -> None:
+    def wake(self, force: bool = False, domain: str = "") -> None:
         self.force = self.force or force
+        if domain and domain not in self.domains:
+            self.domains.append(domain)
         self.woken.set()
 
     def _loop(self) -> None:
         while not self.stop.is_set():
             self.tick_once()
+            try:
+                self.api.cve.tick()                 # the scheduled advisory sync, when turned on
+            except Exception as exc:  # the runner must outlive it
+                self.last = {**self.last, "error": str(exc)[:300]}
             self.woken.wait(MONITOR_POLL)
             self.woken.clear()
 
@@ -111,19 +120,30 @@ class MonitorRunner:
                                           for job in api.jobs.values()):
                 return False
             api.monitor_running = True
-            force, self.force = self.force, False
+            domain = self.domains.pop(0) if self.domains else ""
+            force = False
+            if not domain:                          # a forced tick waits behind a domain check
+                force, self.force = self.force, False
         try:
-            result = api._run(["monitor", "tick", "--json"] + (["--force"] if force else []),
-                              timeout=MONITOR_TICK_TIMEOUT)
+            arguments = ["monitor", "tick", "--json"]
+            if force:
+                arguments.append("--force")
+            if domain:
+                arguments += ["--domain", domain]
+            result = api._run(arguments, timeout=MONITOR_TICK_TIMEOUT)
             payload = json.loads(result.stdout or "{}") if result.returncode == 0 else {}
             self.last = {"at": time.time(), "error": "" if result.returncode == 0 else
                          (result.stderr or "the monitor tick failed").strip().splitlines()[-1][:300],
-                         "events": len(payload.get("newEvents") or []), "scanned": len(payload.get("scanned") or [])}
+                         "events": len(payload.get("newEvents") or []), "scanned": len(payload.get("scanned") or []),
+                         "domains": len(payload.get("portfolioScanned") or []), "domain": domain}
         except Exception as exc:  # the runner must outlive any failed tick
-            self.last = {"at": time.time(), "error": str(exc)[:300], "events": 0, "scanned": 0}
+            self.last = {"at": time.time(), "error": str(exc)[:300], "events": 0, "scanned": 0,
+                         "domains": 0, "domain": domain}
         finally:
             with api.lock:
                 api.monitor_running = False
+            if self.domains or self.force:
+                self.woken.set()
         return True
 
 
@@ -186,6 +206,7 @@ class WebSecAPI:
         self.lock = threading.Lock()
         self.monitor_running = False
         self.monitor = MonitorRunner(self)
+        self._cve: Optional[cve_api.CveAPI] = None
         self._status_cache = (0.0, {})
 
     # ── process helpers ──────────────────────────────────────────────────────
@@ -691,6 +712,52 @@ class WebSecAPI:
 
     # ── monitor ──────────────────────────────────────────────────────────────
 
+    # ── CVE Lab (CVE-05, 07) ────────────────────────────────────────────────
+
+    @property
+    def cve(self) -> "cve_api.CveAPI":
+        if self._cve is None:
+            self._cve = cve_api.CveAPI(self.root, self.python, self.deliver_events)
+        return self._cve
+
+    def deliver_events(self, events: List[dict]) -> dict:
+        """Hand another lab's events to the inbox and channels."""
+        return self._engine(["notify", "deliver", "--stdin", "--json"], stdin_text=json.dumps(events))
+
+    def _cve_call(self, action) -> dict:
+        try:
+            return action()
+        except cve_api.CveError as exc:
+            raise WebSecError(exc.status, str(exc)) from None
+
+    def cve_get(self, path: str, query: dict) -> dict:
+        first = lambda key, default="": (query.get(key) or [default])[0]  # noqa: E731
+        if path == "/api/websec/cve/status":
+            return self._cve_call(self.cve.status)
+        if path == "/api/websec/cve/matches":
+            return self._cve_call(lambda: self.cve.matches(first("domain"), first("cve")))
+        if path == "/api/websec/cve/export":
+            return self._cve_call(lambda: self.cve.export(first("format", "json"), first("domain")))
+        raise WebSecError(404, f"Unknown CVE Lab route: {path}")
+
+    def cve_post(self, path: str, data: dict) -> dict:
+        allowed = {"/api/websec/cve/sync": {"sources"},
+                   "/api/websec/cve/triage": {"host", "cve", "status", "reason"},
+                   "/api/websec/cve/schedule": {"enabled", "hours"}}
+        if path not in allowed:
+            raise WebSecError(404, f"Unknown CVE Lab route: {path}")
+        if not isinstance(data, dict) or set(data) - allowed[path]:
+            raise WebSecError(400, f"send only: {', '.join(sorted(allowed[path]))}")
+        if path.endswith("/sync"):
+            sources = data.get("sources")
+            if sources is not None and not isinstance(sources, list):
+                raise WebSecError(400, "sources must be a list")
+            return self._cve_call(lambda: self.cve.start_sync(sources))
+        if path.endswith("/triage"):
+            return self._cve_call(lambda: self.cve.triage(data.get("host"), data.get("cve"),
+                                                          data.get("status"), data.get("reason", "")))
+        return self._cve_call(lambda: self.cve.save_schedule(data.get("enabled"), data.get("hours", 24)))
+
     def start_monitor(self) -> None:
         """Start the background runner (console only; idempotent)."""
         self.monitor.ensure_started()
@@ -698,8 +765,8 @@ class WebSecAPI:
     # ── portfolio (WSD-01…05) ───────────────────────────────────────────────
 
     def portfolio(self) -> dict:
-        """The domains this owner is responsible for, with their stack and checks."""
-        return self._engine(["portfolio", "list", "--json"])
+        """The domains this owner is responsible for, with their stack and schedule."""
+        return self._engine(["portfolio", "status", "--json"])
 
     def portfolio_domain(self, host: str) -> dict:
         return self._engine(["portfolio", "show", _host(host), "--json"])
@@ -713,9 +780,15 @@ class WebSecAPI:
             raise WebSecError(400, f"unknown field(s): {', '.join(sorted(extra))}")
         action = str(payload.get("action") or "")
         if action not in PORTFOLIO_ACTIONS:
-            raise WebSecError(400, "action must be add, update, remove, active, verify or import")
+            raise WebSecError(400, "action must be add, update, remove, active, verify, unverify, check or import")
+        if action == "check":
+            host = _host(payload.get("host"))
+            self.portfolio_domain(host)                # a host outside the portfolio is refused here
+            self.start_monitor()
+            self.monitor.wake(domain=host)
+            return {"action": "check", "queued": True, "host": host}
         args = ["portfolio", action]
-        if action in ("add", "update", "remove", "active", "verify"):
+        if action in ("add", "update", "remove", "active", "verify", "unverify"):
             args.append(_host(payload.get("host")))
         if action in ("add", "update"):
             for key, limit in PORTFOLIO_TEXT.items():
@@ -770,6 +843,74 @@ class WebSecAPI:
                          stdin_text=json.dumps(report, allow_nan=False))
         except (WebSecError, ValueError):
             return                                  # a stack write never fails a finished scan
+
+    # ── notifications (WSD-12…15) ────────────────────────────────────────────
+
+    def notifications(self, query: dict) -> dict:
+        """Channels, routing and the inbox: the config view never holds a secret."""
+        status = (query.get("status") or ["open"])[0]
+        if status not in ("open", "acknowledged", "resolved", "all"):
+            raise WebSecError(400, "status must be open, acknowledged, resolved or all")
+        target = (query.get("target") or [""])[0]
+        if target and not TARGET.match(target):
+            raise WebSecError(400, "Invalid target")
+        payload = self._engine(["notify", "status", "--json"])
+        args = ["notify", "inbox", "--status", status, "--json"]
+        if target:
+            args += ["--target", target]
+        payload["inbox"] = self._engine(args)
+        return payload
+
+    def save_notifications(self, data: dict) -> dict:
+        """Configure a channel, send a test, or move one inbox item along its lifecycle."""
+        if not isinstance(data, dict):
+            raise WebSecError(400, "send a JSON object")
+        action = str(data.get("action") or "")
+        extra = set(data) - {"action", "config", "channel", "id", "ids", "all", "days", "untilResolved"}
+        if extra:
+            raise WebSecError(400, f"unknown field(s): {', '.join(sorted(extra))}")
+        if action == "config":
+            config = data.get("config")
+            if not isinstance(config, dict):
+                raise WebSecError(400, "config must be an object")
+            body = json.dumps(config, allow_nan=False)
+            if len(body.encode("utf-8")) > MAX_BODY:
+                raise WebSecError(413, "The request body is too large")
+            return self._engine(["notify", "config", "--save", body, "--merge", "--json"])
+        if action == "test":
+            channel = str(data.get("channel") or "")
+            if channel not in ("desktop", "email", "webhook"):
+                raise WebSecError(400, "channel must be desktop, email or webhook")
+            return self._engine(["notify", "test", "--channel", channel, "--json"])
+        if action == "ack":
+            ids = data.get("ids") or []
+            if not isinstance(ids, list) or len(ids) > 100 or any(
+                    not isinstance(value, str) or not _ITEM_ID.match(value) for value in ids):
+                raise WebSecError(400, "ids must be a list of inbox item ids")
+            args = ["notify", "ack", "--json"]
+            if data.get("all") is True:
+                args.append("--all")
+            elif ids:
+                args += ["--ids", ",".join(ids)]
+            else:
+                raise WebSecError(400, "ack needs ids or all: true")
+            return self._engine(args)
+        if action in ("snooze", "resolve"):
+            item_id = str(data.get("id") or "")
+            if not _ITEM_ID.match(item_id):
+                raise WebSecError(400, "id must be an inbox item id")
+            args = ["notify", action, "--id", item_id, "--json"]
+            if action == "snooze":
+                days = data.get("days")
+                until = data.get("untilResolved") is True
+                if until:
+                    args.append("--until-resolved")
+                elif isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 30:
+                    raise WebSecError(400, "snooze needs days (1-30) or untilResolved: true")
+                else:
+                    args += ["--days", str(days)]
+            return self._engine(args)
+        raise WebSecError(400, "action must be config, test, ack, snooze or resolve")
 
     def monitor_status(self) -> dict:
         payload = self._engine(["monitor", "status", "--json"])
@@ -844,6 +985,8 @@ class WebSecAPI:
     # ── routing ──────────────────────────────────────────────────────────────
 
     def get(self, path: str, query: dict) -> dict:
+        if path.startswith("/api/websec/cve/"):
+            return self.cve_get(path, query)
         if path == "/api/websec/status":
             return self.status()
         if path == "/api/websec/preferences":
@@ -852,6 +995,8 @@ class WebSecAPI:
             return self.guides()
         if path == "/api/websec/monitor":
             return self.monitor_status()
+        if path == "/api/websec/notifications":
+            return self.notifications(query)
         if path == "/api/websec/portfolio":
             return self.portfolio()
         if path == "/api/websec/portfolio/domain":
@@ -911,6 +1056,10 @@ class WebSecAPI:
             return self.save_monitor(data)
         if path == "/api/websec/monitor/run":
             return self.run_monitor()
+        if path == "/api/websec/notifications":
+            return self.save_notifications(data)
+        if path.startswith("/api/websec/cve/"):
+            return self.cve_post(path, data)
         if path in ("/api/websec/runs/favourite", "/api/websec/runs/delete", "/api/websec/runs/clear"):
             return self.manage_runs(path.rsplit("/", 1)[-1], data)
         raise WebSecError(404, f"Unknown Web Sec Lab route: {path}")

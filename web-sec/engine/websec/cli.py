@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
@@ -623,12 +624,14 @@ def monitor_command(args) -> int:
                 _error(f"cannot save the monitor config: {exc}")
                 return 1
     else:
-        payload = monitor.tick(force=args.force)
+        payload = monitor.tick(force=args.force, force_domain=args.domain)
     if args.json:
         _print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0
     if args.action == "tick":
-        _print(f"scanned {len(payload['scanned'])} target(s); {len(payload['newEvents'])} new event(s)")
+        _print(f"scanned {len(payload['scanned'])} target(s); "
+               f"{len(payload.get('portfolioScanned') or [])} portfolio domain(s); "
+               f"{len(payload['newEvents'])} new event(s)")
         for event in payload["newEvents"]:
             _print(f"  [{event['kind']}] {event['target'] or 'scope'}: {event['message']}")
         return 0
@@ -643,6 +646,14 @@ def monitor_command(args) -> int:
 
 def _portfolio_lines(payload) -> str:
     """The human view of a portfolio payload: one line per domain, flags in words."""
+    if payload.get("action") == "check":
+        domain = payload.get("domain") or {}
+        summary = domain.get("summary") or {}
+        lines = [f"checked {domain.get('host')}: {len(payload.get('checks') or [])} check(s); "
+                 f"grade {summary.get('grade') or '—'}"]
+        for event in payload.get("events") or []:
+            lines.append(f"  [{event.get('kind')}] {event.get('message')}")
+        return "\n".join(lines)
     domains = payload.get("domains")
     if isinstance(domains, list) and "action" in payload:
         if not domains:
@@ -657,6 +668,17 @@ def _portfolio_lines(payload) -> str:
             enabled = [name for name, check in (entry.get("checks") or {}).items()
                        if isinstance(check, dict) and check.get("enabled")]
             label = entry.get("label") or entry.get("host")
+            summary = entry.get("summary") or {}
+            if isinstance(summary, dict) and summary:
+                facts = [f"grade {summary['grade']}"] if summary.get("grade") else []
+                for key, word in (("certificate", "certificate"), ("registration", "registration")):
+                    days = (summary.get(key) or {}).get("daysLeft")
+                    if days is not None:
+                        facts.append(f"{word} {days}d left")
+                if summary.get("lastRun"):
+                    facts.append("checked")
+                if facts:
+                    flags.append(" · ".join(str(fact) for fact in facts))
             lines.append(f"  {entry.get('host')}  {label} · {entry.get('environment')} · "
                          f"{len(enabled)} check(s) · {' '.join(flags) or 'unverified'}")
         return "\n".join(lines)
@@ -690,14 +712,22 @@ def _portfolio_lines(payload) -> str:
 
 
 def portfolio_command(args) -> int:
-    """list | add | update | remove | show | import | verify | record: the domain portfolio."""
-    from . import inventory, portfolio, verify
+    """list | status | add | update | remove | show | import | verify | unverify | record | active."""
+    from . import inventory, portfolio, schedule, verify
     action = args.action
     try:
         if action == "list":
             domains = portfolio.list_domains()
             payload = {"action": "list", "path": portfolio.default_path(), "domains": domains,
                        "count": len(domains)}
+        elif action == "status":
+            # The Domains row: every domain plus what the scheduler knows about it.
+            stored = schedule.load()
+            moment = time.time()
+            domains = [{**domain, "summary": schedule.overview(stored, domain["host"], domain, moment)}
+                       for domain in portfolio.list_domains()]
+            payload = {"action": "status", "path": portfolio.default_path(), "domains": domains,
+                       "count": len(domains), "scheduleError": stored.get("configError") or ""}
         elif action == "show":
             if not args.host:
                 _error("portfolio show needs a host")
@@ -765,6 +795,30 @@ def portfolio_command(args) -> int:
                     return 2
                 result = verify.verify(args.host, args.value, args.method)
                 payload = {"action": "verify", **result}
+        elif action == "check":
+            if not args.host:
+                _error("portfolio check needs a host")
+                return 2
+            domain = portfolio.get(args.host)
+            if domain is None:
+                _error(f"{args.host} is not in the portfolio")
+                return 2
+            from . import monitor
+            result = monitor.tick(force_domain=domain["host"])
+            stored = schedule.load()
+            produced = next((item for item in result.get("portfolioScanned") or []
+                             if item.get("host") == domain["host"]), {})
+            payload = {"action": "check", "host": domain["host"],
+                       "checks": produced.get("checks") or [],
+                       "events": result.get("newEvents") or [],
+                       "domain": {**domain, "summary": schedule.overview(
+                           stored, domain["host"], domain, time.time())}}
+        elif action == "unverify":
+            # A person withdraws the proof; a failed check never does (verify.py).
+            if not args.host:
+                _error("portfolio unverify needs a host")
+                return 2
+            payload = {"action": "unverify", "domain": portfolio.clear_verification(args.host)}
         else:
             if not args.host or not args.report:
                 _error("portfolio record needs a host and --report FILE")
@@ -806,6 +860,104 @@ def _read_text(path: str) -> str:
         raise ValueError(f"{path} is larger than 4 MiB")
     with open(path, encoding="utf-8") as handle:
         return handle.read()
+
+
+MAX_EVENT_BYTES = 512 * 1024
+
+
+def notify_command(args) -> int:
+    """status | config | inbox | ack | snooze | resolve | test | deliver: the notification surface."""
+    from . import channels
+    action = args.action
+    try:
+        if action == "config":
+            if args.save is None:
+                payload = channels.public_view()
+            else:
+                payload = channels.save_config(json.loads(args.save), merge=bool(args.merge))
+                payload = {**channels.public_view(), "saved": True}
+        elif action == "inbox":
+            payload = channels.inbox_view(None, status=args.status, target=args.target)
+        elif action == "ack":
+            ids = [part.strip() for part in (args.ids or args.id).split(",") if part.strip()]
+            if not ids and not args.all:
+                _error("notify ack needs --id, --ids or --all")
+                return 2
+            payload = channels.acknowledge(None, ids, all_open=bool(args.all))
+        elif action == "snooze":
+            if not args.id:
+                _error("notify snooze needs --id")
+                return 2
+            payload = channels.snooze(None, args.id, args.days, bool(args.until_resolved))
+        elif action == "resolve":
+            if not args.id:
+                _error("notify resolve needs --id")
+                return 2
+            payload = channels.resolve(None, args.id)
+        elif action == "test":
+            if not args.channel:
+                _error("notify test needs --channel desktop, email or webhook")
+                return 2
+            payload = channels.test_channel(args.channel)
+        elif action == "deliver":
+            events = []
+            if args.stdin:
+                events = json.loads(sys.stdin.read(MAX_EVENT_BYTES + 1) or "[]")
+                if not isinstance(events, list) or len(events) > 600 or \
+                        not all(isinstance(event, dict) for event in events):
+                    _error("notify deliver --stdin takes a JSON list of at most 600 events")
+                    return 2
+            payload = channels.deliver(events, now=time.time())
+        else:
+            payload = {**channels.public_view(), "inbox": channels.inbox_view(None)}
+    except channels.ChannelError as exc:
+        _error(str(exc))
+        return 2
+    except (OSError, ValueError) as exc:
+        _error(f"the notification store could not be read or written: {exc}")
+        return 1
+    if args.json:
+        _print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+    if action == "status":
+        config = payload["config"]
+        channels_on = [name for name, channel in config["channels"].items() if channel.get("enabled")]
+        counts = payload["inbox"].get("counts") or {}
+        _print(f"notifications {'on' if config.get('enabled') else 'off'} · "
+               f"{', '.join(channels_on) or 'no channel'} · route {config['route']['minimum']} · "
+               f"{counts.get('open', 0)} open item(s)")
+        if payload.get("configError"):
+            _print(f"  {payload['configError']}")
+        return 0
+    if action == "inbox":
+        for item in payload["items"][:20]:
+            _print(f"  {item['id']} [{item.get('severity')}] {item.get('target') or 'scope'}: "
+                   f"{item.get('message', '')[:160]} ({item.get('state')})")
+        if not payload["items"]:
+            _print("the inbox holds no matching item")
+        return 0
+    if "delivered" in payload:
+        delivered = payload["delivered"] or {}
+        _print(f"stored {payload.get('stored', 0)}, resolved {payload.get('resolved', 0)}, "
+               "channels: " + (", ".join(f"{name} {result.get('status')}"
+                                          for name, result in delivered.items()) or "none"))
+        return 0
+    _print(_notify_line(payload))
+    return 0
+
+
+def _notify_line(payload) -> str:
+    if "acknowledged" in payload:
+        return f"acknowledged {payload['acknowledged']} item(s)"
+    if "snoozed" in payload:
+        return (f"snoozed {payload['snoozed']} "
+                f"({'until resolved' if payload.get('untilResolved') else str(payload.get('days')) + ' day(s)'})")
+    if "resolved" in payload:
+        return f"resolved {payload['resolved']}"
+    if "channel" in payload:
+        return (f"test {payload['channel']}: {payload.get('status')}" +
+                (f" ({payload['reason']})" if payload.get("reason") else ""))
+    return json.dumps(payload, indent=2, ensure_ascii=False)
 
 
 def guides_command(args) -> int:
@@ -966,13 +1118,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_monitor.add_argument("action", choices=("status", "config", "tick"))
     p_monitor.add_argument("--save", default=None, metavar="JSON", help="with config: validate and store a config")
     p_monitor.add_argument("--force", action="store_true", help="with tick: scan every target now")
+    p_monitor.add_argument("--domain", default="",
+                           help="with tick: run every enabled check of one portfolio domain now")
     p_monitor.add_argument("--json", action="store_true")
     p_monitor.set_defaults(func=monitor_command)
 
     p_portfolio = sub.add_parser("portfolio", help="the domains an owner is responsible for")
     p_portfolio.add_argument("action",
-                             choices=("list", "show", "add", "update", "remove", "import",
-                                      "verify", "record", "active"))
+                             choices=("list", "status", "show", "add", "update", "remove", "import",
+                                      "verify", "unverify", "check", "record", "active"))
     p_portfolio.add_argument("host", nargs="?", help="a bare host name")
     p_portfolio.add_argument("--label", default=None)
     p_portfolio.add_argument("--environment", default=None,
@@ -996,6 +1150,23 @@ def build_parser() -> argparse.ArgumentParser:
                              help="with active: back to passive only")
     p_portfolio.add_argument("--json", action="store_true")
     p_portfolio.set_defaults(func=portfolio_command)
+
+    p_notify = sub.add_parser("notify", help="notification channels, routing and the inbox")
+    p_notify.add_argument("action",
+                          choices=("status", "config", "inbox", "ack", "snooze", "resolve", "test", "deliver"))
+    p_notify.add_argument("--save", default=None, metavar="JSON", help="with config: validate and store it")
+    p_notify.add_argument("--merge", action="store_true", help="with config: merge channels over the stored config")
+    p_notify.add_argument("--id", default="", help="one inbox item id")
+    p_notify.add_argument("--ids", default="", help="comma-separated inbox item ids")
+    p_notify.add_argument("--all", action="store_true", help="with ack: every open item")
+    p_notify.add_argument("--days", type=int, default=0, help="with snooze: 1-30 days")
+    p_notify.add_argument("--until-resolved", action="store_true", help="with snooze")
+    p_notify.add_argument("--channel", default="", choices=("desktop", "email", "webhook", ""))
+    p_notify.add_argument("--status", default="open", choices=("open", "acknowledged", "resolved", "all"))
+    p_notify.add_argument("--target", default="")
+    p_notify.add_argument("--stdin", action="store_true", help="with deliver: read events as JSON from stdin")
+    p_notify.add_argument("--json", action="store_true")
+    p_notify.set_defaults(func=notify_command)
 
     p_guides = sub.add_parser("guides", help="the SecOps guides behind each check")
     p_guides.add_argument("--json", action="store_true")

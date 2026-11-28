@@ -17,6 +17,7 @@ This is the main project documentation; start here when changing behavior.
 - [[firewall-lab]] — student firewall designs: company pages, device search and read-only MCP advisor tools
 - [[web-lab]] — embedded in-app browser with JavaScript injection
 - [[web-sec]] — scope-guarded web posture assessment (engine-only)
+- [[cve-lab]] — published advisories matched to the portfolio's recorded stack
 - [[ai-plugins]] — os-lab as a Claude plugin: package, requirement checks, install and setup
 - [[labctl]] — the cross-lab management CLI
 - [[setup]] — one-command installers for Linux, macOS and Windows
