@@ -27,7 +27,7 @@
 #
 # --changed picks stages from paths (scripts/lib/changed-files.sh, shared with scripts/e2e.sh):
 #   android-lab/** -> android pytest + PENT-07   source-lab/** -> source-lab pytest
-#   web-sec/** -> web-sec engine pytest
+#   web-sec/** -> web-sec engine pytest   cve-lab/** -> CVE Lab engine pytest
 #   cleanup-lab/** -> cleanup unittest; cargo test only for cleanup-lab/reference/qrust-scan/**
 #   linux-lab/** -> OS-30 mocks   *.sh -> bash -n on those files   dashboard/** -> stage 5
 #   lat.md/** or a changed file with an @lat comment -> lat check
@@ -73,8 +73,8 @@ bad()  { printf '%s[fail]%s %s\n'   "$RED"    "$RESET" "$*"; FAIL=$((FAIL+1)); }
 skip() { printf '%s[skip]%s %s\n'   "$YELLOW" "$RESET" "$*"; SKIP=$((SKIP+1)); }
 
 # --- Which stages run -----------------------------------------------------------
-ALL_STAGES="android pent07 source websec cleanup_ref cleanup_engine qrust linux session_scribe sample shell lat dashboard"
-QUICK_STAGES="android pent07 source websec cleanup_ref cleanup_engine qrust linux session_scribe"
+ALL_STAGES="android pent07 source websec cve cleanup_ref cleanup_engine qrust linux session_scribe sample shell lat dashboard"
+QUICK_STAGES="android pent07 source websec cve cleanup_ref cleanup_engine qrust linux session_scribe"
 STAGES=""
 CHANGED_FILES=""
 SHELL_FILES=""
@@ -96,6 +96,7 @@ else
       android-lab/*) add android pent07 ;;
       source-lab/*) add source ;;
       web-sec/*) add websec ;;
+      cve-lab/*) add cve ;;
       cleanup-lab/reference/qrust-scan/*) add qrust ;;
       cleanup-lab/reference/python/*) add cleanup_ref ;;
       cleanup-lab/engine/*) add cleanup_engine ;;
@@ -273,6 +274,18 @@ if want websec; then
   hdr "Web Sec Lab engine tests (pytest)"
   if ensure_pytest; then
     pytest_suite "$ROOT/web-sec/engine" "$PICK_WEBSEC" "web-sec/engine test suite"
+  else
+    bad "could not prepare a Python environment with pytest"
+  fi
+  stage_end
+fi
+
+# CVE Lab engine: offline fixtures only.
+if want cve; then
+  stage_start cve
+  hdr "CVE Lab engine tests (pytest)"
+  if ensure_pytest; then
+    pytest_suite "$ROOT/cve-lab/engine" ALL "cve-lab/engine test suite"
   else
     bad "could not prepare a Python environment with pytest"
   fi

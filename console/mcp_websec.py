@@ -123,6 +123,9 @@ TOOLS = [
      "_meta": mcp_ui.ui_meta(W["monitor"])},
     {"name": "websec_monitor_run", "description": "Run one monitor check now over every configured target (passive, scope-checked). Refused while a scan is running.", "inputSchema": _obj(),
      "_meta": mcp_ui.ui_meta(W["monitor"])},
+    {"name": "websec_portfolio", "description": "The domain portfolio: every domain the owner is responsible for, with its label, environment, verification, whether intrusive checks are authorized, its check settings and its detected/declared stack. One host returns just that domain. Read-only.", "inputSchema": _obj({"target": TARGET})},
+    {"name": "websec_portfolio_edit", "description": "Add, update or remove a portfolio domain. The engine refuses a host the scope does not cover. Authorizing intrusive checks is not available over MCP; a person does that. Requires confirm: true after the user approved the change.", "inputSchema": _obj({"action": {"enum": ["add", "update", "remove"]}, "host": TARGET, "label": {"type": "string"}, "environment": {"enum": ["production", "staging", "development", "internal"]}, "owner": {"type": "string"}, "notes": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 12}, "confirm": {"type": "boolean"}}, ["action", "host", "confirm"])},
+    {"name": "websec_portfolio_verify", "description": "Prove domain ownership. Without check it returns the value and the exact place to publish it (a TXT record or a file under /.well-known/). With check: true and the published value it looks it up and records the proof, which needs confirm: true because it changes the domain record.", "inputSchema": _obj({"host": TARGET, "method": {"enum": ["dns-txt", "well-known"], "default": "dns-txt"}, "value": {"type": "string"}, "check": {"type": "boolean"}, "confirm": {"type": "boolean"}}, ["host"])},
     {"name": "websec_app_workbench", "description": "Web Sec workbench MCP App: readiness, saved choices, recent history, monitor state and totals, with links into review, scan, reports and monitor.", "inputSchema": _obj(),
      "_meta": mcp_ui.ui_meta(A["workbench"])},
     {"name": "websec_app_scan", "description": "Scan MCP App: readiness, saved choices, the check catalogue and presets, with the review, scan and job actions a person needs to start and watch one scan.", "inputSchema": _obj(),
@@ -144,15 +147,15 @@ _RO = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "
 _RW = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 _DEST = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False}
 # G12: these send requests to the target, so a host must treat them as open world.
-_OPEN_SET = {"websec_scan", "websec_bulk", "websec_monitor_run"}
+_OPEN_SET = {"websec_scan", "websec_bulk", "websec_monitor_run", "websec_portfolio_verify"}
 _RO_SET = {
     "websec_status", "websec_catalogue", "websec_guides", "websec_preferences", "websec_history",
     "websec_reports", "websec_report", "websec_compare", "websec_job", "websec_review",
-    "websec_monitor", "websec_stats", "websec_doctor", "websec_plugins", "websec_scope",
+    "websec_monitor", "websec_stats", "websec_doctor", "websec_plugins", "websec_scope", "websec_portfolio",
     "websec_app_workbench", "websec_app_scan", "websec_app_reports", "websec_app_monitor",
     "websec_app_setup", "websec_app_history",
 }
-_DEST_SET = {"websec_delete_runs", "websec_clear_history", "websec_scan_cancel"}
+_DEST_SET = {"websec_delete_runs", "websec_clear_history", "websec_scan_cancel", "websec_portfolio_edit"}
 _IDEMPOTENT_SET = {"websec_setup"}
 for _tool in TOOLS:
     name = _tool["name"]
@@ -411,6 +414,32 @@ def _dispatch(api, name, args):
             # reports are listed newest first
             new, old = new or names[0], old or names[1]
         return api.compare(args["target"], old, new)
+    if name == "websec_portfolio":
+        _check(args, ["target"])
+        target = str(args.get("target") or "").strip()
+        return api.portfolio_domain(target) if target else api.portfolio()
+    if name == "websec_portfolio_edit":
+        _check(args, ["action", "host", "label", "environment", "owner", "notes", "tags",
+                      "confirm"], ["action", "host", "confirm"])
+        if args["action"] not in ("add", "update", "remove"):
+            raise oslab.PlanError("action must be add, update or remove", code="INVALID_ARGS")
+        if args.get("confirm") is not True:
+            raise oslab.PlanError("Changing the portfolio needs confirm: true after the user approved it",
+                                  code="CONFIRM_REQUIRED")
+        payload = {key: args[key] for key in ("action", "host", "label", "environment", "owner",
+                                              "notes", "tags") if key in args}
+        return api.save_portfolio(payload)
+    if name == "websec_portfolio_verify":
+        _check(args, ["host", "method", "value", "check", "confirm"], ["host"])
+        payload = {"action": "verify", "host": args["host"]}
+        if args.get("method"):
+            payload["method"] = args["method"]
+        if args.get("check"):
+            if args.get("confirm") is not True:
+                raise oslab.PlanError("Checking the proof records it, so it needs confirm: true",
+                                      code="CONFIRM_REQUIRED")
+            payload.update({"check": True, "value": args.get("value")})
+        return api.save_portfolio(payload)
     if name == "websec_job":
         _check(args, ["jobId"], ["jobId"])
         return _brief(api.job(str(args["jobId"])))
