@@ -9,7 +9,9 @@ import errno
 import os
 import sys
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.realpath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -177,6 +179,30 @@ class CleanTests(unittest.TestCase):
         plan = self.build([outer, same])
         codes = [item["code"] for item in plan.payload["items"]]
         self.assertEqual(codes, ["", "duplicate"])
+
+    def test_many_items_are_checked_for_nesting_one_resolve_each(self):
+        ready = [{"path": os.path.join(self.home, "tmp", str(n)), "status": "ready"} for n in range(500)]
+        inner = {"path": os.path.join(ready[7]["path"], "deep", "file"), "status": "ready"}
+        sibling = {"path": ready[7]["path"] + "-more", "status": "ready"}
+        with mock.patch("os.path.realpath", side_effect=os.path.abspath) as resolve:
+            clean._skip_nested([*ready, inner, sibling], {})
+        self.assertEqual(resolve.call_count, 502)
+        self.assertEqual(inner["code"], "nested")
+        self.assertEqual({item["status"] for item in [*ready, sibling]}, {"ready"})
+
+    def test_a_stop_during_the_nesting_check_leaves_no_plan(self):
+        self.write("Library/Caches/Foo/data.bin", 10)
+        cancel = threading.Event()
+        real = clean._skip_nested
+
+        def stop_here(ready, fingerprints, *, cancel):
+            cancel.set()
+            real(ready, fingerprints, cancel=cancel)
+
+        with mock.patch.object(clean, "_skip_nested", stop_here):
+            plan = self.build([self.caches_entry()], cancel=cancel)
+        self.assertIsNone(plan.payload)
+        self.assertEqual(plan.progress["phase"], "cancelled")
 
     def test_a_fifo_is_planned_as_not_cleanable(self):
         if not hasattr(os, "mkfifo"):

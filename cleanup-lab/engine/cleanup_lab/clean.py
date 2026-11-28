@@ -425,6 +425,8 @@ def build_plan(
     pending = []
     seen_paths = set()
     for entry_id in entry_ids:
+        if _cancelled(cancel):
+            break
         entry = by_id[entry_id]
         privileged = bool(entry.get("needsPrivilege"))
         if not entry.get("cleanable", True):
@@ -440,6 +442,8 @@ def build_plan(
             )
             continue
         for resolved in catalog_resolve(entry, target, env):
+            if _cancelled(cancel):
+                break
             template, path, reason = resolved["template"], resolved["path"], resolved["reason"]
             if path is None:
                 items.append(
@@ -503,8 +507,7 @@ def build_plan(
         progress.finish_path()
         return measure
 
-    walked = _run_walks(pending, walk_one, workers=workers)
-    if _cancelled(cancel):
+    def cancelled_plan():
         return Plan(
             id=uuid.uuid4().hex[:12],
             mode=mode,
@@ -514,6 +517,10 @@ def build_plan(
             fingerprints={},
             progress=progress.final_cancelled(),
         )
+
+    walked = _run_walks(pending, walk_one, workers=workers)
+    if _cancelled(cancel):
+        return cancelled_plan()
 
     fingerprints = {}
     for item, measure in zip(pending, walked):
@@ -535,17 +542,9 @@ def build_plan(
         item["folders"] = measure["folders"]
         fingerprints[item["path"]] = _fingerprint_key(measure, live=item["liveContent"])
 
-    # A ready item inside another ready item would be removed by its parent; the
-    # later one yields and says so instead of failing mid-run.
-    ready = [item for item in items if item["status"] == "ready"]
-    for index, item in enumerate(ready):
-        for other in ready[:index]:
-            if item["path"] != other["path"] and safety.is_contained(item["path"], other["path"]):
-                item["status"] = "skipped"
-                item["code"] = "nested"
-                item["reason"] = "This path is inside another planned item."
-                fingerprints.pop(item["path"], None)
-                break
+    _skip_nested([item for item in items if item["status"] == "ready"], fingerprints, cancel=cancel)
+    if _cancelled(cancel):
+        return cancelled_plan()
 
     ready = [item for item in items if item["status"] == "ready"]
     built_at = clock()
@@ -575,6 +574,32 @@ def build_plan(
         fingerprints=fingerprints,
         progress=progress.final(),
     )
+
+
+def _skip_nested(ready, fingerprints, *, cancel=None):
+    """Skip each ready item that lies inside an earlier one.
+
+    Its parent's removal would take it along, so the later item says so instead of
+    failing mid-run. Each path is resolved once and looked up by its ancestors: a
+    plan can hold thousands of items, too many to compare pair by pair.
+    """
+    claimed = set()
+    for item in ready:
+        if _cancelled(cancel):
+            return
+        path = os.path.normcase(os.path.realpath(item["path"]))
+        current = path
+        while current not in claimed:
+            parent = os.path.dirname(current)
+            if parent == current:
+                break
+            current = parent
+        if current in claimed:
+            item["status"] = "skipped"
+            item["code"] = "nested"
+            item["reason"] = "This path is inside another planned item."
+            fingerprints.pop(item["path"], None)
+        claimed.add(path)
 
 
 def _run_walks(pending, walk_one, *, workers):

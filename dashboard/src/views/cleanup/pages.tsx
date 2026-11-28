@@ -865,7 +865,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <label className="text-sm">Mode <select value={mode} disabled={busy} onChange={(event) => { setMode(event.target.value as "trash" | "delete"); setConfirm(false); }} className="iux-input ml-2"><option value="trash">Trash (default)</option><option value="delete">Delete permanently</option></select></label>
               {mode === "delete" && <p className="mt-2 text-sm">Deleting permanently cannot be undone.</p>}
               <div className="mt-3"><button type="button" className="iux-btn" data-variant="primary" disabled={!canWork || !selected.length} onClick={reviewAndClean}>Review & clean</button></div>
-              {confirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
+              {confirm && !bookmarkConfirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
                 job={active} result={isClean(active) ? active.result : null}
                 onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
                 onChangeMode={rebuildPlan} onClose={() => setConfirm(false)} />}
@@ -888,7 +888,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
             bookmarkedIds={bookmarkedIds} onBookmark={toggleBookmark}
             onScan={(ids) => void start(() => api.cleanupScan(ids))}
             onReview={(ids) => { setSelected(ids); void start(() => api.cleanupPlan(ids, mode)); }} />}
-          {(page === "" || page === "catalog") && !PUBLIC && confirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
+          {(page === "" || page === "catalog") && !PUBLIC && confirm && !bookmarkConfirm && latestPlan && <ConfirmDialog plan={latestPlan} planUsed={planUsed} now={now} busy={!!busy} error={actionError}
             job={active} result={isClean(active) ? active.result : null}
             onRun={() => runConfirmedPlan(latestPlan.planId)} onCancel={() => void cancel()}
             onChangeMode={rebuildPlan} onClose={() => setConfirm(false)} />}
