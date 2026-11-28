@@ -201,3 +201,11 @@ known local `ImportMeta`/`?raw` errors; the changed files add none. No browser (
 made, so the paste preview UI and the new `/contribute/` Windows section are unproven in a
 browser. The widget render tests run under a stub host, not inside a real MCP UI host, so the
 bridge, theming and host sizing are still only proven by the resource-load test.
+
+**Review before merge (2026-11-28).** Fixed: a paste now re-checks its target after the clipboard
+write; click audit rows carry `frameChanged`; `winapps.py --doctor`, which the Windows lab docs use,
+works again; CLI screenshots use the agent limits and audit and refuse to overwrite; the Source and
+Android plan widgets refresh with the original arguments; the paste strings are translated instead of
+baselined. Merged with the open items above still open (C1, the rest of C2 and C4, C6, C7). Nothing in
+C4 has run on a real Windows host. An unknown elevation state is still allowed by design, so input to
+a window whose token Windows will not show may be dropped silently.

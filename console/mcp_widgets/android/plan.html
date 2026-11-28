@@ -63,7 +63,8 @@ window.__oslabUi.onUpdate(function (s) {
     + "<div class=\"card\"><h2>Run</h2><p class=\"muted\">This is a preview. Nothing has run; the dashboard confirms before a job starts.</p>"
     + "<button class=\"primary\" id=\"refresh\">Refresh preview</button></div>";
   document.getElementById("refresh").onclick = function () {
-    window.__oslabUi.callTool("android_plan", { action: String(d.action || "status") });
+    var previous = s.input && s.input.action === d.action ? s.input : { action: String(d.action) };
+    window.__oslabUi.callTool("android_plan", previous);
   };
 });
 

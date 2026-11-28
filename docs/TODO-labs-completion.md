@@ -49,7 +49,7 @@ remaining items close; see the progress log in [PLAN-labs-completion.md](PLAN-la
       replaces the unused hand-made graph with a deterministic map (78 modules, 345 symbols, 123 import
       edges), provenance in `console/source_pipeline.json`, shown in the Pipeline view, covered by
       `source-lab/engine/tests/test_reference_data.py`
-- [ ] C5b. Web Lab CI smoke: `windows-latest` added to `.github/workflows/web-lab.yml` beside Linux and
-      macOS; the Windows leg has not run yet, so this stays open until CI is green
+- [x] C5b. Web Lab CI smoke: `windows-latest` added to `.github/workflows/web-lab.yml` beside Linux and
+      macOS; the Windows engine leg passed on the pull request
 - [ ] C6. Lab page browser specs, UX evidence passes and fixes, translations
 - [ ] C7. Cross-platform CI, `lat.md`, capabilities, prompts, skills, verification proofs, final matrix

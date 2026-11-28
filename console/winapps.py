@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import struct
+import os
 import sys
 import threading
 import time
@@ -1799,8 +1800,10 @@ def _send_ctrl_v() -> None:
 def _send_paste(hwnd: int, text: str, expected_token: str | None = None,
                 expected_element: dict[str, Any] | None = None) -> None:
     """Paste through the real clipboard, so the target receives a paste and not typed keys."""
-    _verify_input_target(hwnd, expected_token, expected_element)
+    token = _verify_input_target(hwnd, expected_token, expected_element)
     _set_clipboard_text(text)
+    # A busy clipboard can take a while: check the target again before the shortcut goes out.
+    _verify_input_target(hwnd, token, expected_element)
     _send_ctrl_v()
 
 
@@ -2124,6 +2127,7 @@ def winapps_control_click(data: dict[str, Any]) -> dict[str, Any]:
             "deltaX": values.get("deltaX"),
             "deltaY": values.get("deltaY"),
             "frame": frame,
+            "frameChanged": frame.get("changed"),
             "ok": True,
         })
         return result
@@ -2308,7 +2312,10 @@ preview confirmation and the audit trail.
   audit [--json] [--limit N]  Newest audit rows for a person (no titles or text)
   capabilities [--json]       What this lab supports on this host
   screenshot <windowId> <file.png>
-                              Save one policy-checked window capture as evidence
+                              Save one window capture to a new file, under the same
+                              policy, size cap and audit as an agent capture
+
+--doctor is accepted as another spelling of doctor.
 """
 
 
@@ -2322,7 +2329,7 @@ def _cli_payload(args: list[str], root: str) -> tuple[int, Any]:
     if command == "windows":
         result = winapps_windows()
         return (0 if result["available"] else 1), result
-    if command == "doctor":
+    if command in ("doctor", "--doctor"):
         result = doctor()
         return (0 if result["available"] and result["capture"] else 1), result
     if command == "policy":
@@ -2342,17 +2349,20 @@ def _cli_payload(args: list[str], root: str) -> tuple[int, Any]:
             "available": sys.platform == "win32",
             "input": {"path": "dashboard", "arm": "human", "confirm": "every action"},
             "elevatedTargets": "refused",
-            "policy": guard.policy_summary(root)["policyError"],
+            "policyError": guard.policy_summary(root)["policyError"],
             "commands": ["windows", "doctor", "policy", "audit", "capabilities", "screenshot"],
         }
     if command == "screenshot":
         if len(rest) != 2:
             raise WinAppError("screenshot needs <windowId> <file.png>")
         window_id, target = rest
-        png = guard.screenshot(root, window_id, "human", tool="cli-screenshot")
         if not target.lower().endswith(".png"):
             raise WinAppError("the output file must end with .png")
-        with open(target, "wb") as handle:
+        if os.path.exists(target):
+            raise WinAppError("the output file already exists; choose a new name", status=409)
+        # A shell can be driven by an agent, so the CLI gets the agent's limits and audit row.
+        png = guard.screenshot(root, window_id, "agent", tool="cli-screenshot")
+        with open(target, "xb") as handle:
             handle.write(png)
         return 0, {"saved": target, "bytes": len(png), "windowId": int(window_id)}
     raise WinAppError("unknown command: {0}\n{1}".format(command, CLI_USAGE))

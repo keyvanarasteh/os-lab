@@ -1047,7 +1047,7 @@ export function WinAppsPanel() {
                 onChange={(event) => setPasteText(event.target.value)} />
             </Field>
             <div className="flex items-end justify-between gap-2">
-              <p className="text-xs text-(--iux-muted-foreground)">A paste replaces this computer&apos;s clipboard and needs confirmation.</p>
+              <p className="text-xs text-(--iux-muted-foreground)">A paste replaces this computer’s clipboard and needs confirmation.</p>
               <button type="button" className="iux-btn shrink-0" data-variant="outline"
                 disabled={!pasteText.length || previewBusy} onClick={() => void previewInput("paste")}>
                 Preview paste
@@ -1195,7 +1195,7 @@ export function WinAppsPanel() {
           ) : pending.kind === "type" ? (
             <span>Type this text into the focused control</span>
           ) : pending.kind === "paste" ? (
-            <span>Paste {pending.text.length} characters into the focused control</span>
+            <span>Paste this text into the focused control</span>
           ) : (
             <><span>Press key</span> <code>{pending.key}</code></>
           )}
@@ -1207,7 +1207,7 @@ export function WinAppsPanel() {
           <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-md border border-(--iux-border) p-3 text-xs">{pending.text}</pre>
         ) : null}
         {pending.kind === "paste" ? (
-          <p className="text-xs text-(--iux-danger)">A paste can overwrite an existing value, and it replaces this computer&apos;s clipboard.</p>
+          <p className="text-xs text-(--iux-danger)">A paste can overwrite an existing value, and it replaces this computer’s clipboard.</p>
         ) : null}
         {pending.kind === "key" && pending.key === "enter" ? (
           <p className="text-xs text-(--iux-danger)">Enter can submit forms or send messages. Confirm only if that is intended.</p>

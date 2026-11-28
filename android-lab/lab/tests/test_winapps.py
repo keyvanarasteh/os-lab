@@ -1228,6 +1228,20 @@ def test_cli_help_and_unknown_commands(capsys):
     assert code == 2 and "--limit" in payload["error"]
 
 
+def test_cli_keeps_the_doctor_flag(capsys):
+    code, payload = _cli(capsys, ["--doctor"])
+    assert code == 1 and payload["elevated"] is None
+
+
+def test_paste_checks_the_target_again_after_the_clipboard_write(monkeypatch):
+    order = []
+    monkeypatch.setattr(winapps, "_verify_input_target", lambda *args: order.append("verify") or "t")
+    monkeypatch.setattr(winapps, "_set_clipboard_text", lambda text: order.append("clipboard"))
+    monkeypatch.setattr(winapps, "_send_ctrl_v", lambda: order.append("send"))
+    winapps._send_paste(1, "hello", "t", None)
+    assert order == ["verify", "clipboard", "verify", "send"]
+
+
 def test_cli_screenshot_needs_windows_and_a_png_name(capsys):
     code, payload = _cli(capsys, ["screenshot", "1", "shot.png"])
     assert code == 1 and "Windows host" in payload["error"]

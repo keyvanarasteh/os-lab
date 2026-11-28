@@ -136,7 +136,10 @@ is elevated too. Every confirmed action records a bounded before/after pixel
 fingerprint in its audit row (`frame.changed`); a capture failure is reported as
 a frame error and never fails the action. The read-only CLI wrapper is
 `python console/winapps.py {windows,doctor,policy,audit,capabilities,screenshot}`;
-it deliberately has no input command.
+it deliberately has no input command. A shell can be driven by an agent, so its
+`screenshot` uses the agent audience (size cap and audit row) and never
+overwrites a file. A paste checks the target before and after the clipboard
+write.
 
 Honest limits: the filter reads process names and titles only, so it is a
 heuristic. The allowlist binds the MCP path; the local HTTP address serves the
