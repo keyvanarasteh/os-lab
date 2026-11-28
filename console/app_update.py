@@ -35,6 +35,10 @@ RELEASE_TAG = "https://github.com/keyvanarasteh/os-lab/releases/tag/"
 MAX_FEED = 2 * 1024 * 1024
 MAX_ASSET = 320 * 1024 * 1024
 MAX_SHA = 4096
+#: Exactly the installers a release publishes; nothing else in the download folder is touched.
+INSTALLER_NAME = re.compile(
+    r"os-lab_(\d+(?:\.\d+)*(?:-[0-9A-Za-z.]+)?)_(?:macos_universal\.dmg|windows_x64-setup\.exe"
+    r"|linux_(?:amd64|arm64)\.(?:AppImage|deb|rpm))")
 
 ASSET_NAMES = {
     "appimage": "os-lab_{version}_linux_{arch}.AppImage",
@@ -271,6 +275,38 @@ class AppUpdateStore:
             "install": self._install,
         }
 
+    # cleanup ------------------------------------------------------------------------------
+
+    def prune_installers(self, keep: Optional[str] = None) -> list:
+        """Delete downloaded installers that are no longer needed; returns their names.
+
+        With ``keep`` (a download just verified) every other installer goes.
+        Without it, only those for the running version or older, which are spent.
+        The AppImage that is running now is never removed.
+        """
+        installed = self.installed()
+        if keep is None and not installed:
+            return []
+        running = os.environ.get("APPIMAGE")
+        protected = {os.path.realpath(item) for item in (keep, running) if item}
+        try:
+            entries = list(os.scandir(self.download_dir))
+        except OSError:
+            return []
+        removed = []
+        for entry in entries:
+            match = INSTALLER_NAME.fullmatch(entry.name)
+            if not match or not entry.is_file(follow_symlinks=False) or os.path.realpath(entry.path) in protected:
+                continue
+            if keep is None and version_tuple(match.group(1)) > version_tuple(installed or ""):
+                continue
+            try:
+                os.remove(entry.path)
+            except OSError:
+                continue  # in use or not ours to delete: the next run tries again
+            removed.append(entry.name)
+        return removed
+
     # network ------------------------------------------------------------------------------
 
     def check(self) -> dict:
@@ -348,6 +384,7 @@ class AppUpdateStore:
                 handle.write(data)
             if self.kind == "appimage":
                 os.chmod(path, 0o755)
+            self.prune_installers(keep=path)
             with self._lock:
                 self._install = {"phase": "opening", "error": None, "path": path, "version": self._latest,
                                  "received": len(data), "total": len(data)}

@@ -192,3 +192,45 @@ def test_an_image_that_will_not_mount_is_still_opened(monkeypatch):
     monkeypatch.setattr(app_update.subprocess, "run", run)
     assert app_update.default_opener("/tmp/os-lab.dmg", "dmg") == "/tmp/os-lab.dmg"
     assert calls[-1] == ["open", "/tmp/os-lab.dmg"]
+
+
+def installers(folder, *versions):
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = [folder / f"os-lab_{version}_linux_amd64.AppImage" for version in versions]
+    for path in paths:
+        path.write_bytes(b"x")
+    return paths
+
+
+def test_startup_removes_only_installers_the_running_version_has_passed(store, tmp_path, monkeypatch):
+    store = store[0]
+    folder = tmp_path / "downloads"
+    running, *_ = installers(folder, "0.2.5", "0.2.6", "0.2.7", "0.2.8")
+    (folder / "notes.dmg").write_bytes(b"mine")
+    monkeypatch.setenv("APPIMAGE", str(running))
+    assert sorted(store.prune_installers()) == [f"os-lab_0.2.{n}_linux_amd64.AppImage" for n in (6, 7)]
+    assert sorted(item.name for item in folder.iterdir()) == [
+        "notes.dmg", "os-lab_0.2.5_linux_amd64.AppImage", "os-lab_0.2.8_linux_amd64.AppImage"]
+
+
+def test_a_verified_download_replaces_the_other_installers(store, tmp_path, monkeypatch):
+    store = store[0]
+    monkeypatch.delenv("APPIMAGE", raising=False)
+    folder = tmp_path / "downloads"
+    installers(folder, "0.2.6", "0.2.9")
+    store.check()
+    store.install()
+    for _ in range(100):
+        if (store.state()["install"] or {}).get("phase") in ("done", "error"):
+            break
+        import time
+
+        time.sleep(0.01)
+    assert [item.name for item in folder.iterdir()] == ["os-lab_0.2.8_linux_amd64.AppImage"]
+
+
+def test_nothing_is_removed_when_the_running_version_is_unknown(tmp_path):
+    folder = tmp_path / "downloads"
+    installers(folder, "0.1.0")
+    assert app_update.AppUpdateStore(version="", download_dir=str(folder)).prune_installers() == []
+    assert len(list(folder.iterdir())) == 1

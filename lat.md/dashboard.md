@@ -356,3 +356,7 @@ only when the installer was opened and, unless forced, nothing is busy
 On macOS the console mounts the disk image and reports its volume as `install.reveal`. Before
 quitting, the app leaves a small helper that opens that volume again once the app is gone, so the
 installer ends up in front ([[app/src-tauri/src/console.rs#installer_to_reveal]]).
+
+Downloaded installers do not pile up: a verified download removes the others, and console startup
+removes those for the running version or older
+([[console/app_update.py#AppUpdateStore#prune_installers]]).
