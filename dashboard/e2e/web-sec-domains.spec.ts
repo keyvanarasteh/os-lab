@@ -137,8 +137,8 @@ test("the Domains row lists verification, expiry, grade and stack chips", async 
   await expect(row.getByRole("table").getByText("dns-txt", { exact: true })).toBeVisible();
   // Both mocked domains run the same server, so the chip appears once per row.
   await expect(row.getByRole("table").getByText("Nginx 1.24.0", { exact: true })).toHaveCount(2);
-  await expect(row.getByText("expires in 12 d", { exact: true })).toBeVisible();
-  await expect(row.getByText("expires in 200 d", { exact: true })).toBeVisible();
+  await expect(row.getByText("expires in 12 d", { exact: true })).toHaveCount(2);
+  await expect(row.getByText("expires in 200 d", { exact: true })).toHaveCount(2);
   await expect(row.getByLabel("Authorize intrusive checks for shop.test")).toBeChecked();
   await expect(row.getByLabel("Authorize intrusive checks for blog.test")).toBeDisabled();
   await expect(row.getByText("verify first", { exact: true })).toBeVisible();
