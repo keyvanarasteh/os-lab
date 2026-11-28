@@ -1,0 +1,127 @@
+{
+  "tool": {
+    "name": "Web Sec Lab",
+    "version": "0.1.0",
+    "uri": "https://github.com/qline-tech/os-lab",
+    "schema_version": 1
+  },
+  "generated_at": "2026-11-28T16:46:59+00:00",
+  "target": "example.test",
+  "url": "https://example.test",
+  "started_at": "2026-11-28T16:46:59+00:00",
+  "duration_seconds": 0.0,
+  "preset": "quick",
+  "active": false,
+  "score": 88,
+  "grade": "B+",
+  "summary": {
+    "critical": 0,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "info": 1,
+    "total": 2
+  },
+  "refused": false,
+  "refusal": "",
+  "modules": [
+    {
+      "id": "domain_info",
+      "label": "Domain information",
+      "status": "ok",
+      "duration_ms": 0,
+      "findings": 0,
+      "error": "",
+      "note": "",
+      "data": {
+        "available": false,
+        "reason": "the registry returned no fields",
+        "server": "whois.example.test"
+      }
+    },
+    {
+      "id": "dns_records",
+      "label": "DNS records",
+      "status": "ok",
+      "duration_ms": 0,
+      "findings": 1,
+      "error": "",
+      "note": "",
+      "data": {
+        "records": {
+          "A": [],
+          "AAAA": [],
+          "MX": [],
+          "TXT": [],
+          "NS": [],
+          "CNAME": [],
+          "SOA": [],
+          "CAA": []
+        },
+        "addresses": [],
+        "errors": {},
+        "cname_chain": []
+      }
+    },
+    {
+      "id": "geo_analysis",
+      "label": "Address and hosting context",
+      "status": "ok",
+      "duration_ms": 0,
+      "findings": 1,
+      "error": "",
+      "note": "",
+      "data": {
+        "addresses": [
+          {
+            "address": "203.0.113.10",
+            "reverse": "",
+            "hosting": "",
+            "public": false
+          }
+        ],
+        "hosting": []
+      }
+    }
+  ],
+  "findings": [
+    {
+      "module": "dns_records",
+      "severity": "high",
+      "title": "The host has no A or AAAA record",
+      "detail": "The name does not resolve to an address.",
+      "evidence": "",
+      "remediation": "Publish the address record the service actually uses, or remove the stale name.",
+      "refs": [],
+      "kind": "no-address",
+      "cwe": "",
+      "cwe_name": "",
+      "owasp": ""
+    },
+    {
+      "module": "geo_analysis",
+      "severity": "info",
+      "title": "The target resolves only to private or loopback addresses",
+      "detail": "203.0.113.10",
+      "evidence": "",
+      "remediation": "Expected for an internal lab target; confirm the exposure you intend to test.",
+      "refs": [],
+      "kind": "private-address",
+      "cwe": "",
+      "cwe_name": "",
+      "owasp": ""
+    }
+  ],
+  "resolver": {
+    "servers": [
+      "203.0.113.53"
+    ],
+    "source": "resolv.conf",
+    "fallback": false
+  },
+  "cover": {
+    "client": "Example Co",
+    "author": "Blue team",
+    "title": "Quarterly review"
+  }
+}

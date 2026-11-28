@@ -58,12 +58,12 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       }
     },
     "winapps": {
@@ -2136,8 +2136,8 @@
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       }
     },
     "websec_bulk": {
@@ -2147,7 +2147,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2162,7 +2162,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2177,7 +2177,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2192,7 +2192,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2207,7 +2207,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2222,7 +2222,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2237,7 +2237,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2252,7 +2252,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2267,7 +2267,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2282,7 +2282,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2297,7 +2297,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2312,7 +2312,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2327,7 +2327,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2342,7 +2342,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2357,8 +2357,8 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2372,7 +2372,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2387,8 +2387,8 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2402,7 +2402,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2417,7 +2417,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2432,7 +2432,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "none",
+        "status": "pending",
         "proof": null
       },
       "app": {
@@ -2447,8 +2447,8 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3262,6 +3262,141 @@
       },
       "app": {
         "status": "none",
+        "proof": null
+      }
+    },
+    "websec_doctor": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "pending",
+        "proof": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
+    "websec_setup": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "pending",
+        "proof": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
+    "websec_plugins": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "pending",
+        "proof": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
+    "websec_scope": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "pending",
+        "proof": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
+    "websec_app_scan": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "none",
+        "proof": null
+      },
+      "app": {
+        "status": "pending",
+        "proof": null
+      }
+    },
+    "websec_app_reports": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "none",
+        "proof": null
+      },
+      "app": {
+        "status": "pending",
+        "proof": null
+      }
+    },
+    "websec_app_history": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "none",
+        "proof": null
+      },
+      "app": {
+        "status": "pending",
+        "proof": null
+      }
+    },
+    "websec_app_monitor": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "none",
+        "proof": null
+      },
+      "app": {
+        "status": "pending",
+        "proof": null
+      }
+    },
+    "websec_app_setup": {
+      "section": "websec",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+      },
+      "widget": {
+        "status": "none",
+        "proof": null
+      },
+      "app": {
+        "status": "pending",
         "proof": null
       }
     }

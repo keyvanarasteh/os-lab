@@ -9,6 +9,11 @@ Related MCP tools: `websec_* including websec_app_workbench`.
 
 Scope-guarded. Passive by default; active+confirm for intrusive.
 
+Start with `websec_status`, then `websec_review` before `websec_scan`. `websec_scope`
+reads the declared scope; no tool changes it, so ask the user to add hosts in the
+dashboard's Scope row. Apps: `websec_app_workbench`, `websec_app_scan`,
+`websec_app_reports`, `websec_app_history`, `websec_app_monitor`, `websec_app_setup`.
+
 ## Rules
 
 - Call only tools from `tools/list` on the os-lab stdio server (`console/mcp_server.py`).

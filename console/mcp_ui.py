@@ -18,6 +18,7 @@ RESOURCE_MIME_ALIASES = (RESOURCE_MIME, "text/html+mcp", "text/html")
 WIDGET_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_widgets")
 APP_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_apps")
 BRIDGE_PATH = os.path.join(WIDGET_ROOT, "_bridge.js")
+WEBSEC_KIT_PATH = os.path.join(WIDGET_ROOT, "websec", "_kit.js")
 
 
 def annotations(*, read_only: bool = False, destructive: bool = False,
@@ -80,6 +81,18 @@ def _inject_bridge(html: str) -> str:
     except OSError:
         bridge = "/* mcp bridge missing */"
     return html.replace("<!-- MCP_BRIDGE -->", "<script>\n{0}\n</script>".format(bridge), 1)
+
+
+def _inject_kit(html: str) -> str:
+    """Replace the ``<!-- WEBSEC_KIT -->`` marker with the shared Web Sec helpers."""
+    if "<!-- WEBSEC_KIT -->" not in html:
+        return html
+    try:
+        with open(WEBSEC_KIT_PATH, encoding="utf-8") as handle:
+            kit = handle.read()
+    except OSError:
+        kit = "/* websec kit missing */"
+    return html.replace("<!-- WEBSEC_KIT -->", "<script>\n{0}\n</script>".format(kit), 1)
 
 
 def _walk_html(root: str, uri_prefix: str) -> list[dict]:
@@ -158,7 +171,7 @@ def read_resource(uri: str) -> dict:
     if path is None:
         raise KeyError(uri)
     with open(path, encoding="utf-8") as handle:
-        text = _inject_bridge(handle.read())
+        text = _inject_kit(_inject_bridge(handle.read()))
     return {
         "contents": [{
             "uri": uri,
@@ -191,11 +204,27 @@ CLEANUP_APP = {
 }
 WEBSEC_WIDGET = {
     "status": "ui://os-lab/websec/widgets/status.html",
+    "setup": "ui://os-lab/websec/widgets/setup.html",
+    "catalogue": "ui://os-lab/websec/widgets/catalogue.html",
+    "guides": "ui://os-lab/websec/widgets/guides.html",
+    "preferences": "ui://os-lab/websec/widgets/preferences.html",
     "review": "ui://os-lab/websec/widgets/review.html",
+    "job": "ui://os-lab/websec/widgets/job.html",
     "report": "ui://os-lab/websec/widgets/report.html",
+    "reports": "ui://os-lab/websec/widgets/reports.html",
+    "compare": "ui://os-lab/websec/widgets/compare.html",
+    "history": "ui://os-lab/websec/widgets/history.html",
+    "stats": "ui://os-lab/websec/widgets/stats.html",
+    "bulk": "ui://os-lab/websec/widgets/bulk.html",
+    "monitor": "ui://os-lab/websec/widgets/monitor.html",
 }
 WEBSEC_APP = {
     "workbench": "ui://os-lab/websec/apps/workbench.html",
+    "scan": "ui://os-lab/websec/apps/scan.html",
+    "reports": "ui://os-lab/websec/apps/reports.html",
+    "history": "ui://os-lab/websec/apps/history.html",
+    "monitor": "ui://os-lab/websec/apps/monitor.html",
+    "setup": "ui://os-lab/websec/apps/setup.html",
 }
 MACOS_WIDGET = {
     "apps": "ui://os-lab/macos/widgets/apps.html",

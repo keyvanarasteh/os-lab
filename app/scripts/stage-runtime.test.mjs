@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed, missingRequired, REQUIRED, select, stageTargetEngine } from "./stage-runtime.mjs";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { allowed, INCLUDE, missingRequired, REQUIRED, select, stageTargetEngine } from "./stage-runtime.mjs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 test("secrets and local state never ship, even when tracked", () => {
   for (const p of ["android-lab/lab/.env", "ios-lab/mac/config.env", "x/notes.local.md", "a/b/key.pem", "win-lab/storage/disk.img", "linux-lab/id_rsa", ".private/x"]) {
@@ -136,4 +137,68 @@ test("both macOS release paths ask for the universal engine", () => {
   assert.match(readFileSync(join(app, "scripts", "release-mac.sh"), "utf8"), /stage-runtime\.mjs --engine-target "\$TARGET"/);
   const workflow = readFileSync(join(app, "..", ".github", "workflows", "release-mac.yml"), "utf8");
   assert.match(workflow, /stage-runtime\.mjs --engine-target universal-apple-darwin/);
+});
+
+// The console decides which labs a host can run; the bundle decides which labs are installed.
+// A lab in one list and not the other ships broken: Web Sec Lab did, and the sidebar read N/A.
+test("every lab folder in the console ships in the desktop bundle", () => {
+  const repo = join(import.meta.dirname, "..", "..");
+  const source = readFileSync(join(repo, "console", "oslab.py"), "utf8");
+  const start = source.indexOf("LABS = {");
+  assert.ok(start > 0, "console/oslab.py declares LABS");
+  const block = source.slice(start, source.indexOf("\n}\n", start));
+  const dirs = [...block.matchAll(/"dir":\s*"([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(dirs.length >= 9, `parsed lab folders: ${dirs.join(", ")}`);
+  const missing = dirs.filter((dir) => !INCLUDE.some((root) => dir === root || dir.startsWith(`${root}/`)));
+  assert.deepEqual(missing, [], "a lab folder in console/oslab.py is missing from INCLUDE");
+  for (const path of ["web-sec/run.py", "web-sec/engine/websec/cli.py", "web-sec/engine/websec/scope.py"]) {
+    assert.ok(REQUIRED.includes(path), path);
+    assert.deepEqual(select([path]), [path]);
+  }
+});
+
+const PYTHON = process.env.OSLAB_PYTHON || process.env.PYTHON || (process.platform === "win32" ? "py" : "python3");
+const PYTHON_ARGS = process.platform === "win32" && /^py(?:\.exe)?$/i.test(PYTHON) ? ["-3"] : [];
+
+/** Copy the tracked files of `roots` into `dest` with the bundle's own filter. */
+function stageTracked(repo, dest, roots) {
+  const listed = execFileSync("git", ["-C", repo, "ls-files", "-z", "--", ...roots], { maxBuffer: 64 * 1024 * 1024 })
+    .toString("utf8").split("\0").filter(Boolean);
+  const files = select(listed);
+  for (const rel of files) {
+    const to = join(dest, rel);
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(join(repo, rel), to);
+  }
+  return files;
+}
+
+// A file list can be complete while the engine still cannot import or find console/scope_guard.py.
+test("a staged copy of web-sec reports its own readiness", () => {
+  const repo = join(import.meta.dirname, "..", "..");
+  const root = mkdtempSync(join(tmpdir(), "oslab-stage-"));
+  try {
+    const files = stageTracked(repo, root, ["web-sec", "console/scope_guard.py"]);
+    assert.ok(files.length > 60, `staged files: ${files.length}`);
+    assert.ok(!files.some((path) => path.includes("/storage/")), "private storage never ships");
+    assert.ok(files.includes("console/scope_guard.py"), "the engine loads the repository scope guard");
+    const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+    delete env.OSLAB_SCOPE_FILE;
+    delete env.WEBSEC_STORAGE;
+    delete env.WEBSEC_PYTHON;
+    delete env.PYTHONPATH;
+    const status = spawnSync(PYTHON, [...PYTHON_ARGS, join(root, "web-sec", "run.py"), "status", "--json"],
+      { cwd: root, env, encoding: "utf8", timeout: 120_000 });
+    assert.equal(status.status, 0, status.stderr);
+    const payload = JSON.parse(status.stdout);
+    assert.equal(typeof payload.version, "string");
+    assert.ok(payload.modules >= 28, `modules: ${payload.modules}`);
+    // A fresh data folder has no scope: the guard must still be found and say so.
+    assert.equal(payload.scope.valid, false);
+    assert.match(payload.scope.error, /scope\.json/);
+    assert.equal(realpathSync(dirname(payload.scope.source)), realpathSync(root),
+      `guard read ${payload.scope.source}, not the staged copy`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

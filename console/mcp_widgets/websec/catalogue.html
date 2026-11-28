@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Web Sec catalogue</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--color-text-primary,#1c1c1a);background:var(--color-background-primary,#f7f6f2);padding:12px}h1{font-size:16px;margin:0 0 8px}h2{font-size:13px;margin:12px 0 6px;color:var(--color-text-secondary,#5c5c56)}.muted{color:var(--color-text-secondary,#5c5c56);font-size:12px}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-border-tertiary,#e6e4dc)}.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--color-background-secondary,#ebe9e2);font-size:12px}.chip.ok{background:#d9f0df}.chip.warn{background:#fde8c8}.chip.bad{background:#f8d4d4}button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);cursor:pointer}button.primary{background:#1c1c1a;color:#fff;border-color:#1c1c1a}ul{margin:0;padding-left:18px}pre{white-space:pre-wrap;font-size:11px}.empty{padding:16px;color:var(--color-text-secondary,#5c5c56)}.notice{margin:8px 0;padding:8px 10px;border-radius:8px;font-size:12px}.notice.warn{background:#fde8c8}.notice.bad{background:#f8d4d4}.card{padding:10px;border:1px solid var(--color-border-tertiary,#e6e4dc);border-radius:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:480px){.grid{grid-template-columns:1fr}}code{font-size:11px;word-break:break-all}input,select,textarea{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--color-border-primary,#cfcabf);background:var(--color-background-primary,#fff);color:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--color-text-secondary,#5c5c56);padding:4px 2px}td{padding:4px 2px;border-top:1px solid var(--color-border-tertiary,#e6e4dc)}</style>
+</head>
+<body>
+<main id="root"><p class="muted">Waiting for data…</p></main>
+<!-- MCP_BRIDGE -->
+<!-- WEBSEC_KIT -->
+<script>
+
+window.__oslabWebsec.mount(function (out) {
+  var k = window.__oslabWebsec;
+  if (k.stateOf(out) === "error") return k.failure(out);
+  var modules = Array.isArray(out.modules) ? out.modules : [];
+  if (!modules.length) return k.empty("No checks are registered.");
+  var groups = {};
+  modules.forEach(function (m) { (groups[m.group || "other"] = groups[m.group || "other"] || []).push(m); });
+  var active = modules.filter(function (m) { return m.active; }).length;
+  var body = Object.keys(groups).sort().map(function (group) {
+    return "<h2>" + k.esc(group) + " " + k.chip(String(groups[group].length), "") + "</h2>"
+      + groups[group].map(function (m) {
+          return '<div class="row"><span>' + k.esc(m.label || m.id)
+            + " <code>" + k.esc(m.id) + "</code>"
+            + (m.upstream ? '<div class="muted">upstream: ' + k.esc(m.upstream) + "</div>" : "")
+            + (m.guide ? '<div class="muted">guide: ' + k.esc(m.guide) + "</div>" : "")
+            + "</span>" + k.chip(m.active ? "intrusive" : "passive", m.active ? "warn" : "")
+            + '<span class="muted">' + k.esc(m.weight || "") + "</span></div>";
+        }).join("");
+  }).join("");
+  return "<h1>Catalogue " + k.chip(modules.length + " checks", "") + "</h1>"
+    + '<p class="muted">' + active + " intrusive check(s); the rest are passive. Ask for websec_guides for the how-tos.</p>"
+    + body;
+});
+
+</script>
+</body>
+</html>

@@ -1359,6 +1359,11 @@ def main():
     httpd.daemon_threads = True
     if APP:
         APP.prune_installers()  # installers an earlier update has finished with
+    if websec_api is not None:
+        # first run: private storage and a scope that covers only this computer
+        ready = websec_api.websec_control.ensure_ready(REPO_ROOT)
+        if ready["error"]:
+            print(f"Web Sec Lab setup: {ready['error']}")
     print(f"=== 🛡️ os-lab web console running ===")
     print(f"URL: http://127.0.0.1:{port}")
     print("Press Ctrl+C to stop.")

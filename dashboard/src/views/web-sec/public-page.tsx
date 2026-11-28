@@ -40,7 +40,7 @@ export default function WebSecPublicPage() {
 
   return (
     <AppShell activeId="web-sec">
-      <main className="space-y-6">
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6">
         <PageHead
           icon={<ShieldCheckIcon size={22} />}
           title="Web Sec Lab"
@@ -63,7 +63,7 @@ export default function WebSecPublicPage() {
                 </ul>
               ) : null}
               <ul className="space-y-2">
-                {status.requirements.map((requirement) => (
+                {status.state === "unavailable" ? null : status.requirements.map((requirement) => (
                   <li key={requirement.id} className="flex flex-wrap items-center gap-2">
                     <Badge tone={requirement.found ? "success" : requirement.required ? "danger" : "warning"}>
                       {requirement.found ? "found" : requirement.required ? "Needs setup" : "optional"}

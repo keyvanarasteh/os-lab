@@ -3489,5 +3489,22 @@
   "Remove profile": "إزالة الملف الشخصي",
   "Save profile": "حفظ الملف الشخصي",
   "Target window": "النافذة المستهدفة",
-  "The cookie file must be a JSON array.": "يجب أن يكون ملف تعريف الارتباط مصفوفة JSON."
+  "The cookie file must be a JSON array.": "يجب أن يكون ملف تعريف الارتباط مصفوفة JSON.",
+  "The Web Sec Lab cannot run on this computer": "يتعذر تشغيل Web Sec Lab على هذا الحاسوب",
+  "Alerts stay in the dashboard on this system.": "على هذا النظام تبقى التنبيهات في لوحة التحكم.",
+  "Scope": "النطاق",
+  "not usable": "غير قابل للاستخدام",
+  "allowed hosts": "مضيفات مسموحة",
+  "The scope could not be loaded.": "تعذر تحميل النطاق.",
+  "Loading the scope…": "جارٍ تحميل النطاق…",
+  "os-lab created this scope. It covers only this computer.": "أنشأ os-lab هذا النطاق، وهو يشمل هذا الحاسوب فقط.",
+  "Scope file": "ملف النطاق",
+  "expires": "ينتهي",
+  "Allowed hosts": "المضيفات المسموحة",
+  "Confirm removal": "تأكيد الإزالة",
+  "No host is listed.": "لا يوجد أي مضيف في القائمة.",
+  "Hosts to add": "المضيفات المراد إضافتها",
+  "Who authorized testing these hosts?": "من صرّح باختبار هذه المضيفات؟",
+  "Add only hosts you own or have written permission to test.": "أضف فقط المضيفات التي تملكها أو لديك إذن كتابي باختبارها.",
+  "Add to the scope": "إضافة إلى النطاق"
 }
