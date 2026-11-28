@@ -158,3 +158,17 @@ itself was not edited.
   Pages (no surface exists yet for these items), and CI beyond the local run.
 - Next: P4 (WSD-01 CLI, 02–05 wiring, RDAP allowlist), now that #422 is in
   `master`.
+
+## Review before merge (2026-11-28)
+
+Fixed: OSV ranges with only a fixed version were dropped; patch letters (1.1.1k) compared as
+equal; product suffixes matched (react and preact); CVSS 4 only scores were ignored; an NVD
+key broke every other source; the NVD cursor moved into the future; GitHub paging used an
+advisory id as its cursor; EPSS never restarted and OSV failed after one round; any published
+string could verify a domain; MCP could authorize intrusive checks; a damaged portfolio file
+was overwritten; console values starting with a dash were read as options; CI did not run the
+CVE Lab tests.
+
+This PR merges the engine, console and MCP work. WSD-05's workbench row, WSD-08–10,
+WSD-12–16, CVE-05, 07, 08 and P8 continue in a follow-up PR. Live advisory, RDAP and WHOIS
+traffic has never been tried.

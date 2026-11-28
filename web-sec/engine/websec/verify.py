@@ -118,6 +118,10 @@ def verify(host: str, value: str, method: str = "dns-txt", root: Optional[str] =
            resolver=None, http=None, store: bool = True) -> Dict[str, Any]:
     """Check the proof and, when it holds, record the verification on the domain."""
     name = portfolio.normalize_target(host)
+    if not _text(value).startswith(portfolio.VALUE_PREFIX):
+        # otherwise any string a catch-all page or wildcard record already serves would "prove" it
+        raise portfolio.PortfolioError(
+            f"use the value the lab issued (it starts with {portfolio.VALUE_PREFIX}); run verify without --check")
     result = check(name, value, method, resolver, http)
     result["host"] = name
     if not result.get("verified") or not store:

@@ -19,7 +19,7 @@ yet, so widget and app verification entries stay `pending`.
 | Ability | Tool | UI | Test |
 |---------|------|----|------|
 | List the portfolio, or one domain | `websec_portfolio` | pending (workbench row) | `test_mcp_websec.py` |
-| Add, update, remove, authorize intrusive checks | `websec_portfolio_edit` (`confirm: true`) | pending (workbench row) | `test_mcp_websec.py` |
+| Add, update, remove (authorizing intrusive checks is CLI and console only) | `websec_portfolio_edit` (`confirm: true`) | pending (workbench row) | `test_mcp_websec.py` |
 | Issue an ownership proof, or check and record it | `websec_portfolio_verify` (`confirm: true` when checking) | pending (workbench row) | `test_mcp_websec.py` |
 
 ## Workbench

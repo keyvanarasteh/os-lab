@@ -7,7 +7,7 @@ from websec import portfolio, verify
 from websec.net.http import Response
 
 HOST = "shop.example.test"
-VALUE = "k7Qp2vR9xT4mB8nL1sW6yZ3d"
+VALUE = "oslab-websec-k7Qp2vR9xT4mB8nL1sW6yZ3d"
 
 
 class FakeResolver:
@@ -139,3 +139,19 @@ def _allow_all():
             return self.check(kind, host)
 
     return AllowAll()
+
+
+def test_a_value_the_lab_did_not_issue_cannot_verify(tmp_path):
+    root = str(tmp_path)
+    portfolio.add({"host": HOST}, root=root, guard=_allow_all())
+    with pytest.raises(portfolio.PortfolioError):
+        verify.verify(HOST, "not-found-page", root=root, resolver=FakeResolver(txt("not-found-page")))
+    assert portfolio.get(HOST, root)["verified"] is None
+
+
+def test_a_damaged_store_is_never_rewritten(tmp_path):
+    path = tmp_path / portfolio.STORE
+    path.write_text("not json", encoding="utf-8")
+    with pytest.raises(portfolio.PortfolioError):
+        portfolio.add({"host": HOST}, root=str(tmp_path), guard=_allow_all())
+    assert path.read_text(encoding="utf-8") == "not json"

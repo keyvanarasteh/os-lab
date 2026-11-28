@@ -180,6 +180,11 @@ data (a domain's own `warnDays` wins) and the clock is a parameter, so
 `recovered()` return the monitor's event shape. Nothing calls these yet: the
 scheduler, the notifications and the UI are P5–P7.
 
+Two gates stay with a person. No MCP tool can turn on intrusive checks for a
+domain, and [[web-sec/engine/websec/verify.py#verify]] accepts only a value the lab
+issued (prefix `oslab-websec-`), so text a catch-all page or wildcard record already
+serves proves nothing. A portfolio file that did not load cleanly is never rewritten.
+
 ## MCP tools
 
 [[console/mcp_websec.py]] adds the Web Sec Lab to the os-lab MCP server on the same console API, engine and scope guard as the workbench.

@@ -45,6 +45,7 @@ MAX_NOTES = 500
 ENVIRONMENTS = ("production", "staging", "development", "internal")
 VERIFICATION_METHODS = ("dns-txt", "well-known")
 TXT_PREFIX = "_oslab-websec"
+VALUE_PREFIX = "oslab-websec-"
 WELL_KNOWN_PATH = "/.well-known/oslab-websec.txt"
 INTERVALS = ("hourly", "daily", "weekly")
 
@@ -264,6 +265,14 @@ def save(payload: Mapping[str, Any], root: Optional[str] = None) -> Dict[str, An
     return {"version": VERSION, "domains": len(body["domains"]), "path": path}
 
 
+def _load_for_write(root: Optional[str] = None) -> Dict[str, Any]:
+    """The store for a change. Saving after a partial load would delete what was skipped."""
+    payload = load(root)
+    if payload.get("configError"):
+        raise PortfolioError(f"{payload['configError']} Fix {default_path(root)} before changing the portfolio.")
+    return payload
+
+
 def list_domains(root: Optional[str] = None) -> List[Dict[str, Any]]:
     return sorted(load(root)["domains"], key=lambda entry: str(entry.get("host")))
 
@@ -291,7 +300,7 @@ def add(raw: Mapping[str, Any], root: Optional[str] = None, guard=None,
     """Add one domain; refused when scope.json does not cover it or the list is full."""
     record = validate_domain({**dict(raw), "addedAt": _now(clock), "updatedAt": _now(clock)})
     _require_covered(record["host"], guard)
-    payload = load(root)
+    payload = _load_for_write(root)
     if any(entry.get("host") == record["host"] for entry in payload["domains"]):
         raise PortfolioError(f"{record['host']} is already in the portfolio")
     if len(payload["domains"]) >= MAX_DOMAINS:
@@ -305,7 +314,7 @@ def update(host: str, patch: Mapping[str, Any], root: Optional[str] = None,
            clock=None) -> Dict[str, Any]:
     """Merge a patch into one domain; the host itself cannot change."""
     wanted = normalize_target(host)
-    payload = load(root)
+    payload = _load_for_write(root)
     current = next((entry for entry in payload["domains"] if entry.get("host") == wanted), None)
     if current is None:
         raise PortfolioError(f"{wanted} is not in the portfolio")
@@ -324,7 +333,7 @@ def update(host: str, patch: Mapping[str, Any], root: Optional[str] = None,
 
 def remove(host: str, root: Optional[str] = None) -> Dict[str, Any]:
     wanted = normalize_target(host)
-    payload = load(root)
+    payload = _load_for_write(root)
     kept = [entry for entry in payload["domains"] if entry.get("host") != wanted]
     if len(kept) == len(payload["domains"]):
         raise PortfolioError(f"{wanted} is not in the portfolio")
@@ -337,7 +346,7 @@ def remove(host: str, root: Optional[str] = None) -> Dict[str, Any]:
 
 def verification_value() -> str:
     """A fresh public proof value (published in DNS or under /.well-known/)."""
-    return secrets.token_urlsafe(18)[:32]
+    return VALUE_PREFIX + secrets.token_urlsafe(18)
 
 
 def verification_record(host: str, value: str, method: str = "dns-txt",
@@ -433,7 +442,7 @@ def _merge(existing: Mapping[str, Any], incoming: Mapping[str, Any]) -> Dict[str
 def import_domains(domains: Sequence[Mapping[str, Any]], root: Optional[str] = None,
                    guard=None, clock=None) -> Dict[str, Any]:
     """Add or merge imported domains; collect the refused ones with their reason."""
-    payload = load(root)
+    payload = _load_for_write(root)
     by_host = {entry["host"]: entry for entry in payload["domains"]}
     report: Dict[str, Any] = {"added": 0, "merged": 0, "refused": []}
     for raw in domains:

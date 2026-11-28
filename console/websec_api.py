@@ -723,7 +723,7 @@ class WebSecAPI:
                     value = payload[key]
                     if not isinstance(value, str) or len(value) > limit:
                         raise WebSecError(400, f"{key} must be text up to {limit} characters")
-                    args += [f"--{key}", value]
+                    args.append(f"--{key}={value}")
             if "environment" in payload:
                 if payload["environment"] not in PORTFOLIO_ENVIRONMENTS:
                     raise WebSecError(400, "environment must be production, staging, development or internal")
@@ -733,7 +733,7 @@ class WebSecAPI:
                 if not isinstance(tags, list) or len(tags) > 12 or any(
                         not isinstance(tag, str) or len(tag) > 40 for tag in tags):
                     raise WebSecError(400, "tags must be up to 12 short strings")
-                args += ["--tags", ",".join(tags)]
+                args.append("--tags=" + ",".join(tags))
         elif action == "active":
             if not isinstance(payload.get("enable"), bool):
                 raise WebSecError(400, "active needs enable: true or false")
@@ -747,7 +747,7 @@ class WebSecAPI:
                 value = payload.get("value")
                 if not isinstance(value, str) or not 8 <= len(value) <= 128:
                     raise WebSecError(400, "check needs value: the proof string you published")
-                args += ["--check", "--value", value]
+                args += ["--check", f"--value={value}"]
         else:
             source = payload.get("source") or "scope"
             if source not in PORTFOLIO_SOURCES:

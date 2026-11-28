@@ -328,3 +328,9 @@ def test_portfolio_tools_list_edit_and_verify(lab):
     is_error, removed = rpc("websec_portfolio_edit",
                             {"action": "remove", "host": "localhost", "confirm": True})
     assert not is_error and removed["removed"] == "localhost"
+
+
+def test_mcp_cannot_authorize_intrusive_checks(lab):
+    rpc("websec_portfolio_edit", {"action": "add", "host": "localhost", "confirm": True})
+    failed, refusal = rpc("websec_portfolio_edit", {"action": "active", "host": "localhost", "confirm": True})
+    assert failed and refusal["code"] == "INVALID_ARGS"

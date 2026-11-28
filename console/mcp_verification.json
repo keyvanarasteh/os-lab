@@ -3407,7 +3407,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "pending",
+        "status": "none",
         "proof": null
       },
       "app": {
@@ -3422,7 +3422,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "pending",
+        "status": "none",
         "proof": null
       },
       "app": {
@@ -3437,7 +3437,7 @@
         "proof": "android-lab/lab/tests/test_mcp_websec.py"
       },
       "widget": {
-        "status": "pending",
+        "status": "none",
         "proof": null
       },
       "app": {
