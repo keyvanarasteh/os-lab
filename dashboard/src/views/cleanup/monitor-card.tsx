@@ -8,7 +8,7 @@
  * while the runner is enabled — and passed in through props, so this card
  * never starts a second poller. Public Pages never mounts it.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BellIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { Badge, Empty, Section, Status } from "../../components/ui";
 import { api, formatBytes, message, type CleanupMonitorConfig, type CleanupMonitorStatus, type CleanupVolume } from "../../lib/api";
@@ -22,10 +22,22 @@ function formatInterval(seconds: number): string {
   return `${seconds} s`;
 }
 
+const BANNER_SECONDS = 45;
+
+/** The low-space banner clears by itself after a while; a new or later warning shows it again. */
 export function MonitorBanner({ monitor, scanHref }: { monitor: CleanupMonitorStatus | null; scanHref: string }) {
-  if (!monitor?.enabled || !monitor.activeWarnings?.length) return null;
+  const warnings = monitor?.enabled ? monitor.activeWarnings ?? [] : [];
+  const key = warnings.map((warning) => `${warning.volume}:${warning.lastWarningAt ?? ""}:${warning.level ?? ""}`).join("|");
+  const [hiddenKey, setHiddenKey] = useState("");
+  useEffect(() => {
+    if (!key) { setHiddenKey(""); return; }
+    const timer = window.setTimeout(() => setHiddenKey(key), BANNER_SECONDS * 1000);
+    return () => window.clearTimeout(timer);
+  }, [key]);
+  if (!monitor || !warnings.length || hiddenKey === key) return null;
   return <div role="status" className="rounded-md border border-(--iux-warning)/50 bg-(--iux-warning)/10 p-3 text-sm">
-    <p className="font-medium">Free space is running low</p>
+    <p className="flex items-center justify-between gap-2 font-medium"><span>Free space is running low</span>
+      <button type="button" className="iux-btn" data-variant="ghost" aria-label="Dismiss" onClick={() => setHiddenKey(key)}>×</button></p>
     {monitor.activeWarnings.map((warning, index) => <p key={index} className="mt-1 text-xs">
       <span translate="no">{warning.volume}</span> — the monitor warned about this volume.{" "}
       <a className="underline" href={scanHref}>Run a scan to see what can be freed.</a>

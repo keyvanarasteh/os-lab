@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CLEANUP_CHANGED } from "./sync";
 import { BroomIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { AppShell } from "../../shell/app-shell";
 import { TopBar } from "../../shell/top-bar";
@@ -30,7 +31,7 @@ import { CatalogPage } from "./catalog-page";
 import { ConfirmDialog, PathSource } from "./confirm-dialog";
 import { CATALOG_GROUPS, groupIdOf, isLocked, isProtected } from "./groups";
 import { publishGroupBytes } from "./group-icon";
-import type { BookmarksPayload, CleanupSelection, CleanupEmulatorResult, CleanupSimulatorResult, CleanupVolume, CleanupWidgetSnapshot } from "../../lib/api";
+import type { BookmarksPayload, CleanupSuggestionPrefs, CleanupSelection, CleanupEmulatorResult, CleanupSimulatorResult, CleanupVolume, CleanupWidgetSnapshot } from "../../lib/api";
 
 /**
  * CLW-03: overview sections the desktop app's deep links may target, and the
@@ -370,6 +371,35 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
 
   const reloadBookmarks = () => { void api.cleanupBookmarks().then(setBookmarks).catch(() => {}); };
   const reloadWidget = () => { void api.cleanupWidget().then(setWidget).catch(() => {}); };
+  // Full sync: whenever any cleanup job finishes (a clean, Trash, relocation, simulators, containers...),
+  // the monitor is re-evaluated and every part that shows disk state is reloaded.
+  const syncAll = () => {
+    void api.cleanupMonitorEvaluate().catch(() => {}).finally(() => {
+      reloadVolumes(); monitorReload(); reloadBookmarks(); reloadWidget();
+      window.dispatchEvent(new Event(CLEANUP_CHANGED));
+    });
+  };
+  const syncRef = useRef(syncAll);
+  syncRef.current = syncAll;
+  const finishedSeen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (PUBLIC) return;
+    let alive = true;
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const recent = (await api.cleanupJobs()).jobs ?? [];
+        if (!alive) return;
+        const done = new Set(recent.filter((job) => job.state !== "running").map((job) => job.id));
+        const before = finishedSeen.current;
+        finishedSeen.current = done;
+        if (before && [...done].some((id) => !before.has(id))) syncRef.current();
+      } catch { /* keep the last view; the next tick retries */ }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), 2500);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, []);
   const bookmarkedIds = new Set((bookmarks?.bookmarks ?? []).map((item) => item.entryId));
 
   /** Sections that moved with the settings split, and the tab hosting each. */
@@ -615,7 +645,35 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
   }, [latestScan]);
   const [dashChecked, setDashChecked] = useState<string[] | null>(null);
   useEffect(() => { setDashChecked(null); }, [latestScan]);
-  const defaultChecked = useMemo(() => entries.filter((item) => item.defaultSelected && (sizes.get(item.id) ?? 0) > 0).map((item) => item.id), [entries, sizes]);
+  // The user's saved include/exclude choices shape the next scans' pre-selection (CLN suggestions preferences).
+  const [savedPrefs, setSavedPrefs] = useState<CleanupSuggestionPrefs | null>(null);
+  useEffect(() => { if (!PUBLIC) void api.cleanupPreferences().then((value) => setSavedPrefs(value.suggestion)).catch(() => {}); }, []);
+  const baseChecked = useMemo(() => entries.filter((item) => item.defaultSelected && (sizes.get(item.id) ?? 0) > 0).map((item) => item.id), [entries, sizes]);
+  const defaultChecked = useMemo(() => {
+    const exclude = new Set(savedPrefs?.exclude ?? []);
+    const include = new Set(savedPrefs?.include ?? []);
+    const picked = new Set(baseChecked.filter((id) => !exclude.has(id)));
+    for (const item of entries) {
+      if (include.has(item.id) && (sizes.get(item.id) ?? 0) > 0 && !["high", "credentials", "privacy"].includes(item.risk) && !item.needsPrivilege) picked.add(item.id);
+    }
+    return [...picked];
+  }, [baseChecked, entries, sizes, savedPrefs]);
+  /** Remember what the user ticked or cleared among the measured entries, so the next scan starts from it. */
+  const rememberChecks = (ids: string[]) => {
+    setDashChecked(ids);
+    if (!savedPrefs) return;
+    const measuredIds = entries.filter((item) => (sizes.get(item.id) ?? 0) > 0).map((item) => item.id);
+    const base = new Set(baseChecked);
+    const include = new Set(savedPrefs.include); const exclude = new Set(savedPrefs.exclude);
+    for (const id of measuredIds) {
+      include.delete(id); exclude.delete(id);
+      if (ids.includes(id) && !base.has(id)) include.add(id);
+      if (!ids.includes(id) && base.has(id)) exclude.add(id);
+    }
+    const next = { ...savedPrefs, include: [...include].slice(0, 200), exclude: [...exclude].slice(0, 200) };
+    setSavedPrefs(next);
+    void api.cleanupPreferencesSave(next).catch(() => {});
+  };
   const [catalogGroup, setCatalogGroup] = useState("");
   useEffect(() => {
     const read = () => { const id = decodeURIComponent(window.location.hash.slice(1)); setCatalogGroup(CATALOG_GROUPS.some((group) => group.id === id) ? id : ""); };
@@ -744,7 +802,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
           {page === "" && <div data-cleanup-bento className="grid grid-cols-1 items-start gap-5 xl:grid-cols-6 2xl:grid-cols-12 [&>*]:min-w-0 [&>*]:xl:col-span-3 [&>*]:2xl:col-span-4">
             {!PUBLIC && status?.state === "ready" && <StorageHero volumes={volumes} onRefresh={reloadVolumes} />}
             {!PUBLIC && status?.state === "ready" && <>
-              <ScanCard active={active} entries={entries} measured={sizes} checked={dashChecked ?? defaultChecked} setChecked={setDashChecked}
+              <ScanCard active={active} entries={entries} measured={sizes} checked={dashChecked ?? defaultChecked} setChecked={rememberChecks}
                 canWork={canWork} scanned={!!latestScan} error={actionError} note={reviewNote}
                 onScan={() => { autoReview.current = false; setReviewNote(""); void start(() => api.cleanupScan(entries.map((item) => item.id))); }}
                 onScanReview={() => scanAndReview()} onCancel={() => void cancel()}
@@ -755,7 +813,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               {!PUBLIC && <TrashCard />}
               <div className="xl:col-span-6! 2xl:col-span-12!"><CareList label="Cleanup options">
                 <CareRow id="overview-suggestions" title="Suggestions" summary={<><span>{prefsSummary}</span> · <span>saved on this computer</span></>}>
-                  <SuggestionSettings entries={entries} sizes={sizes} onSaved={(saved) => setPrefsSummary(saved.mode)} />
+                  <SuggestionSettings entries={entries} sizes={sizes} onSaved={(saved) => { setPrefsSummary(saved.mode); void api.cleanupPreferences().then((value) => setSavedPrefs(value.suggestion)).catch(() => {}); }} />
                 </CareRow>
                 <CareRow id="overview-quick-clean" title="Quick clean" summary={<><span dir="ltr" className="tabular-nums">{(bookmarks?.bookmarks ?? []).filter((item) => item.quickClean).length}</span> <span>bookmarked</span></>}>
                   <QuickCleanCard bare bookmarks={bookmarks} busy={busy} canWork={canWork} measured={measured} refusals={quickRefusals}
