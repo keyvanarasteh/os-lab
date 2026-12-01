@@ -23,13 +23,15 @@ export type ScanCardProps = {
   onScanReview: () => void;
   onCancel: () => void;
   onClean: (ids: string[]) => void;
+  /** Stop the running scan (keeping what it found) and plan a clean of the entries already measured. */
+  onCleanFound?: (ids: string[]) => void;
   groupHref: (groupId: string) => string;
   error?: string;
   note?: string;
 };
 
 export function ScanCard(props: ScanCardProps) {
-  const { active, entries, measured, checked, setChecked, canWork, scanned, onScan, onScanReview, onCancel, onClean, groupHref, error, note } = props;
+  const { active, entries, measured, checked, setChecked, canWork, scanned, onScan, onScanReview, onCancel, onClean, onCleanFound, groupHref, error, note } = props;
   const running = active?.state === "running";
   const done = Number(active?.progress?.pathsDone ?? active?.progress?.itemsDone ?? 0);
   const total = Number(active?.progress?.pathsTotal ?? active?.progress?.itemsTotal ?? 0);
@@ -39,6 +41,10 @@ export function ScanCard(props: ScanCardProps) {
     const title = active.kind === "scan" ? "Scanning your Mac"
       : active.kind === "plan" ? "Building the plan"
       : phase === "verifying" ? "Checking the plan" : "Cleaning";
+    const foundMap = (active?.progress?.found ?? {}) as Record<string, number>;
+    const live = active.kind === "scan" ? entries.filter((entry) => (foundMap[entry.id] ?? 0) > 0).sort((a, b) => foundMap[b.id] - foundMap[a.id]) : [];
+    const liveSafe = live.filter((entry) => entry.cleanable !== false && !entry.needsPrivilege && !["high", "credentials", "privacy"].includes(entry.risk));
+    const liveBytes = liveSafe.reduce((sum, entry) => sum + foundMap[entry.id], 0);
     return <Section id="overview-review" title={title} action={<span dir="ltr" className="text-xl font-semibold tabular-nums" aria-live="polite">{percent}%</span>}
       description={String(active?.progress?.currentEntry || (phase === "verifying" ? "Re-checking paths before anything is moved…" : "Preparing…"))}>
       <div className="h-1.5 overflow-hidden rounded-full bg-(--iux-muted)" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
@@ -49,6 +55,21 @@ export function ScanCard(props: ScanCardProps) {
         <button type="button" className="iux-btn" onClick={onCancel}>{active.kind === "scan" ? "Stop scan" : "Stop"}</button>
         <span className="text-xs text-(--iux-muted-foreground)">{phase === "verifying" ? "Finder Trash stays empty until this step finishes." : "Stopping keeps the results found so far."}</span>
       </div>
+      {live.length > 0 && <div className="mt-4" aria-live="polite">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold">Found so far <span dir="ltr" className="tabular-nums text-(--iux-muted-foreground)">{formatBytes(live.reduce((sum, entry) => sum + foundMap[entry.id], 0))}</span></h3>
+          {onCleanFound && liveSafe.length > 0 && <button type="button" className="iux-btn" data-variant="primary" disabled={!canWork}
+            title="Stops the scan, keeps what it found, and opens the plan" onClick={() => onCleanFound(liveSafe.map((entry) => entry.id))}>
+            <TrashIcon size={14} />Clean {formatBytes(liveBytes)} now
+          </button>}
+        </div>
+        <ul className="mt-2 divide-y divide-(--iux-border) rounded-md border border-(--iux-border)">
+          {live.slice(0, 8).map((entry) => <li key={entry.id} className="flex items-center gap-3 px-3 py-1.5 text-sm">
+            <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+            <span dir="ltr" className="font-semibold tabular-nums">{formatBytes(foundMap[entry.id])}</span>
+          </li>)}
+        </ul>
+      </div>}
     </Section>;
   }
   const rows = CATALOG_GROUPS.map((group) => {

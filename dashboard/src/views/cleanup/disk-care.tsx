@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 
 import { Section } from "../../components/ui";
+import { InfoPopover } from "./info-popover";
 import { api, formatBytes, message, type CleanupRecommendations, type CleanupScanCache, type CleanupTrashPreview } from "../../lib/api";
 
 // @lat: [[cleanup-lab#Cleaner Pro (CLNP)#Disk guard]]
@@ -39,18 +40,20 @@ export function TrashCard() {
     finally { setBusy(false); setPreview(null); }
   }
 
-  return <Section id="cleanup-trash" title="Empty Trash" description="Cleaned items stay in the Trash and keep using space until it is emptied.">
-    {preview === null ? <button type="button" className="iux-btn" data-variant="outline" disabled={busy} onClick={() => void check()}>Check Trash</button>
-      : !preview.candidateCount ? <p role="status" className="text-sm">The Trash is empty.</p>
-        : <div role="alertdialog" aria-label="Empty Trash" className="space-y-2 text-sm">
-          <p><span>Items in the Trash:</span> <span data-no-translate className="tabular-nums">{preview.candidateCount}</span></p>
-          <p className="text-(--iux-danger)">Emptying the Trash permanently deletes every item in it. This cannot be undone.</p>
-          <div className="flex gap-2">
+  return <Section id="cleanup-trash" title="Trash"
+    action={<InfoPopover label="About the Trash">
+      <p className="text-xs leading-relaxed">Cleaned items stay in the Trash and keep using space until it is emptied. Emptying it permanently deletes every item and cannot be undone.</p>
+    </InfoPopover>}>
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {preview === null ? <button type="button" className="iux-btn" data-variant="outline" disabled={busy} onClick={() => void check()}>Check</button>
+        : !preview.candidateCount ? <span role="status">Empty</span>
+          : <div role="alertdialog" aria-label="Empty Trash" className="flex flex-wrap items-center gap-2">
+            <span data-no-translate className="tabular-nums">{preview.candidateCount}</span><span>items</span>
             <button type="button" className="iux-btn" data-variant="primary" disabled={busy} onClick={() => void empty(preview.previewId)}>Delete permanently</button>
             <button type="button" className="iux-btn" data-variant="ghost" disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
-          </div>
-        </div>}
-    {done !== null ? <p role="status" className="mt-2 text-sm"><span>The Trash was emptied.</span> <span data-no-translate>{done > 0 ? formatBytes(done) : ""}</span></p> : null}
+          </div>}
+      {done !== null ? <span role="status"><span>Emptied</span> <span data-no-translate>{done > 0 ? formatBytes(done) : ""}</span></span> : null}
+    </div>
     {error ? <p role="alert" data-no-translate className="mt-2 break-words text-sm text-(--iux-danger)">{error}</p> : null}
   </Section>;
 }
