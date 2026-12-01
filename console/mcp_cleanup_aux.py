@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 
 import cleanup_api
+import mcp_compact
 import mcp_ui
 import oslab
 
@@ -182,8 +183,8 @@ def _dispatch(api, name, args):
         body = {"rootId": args["rootId"]}
         if args.get("relative"):
             body["relative"] = args["relative"]
-            return _plain(_wait(api, api.post("/api/cleanup/explorer/subtree", body), args))
-        return _plain(_wait(api, api.post("/api/cleanup/explorer/scan", body), args))
+            return mcp_compact.job(_wait(api, api.post("/api/cleanup/explorer/subtree", body), args))
+        return mcp_compact.job(_wait(api, api.post("/api/cleanup/explorer/scan", body), args))
     if name == "cleanup_deep_roots":
         _check(args, [])
         return api.get("/api/cleanup/deep-roots", {})
@@ -238,7 +239,7 @@ def _dispatch(api, name, args):
     if name == "cleanup_leftovers_scan":
         _check(args, ["macos", "timeoutSeconds"])
         path = "/api/cleanup/leftovers/macos/scan" if args.get("macos") else "/api/cleanup/leftovers/scan"
-        return _plain(_wait(api, api.post(path, {}), args))
+        return mcp_compact.job(_wait(api, api.post(path, {}), args))
     if name == "cleanup_relocation":
         _check(args, [])
         return api.get("/api/cleanup/relocation", {})

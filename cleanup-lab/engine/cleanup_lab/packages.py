@@ -25,7 +25,7 @@ class PackageError(ValueError):
 def _run(executable, args, env, runner):
     try:
         result = runner([executable, *args], shell=False, capture_output=True, text=True,
-                        timeout=15, stdin=subprocess.DEVNULL, check=False, env=dict(env))
+                        timeout=90, stdin=subprocess.DEVNULL, check=False, env=dict(env))
     except (OSError, subprocess.SubprocessError) as exc:
         raise PackageError(str(exc)) from exc
     if result.returncode != 0:

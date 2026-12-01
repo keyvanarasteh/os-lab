@@ -30,10 +30,12 @@ Run: python3 console/mcp_server.py   (or `make -C ios-lab mac-mcp`)
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import base64
 import json
 import os
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import oslab  # noqa: E402
@@ -742,19 +744,49 @@ def handle(message: dict) -> dict | None:
     return None
 
 
-def main() -> None:
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            message = json.loads(line)
-        except ValueError:
-            continue
-        reply = handle(message)
-        if reply is not None:
+#: Cleanup tools wait on console jobs for up to five minutes and their state is lock-guarded,
+#: so they run beside the request loop. Everything else keeps the one-at-a-time order.
+CONCURRENT_PREFIX = "cleanup_"
+MAX_WORKERS = 8
+_OUTPUT = threading.Lock()
+
+
+def _concurrent(message: object) -> bool:
+    if not isinstance(message, dict) or message.get("method") != "tools/call" or message.get("id") is None:
+        return False
+    params = message.get("params")
+    return isinstance(params, dict) and str(params.get("name")).startswith(CONCURRENT_PREFIX)
+
+
+def _write(reply: dict | None) -> None:
+    if reply is not None:
+        with _OUTPUT:
             sys.stdout.write(json.dumps(reply) + "\n")
             sys.stdout.flush()
+
+
+def _answer(message: dict) -> None:
+    try:
+        _write(handle(message))
+    except Exception as exc:  # a worker must always answer its own request
+        _write({"jsonrpc": "2.0", "id": message.get("id"),
+                "error": {"code": -32603, "message": "{0}: {1}".format(type(exc).__name__, exc)}})
+
+
+def main() -> None:
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="mcp-cleanup") as pool:
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if _concurrent(message):
+                pool.submit(_answer, message)
+            else:
+                _write(handle(message))
 
 
 if __name__ == "__main__":

@@ -72,7 +72,7 @@ REQUIRED_ENTRY_KEYS = (
     "needsPrivilege",
     "paths",
 )
-OPTIONAL_ENTRY_KEYS = ("owningProcesses", "detector", "note", "toolName", "cleanable", "cacheEnv", "envSuffix", "probeArgv", "liveContent")
+OPTIONAL_ENTRY_KEYS = ("owningProcesses", "detector", "note", "toolName", "cleanable", "cacheEnv", "envSuffix", "probeArgv", "liveContent", "contentsOnly")
 
 
 #: File names that hold sign-in or hand-written configuration. No cleanable entry may
@@ -257,6 +257,9 @@ def _check_entry(entry, family, name, index):
         raise CatalogError("{0}: liveContent must be a boolean".format(where))
     if live and (entry["risk"] != "low" or not entry.get("cleanable", True)):
         raise CatalogError("{0}: only a cleanable low-risk entry can have liveContent".format(where))
+    contents_only = entry.get("contentsOnly", False)
+    if not isinstance(contents_only, bool):
+        raise CatalogError("{0}: contentsOnly must be a boolean".format(where))
     cache_env = entry.get("cacheEnv", [])
     if "cacheEnv" in entry and (not isinstance(cache_env, list) or not cache_env or any(
         not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
@@ -303,6 +306,7 @@ def _check_entry(entry, family, name, index):
         "toolName": tool_name,
         "cleanable": entry.get("cleanable", True),
         "liveContent": live,
+        "contentsOnly": contents_only,
         "cacheEnv": list(cache_env),
         "envSuffix": suffix,
         "probeArgv": list(probe) if probe else None,

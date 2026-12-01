@@ -348,10 +348,28 @@ def _store_base(destination):
     return os.path.join(destination, STORE_DIRNAME)
 
 
+def refusal(entry, path=None):
+    """Why an entry's folder must stay where it is, or ``None`` when it may move.
+
+    Moving ``/private/tmp`` sockets or a Spotlight index behind a symlink breaks
+    running programs, and macOS refuses to rename ``~/Library/Caches``.
+    """
+    if entry.get("needsPrivilege"):
+        return "This is a system folder; it cannot be relocated."
+    if entry.get("detector") in ("temp", "spotlight"):
+        return "Temporary folders and system indexes cannot be relocated."
+    if entry.get("contentsOnly"):
+        return "The system keeps this folder in place; it cannot be relocated."
+    return None
+
+
 def _first_folder(root, entry_id, platform, env):
     entry = next((item for item in catalog_load(root, env) if item["id"] == entry_id), None)
     if entry is None:
         raise RelocationError("Unknown catalog entry id")
+    blocked = refusal(entry)
+    if blocked:
+        raise RelocationError(blocked)
     resolved = [item["path"] for item in catalog_resolve(entry, platform, env) if item.get("path")]
     if not resolved:
         raise RelocationError("This entry has no path on this platform")
@@ -364,7 +382,13 @@ def status(root, *, platform=None, env=None):
     env = os.environ if env is None else env
     entries = []
     for entry in catalog_load(root, env):
-        for item in catalog_resolve(entry, platform, env):
+        if refusal(entry):
+            # A folder moved before this rule stays listed, so it can be restored.
+            found = [item for item in catalog_resolve(entry, platform, env)
+                     if item.get("path") and _is_link(item["path"])]
+        else:
+            found = catalog_resolve(entry, platform, env)
+        for item in found:
             path = item.get("path")
             if not path or not _lexists(path):
                 continue

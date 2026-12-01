@@ -12,6 +12,7 @@
       "impact": "Apps rebuild these; the first launch after cleaning is slower.",
       "defaultSelected": true,
       "needsPrivilege": false,
+      "contentsOnly": true,
       "liveContent": true,
       "owningProcesses": ["explorer.exe"],
       "detector": "paths",
@@ -30,6 +31,7 @@
       "impact": "Apps start a new log file on their next run.",
       "defaultSelected": true,
       "needsPrivilege": false,
+      "contentsOnly": true,
       "liveContent": true,
       "detector": "paths",
       "paths": {

@@ -8,6 +8,7 @@ of anything that runs before a confirmed plan.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -65,11 +66,16 @@ def _detector_count(root):
         names = os.listdir(catalog)
     except OSError:
         return 0
-    return sum(
-        1
-        for name in names
-        if name.endswith(".json") and not name.startswith(("schema", "_"))
-    )
+    total = 0
+    for name in names:
+        if not name.endswith(".json") or name.startswith(("schema", "_")):
+            continue
+        try:
+            with open(os.path.join(catalog, name), encoding="utf-8") as handle:
+                total += len(json.load(handle).get("entries", []))
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return total
 
 
 def _first_on_path(env, names):

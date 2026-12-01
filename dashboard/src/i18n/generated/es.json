@@ -3663,5 +3663,9 @@
   "Select all": "Seleccionar todo",
   "Select none": "No seleccionar nada",
   "Size unknown": "Tamaño desconocido",
-  "removed. Items moved to Trash are not yet freed.": "eliminados. Los elementos movidos a la Papelera aún no liberan espacio."
+  "removed. Items moved to Trash are not yet freed.": "eliminados. Los elementos movidos a la Papelera aún no liberan espacio.",
+  "Disk almost full": "Disco casi lleno",
+  "Low disk space": "Poco espacio en disco",
+  "Cleaning moves items to the Trash. Space is freed when you empty the Trash.": "La limpieza mueve los elementos a la Papelera. El espacio se libera al vaciar la Papelera.",
+  "Bring the app forward when space is low": "Traer la aplicación al frente cuando quede poco espacio"
 }

@@ -18,14 +18,14 @@ import { XIcon } from "@phosphor-icons/react";
 
 /** What the Rust bridge serialises (`bridge::Directive`). */
 export type CommandDirective = {
-  command: "navigate" | "quick-clean" | "panic-stop" | "refused";
+  command: "navigate" | "quick-clean" | "panic-stop" | "refused" | "disk-alert";
   route?: string;
   ok?: boolean;
   detail?: string;
   url?: string;
 };
 
-type Banner = { tone: "busy" | "ok" | "error"; text: string; detail?: string };
+type Banner = { tone: "busy" | "ok" | "error"; text: string; detail?: string; advice?: string };
 
 /** Widget routes the island router resolves in place (it knows these ids). */
 const CLEANUP_TARGETS = new Set([
@@ -67,7 +67,8 @@ export function CommandBridgeBanner({ resolveHref }: { resolveHref: (id: string)
   const [banner, setBanner] = useState<Banner | null>(null);
 
   useEffect(() => {
-    const show = (tone: Banner["tone"], text: string, detail?: string) => setBanner({ tone, text, detail });
+    const show = (tone: Banner["tone"], text: string, detail?: string, advice?: string) =>
+      setBanner({ tone, text, detail, advice });
 
     /** Open a widget route: the island router in place, otherwise the page. */
     const open = (route: string) => {
@@ -98,6 +99,28 @@ export function CommandBridgeBanner({ resolveHref }: { resolveHref: (id: string)
           window.setTimeout(() => {
             (window as unknown as { __oslabQuickClean?: () => void }).__oslabQuickClean?.();
           }, 400);
+          return;
+        }
+        case "disk-alert": {
+          // The desktop app already opened Cleanup. Say why, and build the review the
+          // user confirms; nothing is cleaned here.
+          const free = Number(directive.detail);
+          show(
+            "error",
+            directive.route === "critical" ? "Disk almost full" : "Low disk space",
+            Number.isFinite(free) ? `${(free / 1e9).toFixed(1)} GB` : undefined,
+            "Cleaning moves items to the Trash. Space is freed when you empty the Trash.",
+          );
+          const review = () => (window as unknown as { __oslabQuickClean?: () => void }).__oslabQuickClean;
+          let tries = 0;
+          const start = () => {
+            const quickClean = review();
+            // The page registers the hook once it has mounted; its review needs loaded data.
+            if (quickClean && document.querySelector("[data-cleanup-ready]")) quickClean();
+            else if (++tries < 40) window.setTimeout(start, 250);
+          };
+          if (!review()) open("dashboard");
+          start();
           return;
         }
         case "panic-stop": {
@@ -143,6 +166,7 @@ export function CommandBridgeBanner({ resolveHref }: { resolveHref: (id: string)
             {banner.detail}
           </p>
         ) : null}
+        {banner.advice ? <p className="mt-1 text-xs text-(--iux-muted-foreground)">{banner.advice}</p> : null}
       </div>
       <button
         type="button"

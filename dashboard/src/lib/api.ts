@@ -660,6 +660,7 @@ export interface CleanupMonitorVolumeConfig {
   volume: { freeBytes: number | null; totalBytes: number | null; usage: number | null; kind: string | null } | null;
 }
 export interface CleanupMonitorStatus {
+  showApp?: boolean;
   enabled: boolean; running: boolean; intervalSeconds: number; cooldownSeconds: number;
   /** CUX-07: repeat a standing warning after this long (0 = never) and notify outside the window. */
   reminderSeconds?: number; notify?: boolean;
@@ -674,7 +675,7 @@ export interface CleanupMonitorStatus {
   checkedAt: number;
 }
 export interface CleanupMonitorConfig {
-  enabled: boolean; intervalSeconds: number; cooldownSeconds: number; reminderSeconds?: number; notify?: boolean;
+  enabled: boolean; intervalSeconds: number; cooldownSeconds: number; reminderSeconds?: number; notify?: boolean; showApp?: boolean;
   volumes: { mountPoint: string; minFreeBytes: number; minFreePercent: number; criticalFreeBytes?: number | null; enabled: boolean }[];
 }
 /** CUX-08: the saved suggestion preferences and what a scan suggests under them. */
@@ -687,7 +688,7 @@ export interface CleanupSuggestion {
   mode: CleanupSuggestionPrefs["mode"];
   items: { id: string; name: string; bytes: number; risk: string; reason: string }[];
   totalBytes: number;
-  pressure: { underPressure: boolean; freeBytes: number | null; targetFreeBytes: number | null; shortfallBytes: number; covers: boolean; remainingBytes: number };
+  pressure: { underPressure: boolean; freeBytes: number | null; targetFreeBytes: number | null; shortfallBytes: number; covers: boolean; remainingBytes: number; reclaimableBytes?: number };
   skipped: { id: string; reason: string }[]; ignoredIds: string[]; configError: string | null;
 }
 /** CLNP-23: one registered Space Explorer root. */

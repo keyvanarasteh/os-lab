@@ -3663,5 +3663,9 @@
   "Select all": "Alle auswählen",
   "Select none": "Nichts auswählen",
   "Size unknown": "Größe unbekannt",
-  "removed. Items moved to Trash are not yet freed.": "entfernt. In den Papierkorb verschobene Objekte geben noch keinen Platz frei."
+  "removed. Items moved to Trash are not yet freed.": "entfernt. In den Papierkorb verschobene Objekte geben noch keinen Platz frei.",
+  "Disk almost full": "Speicherplatz fast voll",
+  "Low disk space": "Wenig Speicherplatz",
+  "Cleaning moves items to the Trash. Space is freed when you empty the Trash.": "Beim Bereinigen werden Objekte in den Papierkorb gelegt. Der Speicherplatz wird erst beim Leeren des Papierkorbs frei.",
+  "Bring the app forward when space is low": "App bei wenig Speicherplatz in den Vordergrund holen"
 }

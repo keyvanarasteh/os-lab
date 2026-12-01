@@ -3663,5 +3663,9 @@
   "Select all": "انتخاب همه",
   "Select none": "لغو انتخاب همه",
   "Size unknown": "اندازه نامشخص",
-  "removed. Items moved to Trash are not yet freed.": "حذف شد. موارد منتقل‌شده به سطل زباله هنوز فضا آزاد نکرده‌اند."
+  "removed. Items moved to Trash are not yet freed.": "حذف شد. موارد منتقل‌شده به سطل زباله هنوز فضا آزاد نکرده‌اند.",
+  "Disk almost full": "دیسک تقریباً پر است",
+  "Low disk space": "فضای دیسک کم است",
+  "Cleaning moves items to the Trash. Space is freed when you empty the Trash.": "پاک‌سازی موارد را به سطل زباله منتقل می‌کند. فضا پس از خالی کردن سطل زباله آزاد می‌شود.",
+  "Bring the app forward when space is low": "هنگام کم بودن فضا، برنامه را به جلو بیاور"
 }

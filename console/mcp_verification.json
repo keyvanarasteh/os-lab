@@ -1217,6 +1217,38 @@
         "proof": null
       }
     },
+    "cleanup_recommendations": {
+      "section": "cleanup",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup.py::test_recommendations_preview_then_confirmed_apply"
+      },
+      "widget": {
+        "status": "none",
+        "proof": null,
+        "resourceUri": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
+    "cleanup_recommendations_apply": {
+      "section": "cleanup",
+      "engineUsage": {
+        "status": "verified",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup.py::test_recommendations_preview_then_confirmed_apply"
+      },
+      "widget": {
+        "status": "none",
+        "proof": null,
+        "resourceUri": null
+      },
+      "app": {
+        "status": "none",
+        "proof": null
+      }
+    },
     "cleanup_widget_refresh": {
       "section": "cleanup",
       "engineUsage": {

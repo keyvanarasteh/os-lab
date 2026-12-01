@@ -3663,5 +3663,9 @@
   "Select all": "Tümünü seç",
   "Select none": "Hiçbirini seçme",
   "Size unknown": "Boyut bilinmiyor",
-  "removed. Items moved to Trash are not yet freed.": "kaldırıldı. Çöp'e taşınan öğelerin yeri henüz boşalmadı."
+  "removed. Items moved to Trash are not yet freed.": "kaldırıldı. Çöp'e taşınan öğelerin yeri henüz boşalmadı.",
+  "Disk almost full": "Disk neredeyse dolu",
+  "Low disk space": "Disk alanı az",
+  "Cleaning moves items to the Trash. Space is freed when you empty the Trash.": "Temizleme öğeleri Çöp Sepeti'ne taşır. Alan, Çöp Sepeti boşaltılınca açılır.",
+  "Bring the app forward when space is low": "Alan azaldığında uygulamayı öne getir"
 }

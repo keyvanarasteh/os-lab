@@ -3663,5 +3663,9 @@
   "Select all": "Tout sélectionner",
   "Select none": "Tout désélectionner",
   "Size unknown": "Taille inconnue",
-  "removed. Items moved to Trash are not yet freed.": "supprimés. Les éléments placés dans la corbeille ne libèrent pas encore d'espace."
+  "removed. Items moved to Trash are not yet freed.": "supprimés. Les éléments placés dans la corbeille ne libèrent pas encore d'espace.",
+  "Disk almost full": "Disque presque plein",
+  "Low disk space": "Espace disque faible",
+  "Cleaning moves items to the Trash. Space is freed when you empty the Trash.": "Le nettoyage place les éléments dans la corbeille. L’espace est libéré quand vous videz la corbeille.",
+  "Bring the app forward when space is low": "Mettre l’application au premier plan quand l’espace manque"
 }

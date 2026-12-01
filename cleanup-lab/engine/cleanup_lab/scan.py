@@ -53,6 +53,10 @@ _ENTRY_FIELDS = (
 )
 
 
+#: Bump when the walk measures something differently, so cached sizes are rebuilt (scancache).
+SCAN_SCHEMA = 1
+
+
 class ScanError(ValueError):
     """The scan request itself was wrong (unknown entry id, bad worker count)."""
 

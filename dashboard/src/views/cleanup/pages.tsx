@@ -543,7 +543,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
     void api.cleanupSuggest(jobId).then((suggestion) => {
       if (!suggestion.items.length) { setReviewNote("The scan found nothing to suggest. Adjust the suggestion settings or open Advanced scan."); return; }
       const need = suggestion.pressure.underPressure && !suggestion.pressure.covers
-        ? ` Safe items cover ${bytes(suggestion.totalBytes)} of the ${bytes(suggestion.pressure.shortfallBytes)} the disk needs; Space Explorer can find more.` : "";
+        ? ` Safe items cover ${bytes(suggestion.pressure.reclaimableBytes ?? suggestion.totalBytes)} of the ${bytes(suggestion.pressure.shortfallBytes)} the disk needs; Space Explorer can find more.` : "";
       setReviewNote(`Suggested ${bytes(suggestion.totalBytes)} from ${suggestion.items.length} items.${need}`);
       void start(() => api.cleanupPlan(suggestion.items.map((item) => item.id), "trash"));
     }).catch((error) => setActionError(errorText(error)));
@@ -698,6 +698,8 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
           </span>}
         </>} />
       {!PUBLIC && <MonitorBanner monitor={monitor} scanHref={link("scan/")} />}
+      {/* The desktop disk guard starts the review only once the page can run one. */}
+      {!PUBLIC && canWork && entries.length > 0 && !confirm && !bookmarkConfirm && <span hidden data-cleanup-ready />}
       {!PUBLIC && page === "" && <SimulatorSetupCard />}
       {!PUBLIC && page === "" && <EmulatorSetupCard />}
       {(page !== "" || PUBLIC) && <nav aria-label="Cleanup pages" className="flex flex-wrap gap-2">{tabs.map((tab) =>

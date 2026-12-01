@@ -428,6 +428,24 @@ _TRASH_RELATION_REASONS = {
 }
 
 
+def _contents(resolved):
+    """A ``contentsOnly`` folder's children, each as its own plan path.
+
+    The folder itself stays: macOS puts a ``deny delete`` rule on ``~/Library/Caches``
+    and ``~/Library/Logs``, so moving it always failed. A folder that cannot be listed
+    is passed through, and the plan reports why it cannot be read.
+    """
+    path = resolved["path"]
+    if path is None or os.path.islink(path) or not os.path.isdir(path):
+        return [resolved]
+    try:
+        with os.scandir(path) as listing:
+            children = sorted(item.path for item in listing if not item.is_symlink())
+    except OSError:
+        return [resolved]
+    return [dict(resolved, path=child, contents=True) for child in children]
+
+
 def build_plan(
     root,
     entry_ids,
@@ -505,7 +523,10 @@ def build_plan(
                 )
             )
             continue
-        for resolved in catalog_resolve(entry, target, env):
+        found = catalog_resolve(entry, target, env)
+        if entry.get("contentsOnly"):
+            found = [child for resolved in found for child in _contents(resolved)]
+        for resolved in found:
             if _cancelled(cancel):
                 break
             template, path, reason = resolved["template"], resolved["path"], resolved["reason"]
@@ -546,6 +567,8 @@ def build_plan(
                 item = _plan_item(entry, template, verdict.path, "ready", mode=mode,
                                   source=resolved["source"])
             item["protected"] = unlocked
+            if resolved.get("contents"):
+                item["contents"] = True
             if item["status"] == "ready" and item["path"] in seen_paths:
                 item = _plan_item(
                     entry, template, item["path"], "skipped", mode=mode,
@@ -773,6 +796,13 @@ def verify_plan(plan, *, cancel=None, clock=None, progress_callback=None):
         fresh = fingerprint_path(item["path"], cancel=cancel)
         if fresh is None:
             raise PlanError("The clean was cancelled before anything was removed.", "cancelled")
+        if fresh["kind"] == "missing" and item.get("contents") and item.get("liveContent"):
+            # One of hundreds of live cache folders went away on its own: it is skipped,
+            # and the rest of the confirmed plan still runs.
+            measures[path] = fresh
+            progress["itemsDone"] += 1
+            emit()
+            continue
         if fresh["kind"] == "missing":
             raise PlanError(
                 "The plan expired: {0} is gone since it was confirmed. Build a new plan.".format(path),
@@ -832,6 +862,41 @@ def _unique_destination(folder, name, lexists):
         if not lexists(candidate):
             return candidate
     raise CleanError("The Trash already holds too many items named {0}.".format(name))
+
+
+def volume_trash(path, trash_target, *, lstat=os.lstat, uid=None):
+    """macOS: the Trash of the volume that holds ``path``, or ``None`` for the home Trash.
+
+    An item on another volume was copied into ``~/.Trash``, which *consumed* the very
+    space on the system disk the user was trying to free. Finder keeps such items in
+    ``<volume>/.Trashes/<uid>``; moving there is a rename and costs no space.
+    """
+    try:
+        info = lstat(path)
+        if info.st_dev == lstat(os.path.dirname(trash_target)).st_dev:
+            return None
+        mount = os.path.dirname(os.path.abspath(path))
+        while True:
+            parent = os.path.dirname(mount)
+            if parent == mount or lstat(parent).st_dev != info.st_dev:
+                break
+            mount = parent
+    except OSError:
+        return None
+    uid = os.getuid() if uid is None else uid
+    return os.path.join(mount, ".Trashes", str(uid))
+
+
+def _prepare_volume_trash(folder, *, makedirs=os.makedirs):
+    """Create this user's folder in the volume's Trash, or refuse. Never falls back to a copy."""
+    try:
+        makedirs(folder, mode=0o700, exist_ok=True)
+        if os.path.islink(folder) or os.lstat(folder).st_uid != os.getuid():
+            raise CleanError("The Trash on that volume is not yours, so the item was left in place.")
+    except OSError as exc:
+        raise CleanError(
+            "That volume has no usable Trash ({0}); the item was left in place rather than "
+            "copied onto the system disk.".format(exc.strerror or exc)) from exc
 
 
 def _write_trashinfo(info_dir, name, original_path, when):
@@ -1160,6 +1225,10 @@ def execute_plan(
         if item["status"] != "ready":
             results.append(_result_item(item, "skipped", code=item["code"], reason=item["reason"]))
             counts["skipped"] += 1
+        elif (measures.get(item["path"]) or {}).get("kind") == "missing":
+            results.append(_result_item(item, "skipped", code="missing",
+                                        reason="The path no longer exists."))
+            counts["skipped"] += 1
         elif cancelled:
             results.append(
                 _result_item(
@@ -1177,9 +1246,12 @@ def execute_plan(
                 if measure is None:  # defensive: verify_plan measures every ready item
                     raise CleanError("The plan verification did not measure this item.")
                 if plan.mode == "trash":
+                    other = volume_trash(path, trash_target) if target == "macos" and trash_target else None
+                    if other is not None:
+                        _prepare_volume_trash(other, makedirs=makedirs)
                     destination = _run_trash(
                         path,
-                        trash_target=trash_target, platform=target, now=now,
+                        trash_target=other or trash_target, platform=target, now=now,
                         rename=rename, unlink=unlink, rmdir=rmdir, makedirs=makedirs,
                         lexists=lexists, sleep=sleep, copy_tree=copy_tree,
                     )

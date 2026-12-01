@@ -13,7 +13,7 @@ def fake_root(base, detectors=0):
     os.makedirs(os.path.join(root, "cleanup-lab", "catalog"), exist_ok=True)
     for index in range(detectors):
         with open(os.path.join(root, "cleanup-lab", "catalog", "detector-%d.json" % index), "w") as handle:
-            handle.write("{}")
+            handle.write('{"entries": [{}]}')
     with open(os.path.join(root, "cleanup-lab", "catalog", "schema.json"), "w") as handle:
         handle.write("{}")
     return root

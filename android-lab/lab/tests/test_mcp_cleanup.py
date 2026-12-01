@@ -29,7 +29,8 @@ def test_every_cleanup_tool_is_listed_with_a_schema():
                 "cleanup_preferences_save", "cleanup_monitor_config", "cleanup_monitor_evaluate", "cleanup_bookmark_add",
                 "cleanup_bookmark_update", "cleanup_bookmark_remove", "cleanup_reveal", "cleanup_permissions_open",
                 "cleanup_permissions_reveal_app", "cleanup_permissions_reset", "cleanup_widget_refresh",
-                "cleanup_app_overview", "cleanup_app_review", "cleanup_app_settings"}
+                "cleanup_app_overview", "cleanup_app_review", "cleanup_app_settings",
+                "cleanup_recommendations", "cleanup_recommendations_apply"}
     assert expected <= names
     assert "macos_stop" in names  # the macOS tools are still there
     assert "macos_request_access" in names
@@ -126,3 +127,82 @@ def test_cleanup_tools_do_not_run_inside_a_macos_task():
     result = mcp_server.run_task({"steps": [{"tool": "cleanup_clean", "args": {"planId": "x", "confirm": True}}]})
     assert result["failures"] == 1
     assert "not available inside macos_task" in result["transcript"][0]["error"]
+
+
+def test_cached_scan_answers_at_once_and_feeds_a_suggestion(tmp_path, monkeypatch):
+    target = catalog_cache_target(tmp_path, monkeypatch)
+    with open(os.path.join(target, "big.bin"), "wb") as handle:
+        handle.write(b"x" * (2 * 1024 * 1024))
+    failed, empty = rpc("cleanup_scan", {"cached": True})
+    assert not failed and empty["available"] is False
+    failed, refusal = rpc("cleanup_suggest", {})
+    assert failed and "cached scan" in refusal["error"]
+    failed, job = rpc("cleanup_scan", {"entryIds": ["system.user-caches"], "timeoutSeconds": 120})
+    assert not failed and job["state"] == "done"
+    failed, cached = rpc("cleanup_scan", {"cached": True})
+    assert not failed and cached["available"] and not cached["complete"]
+    assert cached["entries"][0]["id"] == "system.user-caches" and cached["entries"][0]["sizeBytes"] >= 2 * 1024 * 1024
+    assert "developers.npm" in cached["unmeasured"]
+    failed, suggestion = rpc("cleanup_suggest", {})
+    assert not failed and [item["id"] for item in suggestion["items"]] == ["system.user-caches"]
+    assert "developers.npm" in suggestion["cache"]["unmeasured"]
+
+
+def test_recommendations_preview_then_confirmed_apply(tmp_path, monkeypatch):
+    target = catalog_cache_target(tmp_path, monkeypatch)
+    with open(os.path.join(target, "big.bin"), "wb") as handle:
+        handle.write(b"x" * (2 * 1024 * 1024))
+    assert not rpc("cleanup_scan", {"entryIds": ["system.user-caches"], "timeoutSeconds": 120})[0]
+    failed, report = rpc("cleanup_recommendations")
+    assert not failed, report
+    assert report["monitor"]["config"]["enabled"] and report["monitor"]["config"]["showApp"]
+    assert rpc("cleanup_bookmarks")[1]["bookmarks"] == [], "a recommendation changes nothing"
+    failed, refusal = rpc("cleanup_recommendations_apply", {"sections": ["monitor"], "confirm": False})
+    assert failed and refusal["code"] == "CONFIRM_REQUIRED"
+    failed, applied = rpc("cleanup_recommendations_apply",
+                          {"sections": ["monitor", "preferences", "bookmarks"], "confirm": True})
+    assert not failed, applied
+    assert rpc("cleanup_monitor")[1]["enabled"] is True
+    failed, bad = rpc("cleanup_recommendations_apply", {"sections": ["everything"], "confirm": True})
+    assert failed
+
+
+def test_large_job_answers_are_summarised():
+    import mcp_compact
+
+    ids = ["developers.%d" % index for index in range(100)]
+    scan = mcp_compact.job({"kind": "scan", "state": "done", "request": {"entryIds": ids},
+                            "result": {"entries": [{"id": item, "sizeBytes": 1} for item in ids], "totals": {}}})
+    assert scan["request"] == {"entryCount": 100} and len(scan["result"]["largest"]) == mcp_compact.TOP
+    items = [{"status": "installed" if index % 2 else "orphan", "sizeBytes": index} for index in range(500)]
+    left = mcp_compact.job({"kind": "macos-leftovers", "state": "done", "result": {"items": items}})["result"]
+    assert len(left["items"]) == mcp_compact.MAX_LEFTOVERS and left["omittedItems"] == 500 - mcp_compact.MAX_LEFTOVERS
+    assert left["statusCounts"] == {"installed": 250, "orphan": 250}
+    node = {"children": [{"sizeBytes": 1, "children": [{"sizeBytes": 1, "children": [{"sizeBytes": 1, "children": [{}]}]}]}]}
+    tree = mcp_compact.job({"kind": "explorer", "state": "done", "result": {"tree": node}})["result"]["tree"]
+    assert tree["children"][0]["children"][0]["omittedChildren"] == 1
+
+
+def test_a_waiting_cleanup_call_does_not_block_the_server(monkeypatch):
+    import io
+    import threading
+
+    release = threading.Event()
+    real = mcp_server.handle
+
+    def slow(message):
+        if (message.get("params") or {}).get("name") == "cleanup_scan":
+            assert release.wait(30), "the next request never got through"
+            return {"jsonrpc": "2.0", "id": message["id"], "result": {}}
+        reply = real(message)
+        release.set()
+        return reply
+
+    lines = [{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "cleanup_scan"}},
+             {"jsonrpc": "2.0", "id": 2, "method": "ping"}]
+    out = io.StringIO()
+    monkeypatch.setattr(mcp_server, "handle", slow)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("".join(json.dumps(line) + "\n" for line in lines)))
+    monkeypatch.setattr(sys, "stdout", out)
+    mcp_server.main()
+    assert [json.loads(line)["id"] for line in out.getvalue().splitlines()] == [2, 1]

@@ -3663,5 +3663,9 @@
   "Select all": "تحديد الكل",
   "Select none": "إلغاء تحديد الكل",
   "Size unknown": "الحجم غير معروف",
-  "removed. Items moved to Trash are not yet freed.": "تمت إزالتها. العناصر المنقولة إلى سلة المهملات لم تحرر مساحة بعد."
+  "removed. Items moved to Trash are not yet freed.": "تمت إزالتها. العناصر المنقولة إلى سلة المهملات لم تحرر مساحة بعد.",
+  "Disk almost full": "القرص ممتلئ تقريبًا",
+  "Low disk space": "مساحة القرص منخفضة",
+  "Cleaning moves items to the Trash. Space is freed when you empty the Trash.": "ينقل التنظيف العناصر إلى سلة المهملات. تتحرر المساحة عند إفراغ سلة المهملات.",
+  "Bring the app forward when space is low": "إظهار التطبيق في المقدمة عند انخفاض المساحة"
 }

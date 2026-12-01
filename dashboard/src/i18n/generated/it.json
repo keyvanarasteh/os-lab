@@ -3663,5 +3663,9 @@
   "Select all": "Seleziona tutto",
   "Select none": "Deseleziona tutto",
   "Size unknown": "Dimensione sconosciuta",
-  "removed. Items moved to Trash are not yet freed.": "rimossi. Gli elementi spostati nel Cestino non liberano ancora spazio."
+  "removed. Items moved to Trash are not yet freed.": "rimossi. Gli elementi spostati nel Cestino non liberano ancora spazio.",
+  "Disk almost full": "Disco quasi pieno",
+  "Low disk space": "Spazio su disco insufficiente",
+  "Cleaning moves items to the Trash. Space is freed when you empty the Trash.": "La pulizia sposta gli elementi nel Cestino. Lo spazio si libera quando svuoti il Cestino.",
+  "Bring the app forward when space is low": "Porta l’app in primo piano quando lo spazio è poco"
 }

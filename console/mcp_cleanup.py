@@ -22,6 +22,7 @@ import time
 
 import cleanup_api
 import mcp_cleanup_aux
+import mcp_compact
 import mcp_ui
 import oslab
 
@@ -85,11 +86,18 @@ TOOLS = [
                 "Poll one console job by id (scan, plan, clean). Read-only.",
                 _obj({"jobId": {"type": "string"}}, ["jobId"]), read_only=True, idempotent=True, resource_uri=W["job"]),
     mcp_ui.tool("cleanup_scan",
-                "Measure catalog entries read-only (all of them when entryIds is omitted). Returns totals and the largest entries. Removes nothing.",
-                _obj({"entryIds": IDS, **WAIT}), read_only=True),
+                "Measure catalog entries read-only (all of them when entryIds is omitted). Returns totals and the largest entries. cached: true answers at once from the last scan, marking stale entries and listing unmeasured ones; scan again before relying on it. Removes nothing.",
+                _obj({"entryIds": IDS, "cached": {"type": "boolean", "description": "Read the saved measurement instead of walking the disk"}, **WAIT}), read_only=True),
     mcp_ui.tool("cleanup_suggest",
-                "What to clean from a finished scan job, under disk pressure, quick-clean bookmarks and saved preferences. Read-only.",
-                _obj({"jobId": {"type": "string"}}, ["jobId"]), read_only=True, idempotent=True, resource_uri=W["suggest"]),
+                "What to clean from a finished scan job (or, without jobId, the cached scan), under disk pressure, quick-clean bookmarks and saved preferences. Read-only.",
+                _obj({"jobId": {"type": "string"}}), read_only=True, idempotent=True, resource_uri=W["suggest"]),
+    mcp_ui.tool("cleanup_recommendations",
+                "Monitor, suggestion and quick-clean bookmark settings that fit this computer, from the last scan, with coverage of what was not measured. Read-only.",
+                _obj(), read_only=True, idempotent=True),
+    mcp_ui.tool("cleanup_recommendations_apply",
+                "Apply sections of cleanup_recommendations (monitor, preferences, bookmarks). Only adds bookmarks; replaces the monitor config and preferences. Requires confirm: true.",
+                _obj({"sections": {"type": "array", "items": {"enum": ["monitor", "preferences", "bookmarks"]}, "minItems": 1},
+                      "confirm": {"type": "boolean"}}, ["sections", "confirm"]), destructive=True),
     mcp_ui.tool("cleanup_review",
                 "One click: scan, suggest and build the Trash plan. Never cleans; show the plan, then call cleanup_clean.",
                 _obj({"entryIds": {**IDS, "description": "Optional override of the suggested set; catalog ids, Trash only"}, **WAIT}),
@@ -118,7 +126,7 @@ TOOLS = [
                     "additionalProperties": False}}, ["suggestion"]),
                 idempotent=True, resource_uri=W["preferences"]),
     mcp_ui.tool("cleanup_monitor_config",
-                "Replace the monitor config (enabled, intervalSeconds, cooldownSeconds, reminderSeconds, notify, volumes…). Validated by the engine.",
+                "Replace the monitor config (enabled, intervalSeconds, cooldownSeconds, reminderSeconds, notify, showApp, volumes…). Validated by the engine.",
                 _obj({"config": {"type": "object"}}, ["config"]), idempotent=True, resource_uri=W["monitor"]),
     mcp_ui.tool("cleanup_monitor_evaluate",
                 "Run one monitor check now and return its state.",
@@ -186,15 +194,7 @@ def _wait(api, job, args):
 
 
 def _scan_summary(job):
-    data = _plain(job)
-    result = data.get("result")
-    if data["state"] == "done" and isinstance(result, dict):
-        entries = sorted(result.get("entries", []), key=lambda item: -(item.get("sizeBytes") or 0))
-        data["result"] = {"cancelled": result.get("cancelled"), "totals": result.get("totals"),
-                          "largest": [{"id": item["id"], "name": item["name"], "sizeBytes": item.get("sizeBytes"),
-                                       "unreadable": len(item.get("unreadable", []))}
-                                      for item in entries[:TOP_ENTRIES]]}
-    return data
+    return mcp_compact.job(job)
 
 
 def _check(args, allowed):
@@ -224,7 +224,7 @@ def _review(api, args):
     if not ids:
         return {"stage": "suggest", "scan": _scan_summary(scan), "suggestion": suggestion, "plan": None, "note": "Nothing to suggest."}
     plan = _wait(api, api.post("/api/cleanup/plan", {"entryIds": ids, "mode": "trash"}), args)
-    return {"stage": "plan", "scan": _scan_summary(scan), "suggestion": suggestion, "plan": _plain(plan),
+    return {"stage": "plan", "scan": _scan_summary(scan), "suggestion": suggestion, "plan": mcp_compact.job(plan),
             "next": "Show the plan to the user; after approval call cleanup_clean with its planId and confirm: true."}
 
 
@@ -240,29 +240,45 @@ def _dispatch(api, name, args):
         return {"platform": report["platform"], "entries": [{key: entry.get(key) for key in keep} for entry in report["entries"]]}
     if name == "cleanup_job":
         _check(args, ["jobId"])
-        return api.get("/api/cleanup/jobs/{0}".format(args.get("jobId")), {})
+        return mcp_compact.job(api.get("/api/cleanup/jobs/{0}".format(args.get("jobId")), {}))
     if name == "cleanup_job_cancel":
         _check(args, ["jobId"])
         return api.post("/api/cleanup/jobs/{0}/cancel".format(args.get("jobId")), {})
     if name == "cleanup_scan":
-        _check(args, ["entryIds", "timeoutSeconds"])
+        _check(args, ["entryIds", "timeoutSeconds", "cached"])
+        if args.get("cached") is True:
+            report = api.get("/api/cleanup/scan/cache", {})
+            if args.get("entryIds"):
+                wanted = set(args["entryIds"])
+                report = dict(report, entries=[item for item in report["entries"] if item["id"] in wanted],
+                              unmeasured=[item for item in report["unmeasured"] if item in wanted])
+            return mcp_compact.cache(report)
         body = {"entryIds": args["entryIds"]} if args.get("entryIds") else {
             "entryIds": [e["id"] for e in api.get("/api/cleanup/catalog", {})["entries"]]}
         return _scan_summary(_wait(api, api.post("/api/cleanup/scan", body), args))
     if name == "cleanup_suggest":
         _check(args, ["jobId"])
-        return api.post("/api/cleanup/suggest", {"jobId": args.get("jobId")})
+        return api.post("/api/cleanup/suggest", {"jobId": args["jobId"]} if args.get("jobId") else {})
+    if name == "cleanup_recommendations":
+        _check(args, [])
+        return api.get("/api/cleanup/recommendations", {})
+    if name == "cleanup_recommendations_apply":
+        _check(args, ["sections", "confirm"])
+        if args.get("confirm") is not True:
+            raise oslab.PlanError("cleanup_recommendations_apply needs confirm: true after the user approved the recommendation",
+                                  code="CONFIRM_REQUIRED")
+        return api.post("/api/cleanup/recommendations/apply", {"sections": args.get("sections"), "confirm": True})
     if name in ("cleanup_review", "cleanup_app_review"):
         _check(args, ["entryIds", "timeoutSeconds"])
         return _review(api, args)
     if name == "cleanup_quick_clean_plan":
         _check(args, ["timeoutSeconds"])
         response = api.post("/api/cleanup/bookmarks/quick-clean", {})
-        return {"plan": _plain(_wait(api, response["job"], args)), "refusals": response["refusals"]}
+        return {"plan": mcp_compact.job(_wait(api, response["job"], args)), "refusals": response["refusals"]}
     if name == "cleanup_plan":
         _check(args, ["entryIds", "timeoutSeconds"])
         plan = _wait(api, api.post("/api/cleanup/plan", {"entryIds": args["entryIds"], "mode": "trash"}), args)
-        return {"stage": "plan", "plan": _plain(plan),
+        return {"stage": "plan", "plan": mcp_compact.job(plan),
                 "next": "Show the plan to the user; after approval call cleanup_clean with its planId and confirm: true."}
     if name == "cleanup_clean":
         _check(args, ["planId", "confirm", "timeoutSeconds"])

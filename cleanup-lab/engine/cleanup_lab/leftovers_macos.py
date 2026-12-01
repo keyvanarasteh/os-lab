@@ -113,6 +113,8 @@ def classify(name, mode, installed):
     if not installed:
         return "unknown", 0.0, "installed-inventory-empty"
     key = name.casefold()
+    if key.startswith(("com.apple.", "group.com.apple.", "systemgroup.com.apple.")):
+        return "system", 1.0, "apple-bundle-id"
     if mode == "team":
         match = TEAM.match(name)
         if match:
@@ -125,6 +127,9 @@ def classify(name, mode, installed):
     normalized = _normal_name(name)
     if normalized:
         present = any(normalized in app["names"] for app in installed)
+        if not present and any(normalized in app["bundleId"].split(".") for app in installed):
+            # "Google" holds Chrome's data: a vendor folder of an installed app.
+            return "unknown", 0.25, "vendor-folder"
         return ("installed" if present else "orphan", 0.55, "inferred-name")
     return "unknown", 0.0, "no-identity"
 

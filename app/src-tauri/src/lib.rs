@@ -13,6 +13,7 @@
 mod console;
 mod container_runtime;
 mod deeplink;
+mod diskguard;
 mod python_runtime;
 mod runtime;
 mod widget;
@@ -499,6 +500,29 @@ fn build_window(app: &AppHandle, settings: Option<&str>) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Watch the console's disk alert and bring the clean-up view forward (see `diskguard`).
+fn start_disk_guard(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut guard = diskguard::Guard::default();
+        loop {
+            std::thread::sleep(diskguard::POLL);
+            let port = app
+                .state::<Console>()
+                .running_url()
+                .and_then(|u| url::Url::parse(&u).ok()?.port());
+            let Some(port) = port else { continue };
+            let Ok(body) = console::get_body(port, diskguard::ENDPOINT) else { continue };
+            let Ok(reading) = diskguard::parse(&body) else { continue };
+            if !guard.observe(reading.as_ref(), std::time::Instant::now()) {
+                continue;
+            }
+            let Some(alert) = reading else { continue };
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || bridge::disk_alert(&handle, &alert));
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     container_runtime::augment_path();
@@ -568,6 +592,7 @@ pub fn run() {
             let menu = MenuBuilder::new(app).item(&file_menu).build()?;
             app.set_menu(menu)?;
             build_window(app.handle(), None)?;
+            start_disk_guard(app.handle().clone());
             // CLW-04: reload the macOS widgets whenever the console publishes
             // a new snapshot; CLW-03: oslab:// deep links route in place.
             widget::start_reload_watcher();
@@ -680,6 +705,38 @@ mod bridge {
         }
         fn refused(url: &str) -> Self {
             Directive { command: "refused".into(), url: Some(url.to_string()), ..Default::default() }
+        }
+    }
+
+    /// A watched disk is low: show the window, ask for attention and open the
+    /// Cleanup dashboard, which starts its quick-clean review. Nothing is cleaned.
+    pub fn disk_alert(app: &AppHandle, alert: &diskguard::Alert) {
+        let Some(w) = app.get_webview_window("main") else { return };
+        let on_dashboard = w.url().map(|u| u.scheme() == "http" || u.scheme() == "https").unwrap_or(false);
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let urgency = match alert.level {
+            diskguard::Level::Critical => tauri::UserAttentionType::Critical,
+            diskguard::Level::Warning => tauri::UserAttentionType::Informational,
+        };
+        let _ = w.request_user_attention(Some(urgency));
+        // The launcher and settings screens have no dashboard to open.
+        if !on_dashboard {
+            return;
+        }
+        let directive = Directive {
+            command: "disk-alert".into(),
+            ok: Some(alert.level != diskguard::Level::Critical),
+            detail: Some(alert.free_bytes.to_string()),
+            route: Some(alert.level.name().into()),
+            ..Default::default()
+        };
+        if on_cleanup_dashboard(app) {
+            deliver(app, directive);
+        } else {
+            enqueue(directive);
+            navigate(app, "dashboard");
         }
     }
 
