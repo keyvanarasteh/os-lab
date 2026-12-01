@@ -3685,5 +3685,19 @@
   "Check interval": "Denetim aralığı",
   "Quick clean items": "Hızlı temizleme öğeleri",
   "Apply recommended settings": "Önerilen ayarları uygula",
-  "Recommended settings applied.": "Önerilen ayarlar uygulandı."
+  "Recommended settings applied.": "Önerilen ayarlar uygulandı.",
+  "Agent plugins": "Aracı eklentileri",
+  "Server and lab skills for each agent app. Every change is previewed first.": "Her aracı uygulaması için sunucu ve laboratuvar becerileri. Her değişiklik önce önizlenir.",
+  "Check all": "Tümünü denetle",
+  "Copy terminal setup": "Terminal kurulumunu kopyala",
+  "Connect a client": "Bir istemci bağla",
+  "Copy a config, or open its guide.": "Bir yapılandırmayı kopyalayın veya kılavuzunu açın.",
+  "Standard library only. Start it from the repo.": "Yalnızca standart kitaplık. Depodan başlatın.",
+  "tools, plus prompts and Cleanup Lab UI resources.": "araç; ayrıca istemler ve Cleanup Lab arayüz kaynakları.",
+  "Console offline": "Konsol çevrimdışı",
+  "Install from this page, or run the command in a terminal.": "Bu sayfadan kurun veya komutu terminalde çalıştırın.",
+  "MCP only, without the plugin": "Yalnızca MCP, eklentisiz",
+  "Claude updates": "Claude güncellemeleri",
+  "Codex installs run in a terminal.": "Codex kurulumları terminalde çalışır.",
+  "tools": "araç"
 }

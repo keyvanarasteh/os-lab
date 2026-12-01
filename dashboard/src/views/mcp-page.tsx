@@ -2,10 +2,12 @@
  * Help → MCP servers: attach snippets for major hosts, tool groups with safety
  * and verification slots (engine / widgets / apps), plus planned lab gaps.
  */
+import { useEffect, useState } from "react";
 import { PlugsIcon } from "@phosphor-icons/react";
 import { AppShell } from "../shell/app-shell";
 import { TopBar } from "../shell/top-bar";
 import { Badge, CopyButton, PageHead, Section, Status } from "../components/ui";
+import { Action, HelpButton, Snippet } from "./mcp-ui";
 import { hostStore } from "../lib/api";
 import { McpPluginCards } from "./mcp-plugin-cards";
 import { McpCodexPluginCards } from "./mcp-codex-plugin-cards";
@@ -21,9 +23,12 @@ import {
   antigravitySnippet,
   claudeCodeSnippet,
   claudeDesktopSnippet,
+  claudePluginSnippet,
   codexSnippet,
   cursorSnippet,
   genericSnippet,
+  codexPluginSnippet,
+  hostPluginSnippet,
   openCodeSnippet,
   serverName,
   zcodeSnippet,
@@ -57,25 +62,38 @@ const VERIFY_TONE: Record<VerifyStatus, "success" | "warning" | "danger" | undef
   "n/a": undefined
 };
 
-function Snippet({ label, text }: { label: string; text: string }) {
+/** One verification slot as a badge; the proof is in the tooltip and the group's dialog. */
+function VerifyBadges({ label, slot }: { label: string; slot: VerifySlot }) {
   return (
-    <div className="rounded-md border border-(--iux-border) p-3">
-      <div className="mb-2 flex items-center gap-2">
-        <h3 className="text-sm font-medium">{label}</h3>
-        <span className="ms-auto"><CopyButton text={text} label="Copy snippet" /></span>
-      </div>
-      <pre translate="no" className="iux-scroll max-h-48 overflow-auto text-xs leading-relaxed">{text}</pre>
-    </div>
+    <span className="inline-flex items-center gap-1 text-xs" title={slot.proof ?? undefined}>
+      <span className="text-(--iux-muted-foreground)">{label}</span>
+      <Badge tone={VERIFY_TONE[slot.status]}>{slot.status}</Badge>
+    </span>
   );
 }
 
-function VerifyBadges({ label, slot }: { label: string; slot: VerifySlot }) {
+/** A collapsed card that opens itself when the address points at it. */
+function Fold({ id, title, meta, help, children }: { id: string; title: string; meta?: React.ReactNode; help?: React.ReactNode; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const follow = () => { if (window.location.hash === `#${id}`) setOpen(true); };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [id]);
   return (
-    <span className="inline-flex flex-wrap items-center gap-1 text-xs">
-      <span className="text-(--iux-muted-foreground)">{label}</span>
-      <Badge tone={VERIFY_TONE[slot.status]}>{slot.status}</Badge>
-      {slot.proof ? <span className="text-(--iux-muted-foreground)" translate="no">{slot.proof}</span> : <span className="text-(--iux-muted-foreground)">proof: —</span>}
-    </span>
+    <section id={id} className="rounded-lg border border-(--iux-border) bg-(--iux-card)">
+      <div className="flex items-center gap-2 pe-2">
+        <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}
+          className="iux-touch-target flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-start">
+          <span aria-hidden className={`text-(--iux-muted-foreground) transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+          <h2 className="text-sm font-medium">{title}</h2>
+          {meta}
+        </button>
+        {help}
+      </div>
+      {open ? <div className="border-t border-(--iux-border)">{children}</div> : null}
+    </section>
   );
 }
 
@@ -85,6 +103,19 @@ export default function McpPage() {
   const python = data?.host?.pythonExecutable;
   const os = data?.host?.os;
   const toolCount = MCP_GROUPS.reduce((n, g) => n + g.tools.length, 0);
+  const [checkSignal, setCheckSignal] = useState(0);
+  const clients = [
+    { label: "Claude Code", text: claudeCodeSnippet(root, os, python) },
+    { label: "Claude Desktop", text: claudeDesktopSnippet(root, os, python) },
+    { label: "Codex", text: codexSnippet(root, python) },
+    { label: "Cursor", text: cursorSnippet(root, python) },
+    { label: "OpenCode", text: openCodeSnippet(root, python) },
+    { label: "Zcode", text: zcodeSnippet(root, python) },
+    { label: "Antigravity", text: antigravitySnippet(root, python) },
+    { label: "Generic stdio", text: genericSnippet() }
+  ];
+  const terminalSetup = [claudePluginSnippet(root, python), codexPluginSnippet(root, python),
+    ...(["cursor", "zcode", "grok"] as const).map((host) => hostPluginSnippet(host, root, python))].join("\n");
 
   return (
     <AppShell activeId="mcp">
@@ -96,77 +127,78 @@ export default function McpPage() {
           description="One stdio server on this computer. The model decides; the console guards every step."
         />
 
-        <Section id="mcp-about" title="What this server is" description="Standard library only. Start it from the repo; Claude, Codex, Cursor, OpenCode, Zcode, Antigravity or any stdio client can attach.">
-          <p className="text-sm leading-relaxed">
-            <code translate="no">{serverName(os)}</code>
-            {" "}(<code translate="no">{MCP_SERVER_FILE}</code>)
-          </p>
-          <p className="mt-2 text-sm leading-relaxed">
-            It exposes {toolCount} tools in four groups, plus prompts and Cleanup Lab UI resources.
-            Cleanup and Web Sec tools are refused inside macos_task.
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-(--iux-muted-foreground)">
-            Coverage plan: <code translate="no">{MCP_PLAN}</code> · verification registry: <code translate="no">{MCP_VERIFICATION}</code> ·
-            skills: <code translate="no">{MCP_SKILLS}</code> · plugins: <code translate="no">{MCP_PLUGINS}</code>
-          </p>
-        </Section>
-
-        <Section id="mcp-setup" title="Set up a client" description="Snippets use this computer's repo path when the console is connected. Plugin scaffolds live under plugins/mcp/.">
-          {error && <Status value={{ ok: false, text: error }} />}
-          {!root && !error && <p className="mb-3 text-sm text-(--iux-muted-foreground)">Connect the local console to fill this computer's repo path. Until then the snippets use {"<repo>"}.</p>}
-          {root && <p className="mb-3 text-sm text-(--iux-muted-foreground)">Repo path: <code translate="no">{root}</code></p>}
-          <div className="grid gap-3">
-            <Snippet label="Claude Code" text={claudeCodeSnippet(root, os, python)} />
-            <Snippet label="Claude Desktop" text={claudeDesktopSnippet(root, os, python)} />
-            <Snippet label="Codex" text={codexSnippet(root, python)} />
-            <Snippet label="Cursor" text={cursorSnippet(root, python)} />
-            <Snippet label="OpenCode" text={openCodeSnippet(root, python)} />
-            <Snippet label="Zcode" text={zcodeSnippet(root, python)} />
-            <Snippet label="Antigravity" text={antigravitySnippet(root, python)} />
-            <Snippet label="Generic stdio" text={genericSnippet()} />
+        <Section id="mcp-plugins" title="Agent plugins" description="Server and lab skills for each agent app. Every change is previewed first."
+          action={<div className="flex flex-wrap items-center gap-1.5">
+            <Action label="Check all" onClick={() => setCheckSignal((value) => value + 1)} />
+            <CopyButton text={terminalSetup} label="Copy terminal setup" />
+          </div>}>
+          <div className="divide-y divide-(--iux-border) rounded-md border border-(--iux-border)">
+            <McpPluginCards root={root} python={python} os={os} checkSignal={checkSignal} />
+            <McpCodexPluginCards root={root} python={python} checkSignal={checkSignal} />
+            <McpHostPluginCards root={root} python={python} checkSignal={checkSignal} />
           </div>
         </Section>
 
-        <McpPluginCards root={root} python={python} />
-        <McpCodexPluginCards root={root} python={python} />
-        <McpHostPluginCards root={root} python={python} />
+        <Section id="mcp-setup" title="Connect a client" description="Copy a config, or open its guide."
+          action={<HelpButton name="What this server is" description="Standard library only. Start it from the repo.">
+            <p className="text-sm leading-relaxed"><code translate="no">{serverName(os)}</code> (<code translate="no">{MCP_SERVER_FILE}</code>)</p>
+            <p className="text-sm leading-relaxed"><span data-no-translate className="tabular-nums">{toolCount}</span> <span>tools, plus prompts and Cleanup Lab UI resources.</span></p>
+            {root ? <p className="text-sm text-(--iux-muted-foreground)">Repo path: <code translate="no">{root}</code></p>
+              : <p className="text-sm text-(--iux-muted-foreground)">Connect the local console to fill this computer's repo path. Until then the snippets use {"<repo>"}.</p>}
+            <p className="text-sm text-(--iux-muted-foreground)">
+              Coverage plan: <code translate="no">{MCP_PLAN}</code> · verification registry: <code translate="no">{MCP_VERIFICATION}</code> ·
+              skills: <code translate="no">{MCP_SKILLS}</code> · plugins: <code translate="no">{MCP_PLUGINS}</code>
+            </p>
+          </HelpButton>}>
+          {error && <Status value={{ ok: false, text: error }} />}
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {clients.map((client) => (
+              <li key={client.label} data-client={client.label} className="flex items-center gap-1 rounded-md border border-(--iux-border) py-1 ps-3 pe-1">
+                <span className="min-w-0 flex-1 truncate text-sm">{client.label}</span>
+                <CopyButton text={client.text} label={`Copy ${client.label}`} />
+                <HelpButton name={client.label}><Snippet label={client.label} text={client.text} /></HelpButton>
+              </li>
+            ))}
+          </ul>
+        </Section>
 
         {MCP_GROUPS.map((group) => (
-          <Section
+          <Fold
             key={group.id}
             id={`mcp-${group.id}`}
             title={group.title}
-            description={`${group.platform} · ${group.tools.length} tools · ${group.docs}`}
-          >
-            <div className="mb-3 flex flex-wrap gap-3 text-sm">
+            meta={<>
+              <span data-no-translate className="text-xs text-(--iux-muted-foreground)">{group.tools.length} tools</span>
               <VerifyBadges label="engine" slot={group.engineUsage} />
               <VerifyBadges label="widgets" slot={group.widgets} />
               <VerifyBadges label="apps" slot={group.apps} />
-            </div>
-            <ul className="mb-3 list-disc ps-5 text-sm leading-relaxed text-(--iux-muted-foreground)">
-              {group.rules.map((rule) => <li key={rule}>{rule}</li>)}
-            </ul>
-            <ul className="divide-y divide-(--iux-border) rounded-md border border-(--iux-border)">
+            </>}
+            help={<HelpButton name={group.title} description={`${group.platform} · ${group.docs}`}>
+              <ul className="list-disc ps-5 text-sm leading-relaxed">
+                {group.rules.map((rule) => <li key={rule}>{rule}</li>)}
+              </ul>
+              <ul className="space-y-1 text-xs text-(--iux-muted-foreground)">
+                {([["engine", group.engineUsage], ["widgets", group.widgets], ["apps", group.apps]] as const).map(([kind, slot]) =>
+                  <li key={kind}>{kind}: <span translate="no">{slot.proof ?? "—"}</span></li>)}
+              </ul>
+            </HelpButton>}
+          >
+            <ul className="divide-y divide-(--iux-border)">
               {group.tools.map((tool) => (
-                <li key={tool.name} className="flex flex-col gap-1 px-3 py-2 text-sm">
-                  <div className="flex flex-wrap items-start gap-2">
-                    <code translate="no" className="font-medium">{tool.name}</code>
-                    <Badge tone={SAFETY_TONE[tool.safety]}>{SAFETY_LABEL[tool.safety]}</Badge>
-                    <span className="min-w-0 flex-1 text-(--iux-muted-foreground)">{tool.summary}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-3 ps-0.5">
-                    <VerifyBadges label="engine" slot={tool.engineUsage ?? { status: "none", proof: null }} />
-                    <VerifyBadges label="widget" slot={tool.widget ?? { status: "none", proof: null }} />
-                    <VerifyBadges label="app" slot={tool.app ?? { status: "none", proof: null }} />
-                  </div>
+                <li key={tool.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-sm">
+                  <code translate="no" className="font-medium">{tool.name}</code>
+                  <Badge tone={SAFETY_TONE[tool.safety]}>{SAFETY_LABEL[tool.safety]}</Badge>
+                  <span className="min-w-0 flex-1 basis-48 text-xs text-(--iux-muted-foreground)">{tool.summary}</span>
+                  {([["engine", tool.engineUsage], ["widget", tool.widget], ["app", tool.app]] as const).map(([kind, slot]) =>
+                    slot && slot.status !== "none" ? <VerifyBadges key={kind} label={kind} slot={slot} /> : null)}
                 </li>
               ))}
             </ul>
-          </Section>
+          </Fold>
         ))}
 
-        <Section id="mcp-planned" title="Planned lab coverage" description="Labs that exist in os-lab but still lack MCP tools. Tracked in docs/PLAN-mcp-coverage.md.">
-          <ul className="divide-y divide-(--iux-border) rounded-md border border-(--iux-border)">
+        <Fold id="mcp-planned" title="Planned lab coverage">
+          <ul className="divide-y divide-(--iux-border)">
             {MCP_PLANNED_SECTIONS.map((section) => (
               <li key={section.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
@@ -182,7 +214,7 @@ export default function McpPage() {
               </li>
             ))}
           </ul>
-        </Section>
+        </Fold>
 
         <Section id="mcp-troubleshoot" title="Troubleshooting" description="Permissions, armed mode and the Web Sec scope file.">
           <ul className="list-disc ps-5 text-sm leading-relaxed">

@@ -17,29 +17,35 @@ test("MCP guides page shows the four tool groups and fills the repo path", async
   await page.goto("/mcp/");
   await expect(page.getByRole("main").getByRole("heading", { name: "MCP servers", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "MCP servers", exact: true })).toHaveAttribute("aria-current", "page");
+  // Configs live behind each client's question-mark button, not on the page.
   const setup = page.locator("#mcp-setup");
-  await expect(setup.getByText("claude mcp add os-lab-macos -- python3 /Volumes/Projects/iQ/os-lab/console/mcp_server.py")).toBeVisible();
-  await expect(page.locator("#mcp-macos")).toBeVisible();
-  await expect(page.locator("#mcp-cleanup")).toBeVisible();
-  await expect(page.locator("#mcp-websec")).toBeVisible();
-  await expect(page.locator("#mcp-winapps")).toBeVisible();
-  await expect(page.locator("#mcp-planned")).toBeVisible();
-  await expect(page.locator("#mcp-claude-plugin").getByText("python3 /Volumes/Projects/iQ/os-lab/scripts/claude-plugin.py install")).toBeVisible();
-  await expect(page.locator("#mcp-codex-cards").getByText("python3 /Volumes/Projects/iQ/os-lab/scripts/codex-plugin.py install")).toBeVisible();
-  await expect(page.locator("#mcp-cursor-cards").getByText("python3 /Volumes/Projects/iQ/os-lab/scripts/cursor-plugin.py install")).toBeVisible();
-  await expect(page.locator("#mcp-zcode-cards").getByText("python3 /Volumes/Projects/iQ/os-lab/scripts/zcode-plugin.py install")).toBeVisible();
-  await expect(page.locator("#mcp-grok-cards").getByText("python3 /Volumes/Projects/iQ/os-lab/scripts/grok-plugin.py install")).toBeVisible();
-  await expect(page.locator("#mcp-plugin").getByText("plugin_apply", { exact: true })).toBeVisible();
-  await expect(page.locator("#mcp-codex-plugin").getByText("codex_plugin_apply", { exact: true })).toBeVisible();
-  await expect(page.locator("#mcp-cursor-plugin").getByText("cursor_plugin_apply", { exact: true })).toBeVisible();
-  await expect(page.getByText("macos_stop", { exact: true })).toBeVisible();
-  await expect(page.getByText("macos_request_access", { exact: true })).toBeVisible();
-  await expect(page.getByText("cleanup_clean", { exact: true })).toBeVisible();
-  await expect(page.getByText("cleanup_app_overview", { exact: true })).toBeVisible();
-  await expect(page.getByText("websec_scan", { exact: true })).toBeVisible();
-  await expect(page.getByText("winapps_apps", { exact: true })).toBeVisible();
+  const claude = "claude mcp add os-lab-macos -- python3 /Volumes/Projects/iQ/os-lab/console/mcp_server.py";
   await expect(setup.getByText("Codex", { exact: true })).toBeVisible();
-  await expect(page.getByText("proof: —").first()).toBeVisible();
+  await expect(page.getByText(claude)).toHaveCount(0);
+  await setup.getByRole("button", { name: "Help: Claude Code" }).click();
+  await expect(page.getByRole("dialog").getByText(claude)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  await page.locator("#mcp-card-code").getByRole("button", { name: "Help: Claude Code" }).click();
+  await expect(page.getByRole("dialog").getByText("python3 /Volumes/Projects/iQ/os-lab/scripts/claude-plugin.py install")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  // Tool groups start collapsed and open on demand.
+  await expect(page.getByText("cleanup_clean", { exact: true })).toHaveCount(0);
+  for (const [id, tools] of [
+    ["macos", ["macos_stop", "macos_request_access"]],
+    ["cleanup", ["cleanup_clean", "cleanup_app_overview", "cleanup_trash_empty"]],
+    ["websec", ["websec_scan"]],
+    ["winapps", ["winapps_apps"]],
+    ["plugin", ["plugin_apply"]],
+    ["codex-plugin", ["codex_plugin_apply"]],
+    ["cursor-plugin", ["cursor_plugin_apply"]]
+  ] as const) {
+    await page.locator(`#mcp-${id}`).getByRole("button", { expanded: false }).first().click();
+    for (const tool of tools) await expect(page.locator(`#mcp-${id}`).getByText(tool, { exact: true })).toBeVisible();
+  }
+  await expect(page.locator("#mcp-planned")).toBeVisible();
+  // Cleanup Lab states and proofs come from console/mcp_verification.json.
+  await expect(page.locator("#mcp-cleanup").getByText("pending", { exact: true })).toHaveCount(0);
+  await expect(page.locator("#mcp-cleanup").getByTitle("android-lab/lab/tests/test_mcp_cleanup_proofs.py").first()).toBeVisible();
 });
 
 test("MCP plugin cards preview a change and run it only after Confirm", async ({ page }) => {
@@ -84,15 +90,17 @@ test("MCP plugin cards preview a change and run it only after Confirm", async ({
 test("MCP plugin cards fall back to the terminal command without the console", async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "Console offline" } }));
   await page.goto("/mcp/");
-  const section = page.locator("#mcp-claude-plugin");
-  await expect(section.getByText("scripts/claude-plugin.py install")).toBeVisible();
-  await expect(section.getByRole("button", { name: "Try again" })).toBeVisible();
-  const codex = page.locator("#mcp-codex-cards");
-  await expect(codex.getByText("scripts/codex-plugin.py install")).toBeVisible();
-  await expect(codex.getByRole("button", { name: "Try again" })).toBeVisible();
-  const cursor = page.locator("#mcp-cursor-cards");
-  await expect(cursor.getByText("scripts/cursor-plugin.py install")).toBeVisible();
-  await expect(cursor.getByRole("button", { name: "Try again" })).toBeVisible();
+  for (const [card, name, script] of [
+    ["#mcp-card-code", "Claude Code", "scripts/claude-plugin.py install"],
+    ["#mcp-card-codex", "Codex", "scripts/codex-plugin.py install"],
+    ["#mcp-card-cursor", "Cursor", "scripts/cursor-plugin.py install"]
+  ] as const) {
+    const row = page.locator(card);
+    await expect(row.getByRole("button", { name: "Try again" })).toBeVisible();
+    await row.getByRole("button", { name: `Help: ${name}` }).click();
+    await expect(page.getByRole("dialog").getByText(script)).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  }
 });
 
 test("MCP Codex plugin cards preview install commands without applying", async ({ page }) => {

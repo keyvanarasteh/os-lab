@@ -4,6 +4,8 @@
  * Names and safety notes match the shipped tools; the page fills the repo path
  * from GET /api/host. Durable proofs live in console/mcp_verification.json.
  */
+import registry from "../../../console/mcp_verification.json";
+
 export type ToolSafety = "read-only" | "armed" | "confirm" | "panic" | "windows-only" | "write";
 
 /** none = not started; pending = scaffolded; verified = proof filled; n/a = deliberate skip. */
@@ -157,7 +159,30 @@ export function genericSnippet(): string {
   return MCP_MAKE_TARGET;
 }
 
-export const MCP_GROUPS: McpGroup[] = [
+type RegistrySlot = { status: string; proof: string | null };
+const slot = (value: RegistrySlot | undefined): VerifySlot =>
+  value ? { status: value.status as VerifyStatus, proof: value.proof } : none();
+
+/** The Cleanup Lab slots come from console/mcp_verification.json, so the page cannot drift from it. */
+function withRegistry(group: McpGroup): McpGroup {
+  if (group.id !== "cleanup") return group;
+  const tools = registry.tools as Record<string, { engineUsage: RegistrySlot; widget: RegistrySlot; app: RegistrySlot }>;
+  const section = registry.sections.cleanup;
+  return {
+    ...group,
+    engineUsage: slot(section.engineUsage),
+    widgets: slot(section.widgets),
+    apps: slot(section.apps),
+    tools: group.tools.map((tool) => ({
+      ...tool,
+      engineUsage: slot(tools[tool.name]?.engineUsage),
+      widget: slot(tools[tool.name]?.widget),
+      app: slot(tools[tool.name]?.app)
+    }))
+  };
+}
+
+const GROUPS: McpGroup[] = [
   {
     id: "macos",
     title: "macOS Lab",
@@ -243,6 +268,10 @@ export const MCP_GROUPS: McpGroup[] = [
       { name: "cleanup_permissions_open", safety: "write", summary: "Open System Settings for a permission id.", engineUsage: pending(), widget: pending(), app: none() },
       { name: "cleanup_permissions_reveal_app", safety: "write", summary: "Reveal the host app for FDA grants.", engineUsage: pending(), widget: pending(), app: none() },
       { name: "cleanup_permissions_reset", safety: "confirm", summary: "Reset FDA via tccutil. confirm: true.", engineUsage: pending(), widget: pending(), app: none() },
+      { name: "cleanup_recommendations", safety: "read-only", summary: "Recommended monitor and quick-clean settings." },
+      { name: "cleanup_recommendations_apply", safety: "confirm", summary: "Apply recommended settings. confirm: true." },
+      { name: "cleanup_trash_preview", safety: "read-only", summary: "Count what emptying the Trash would delete." },
+      { name: "cleanup_trash_empty", safety: "confirm", summary: "Permanently empty the Trash. confirm: true." },
       { name: "cleanup_widget_refresh", safety: "write", summary: "Rebuild and publish the desktop widget snapshot.", engineUsage: pending(), widget: pending(), app: none() },
       { name: "cleanup_app_overview", safety: "read-only", summary: "Overview MCP App (storage hero + readiness).", engineUsage: pending(), widget: none(), app: pending() },
       { name: "cleanup_app_review", safety: "read-only", summary: "Review MCP App (scan → plan → confirm affordance).", engineUsage: pending(), widget: none(), app: pending() },
@@ -556,6 +585,8 @@ export const MCP_GROUPS: McpGroup[] = [
     };
   })
 ];
+
+export const MCP_GROUPS: McpGroup[] = GROUPS.map(withRegistry);
 
 /** Remaining gaps after the first widget/app batches. See docs/PLAN-mcp-coverage.md. */
 export const MCP_PLANNED_SECTIONS: { id: string; title: string; engineUsage: VerifySlot; widgets: VerifySlot; apps: VerifySlot; note: string }[] = [
