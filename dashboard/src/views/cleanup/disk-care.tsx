@@ -5,7 +5,8 @@
  * permanent, so it is its own preview and confirmation; nothing here runs on its
  * own. Public Pages never mounts these.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CLEANUP_CHANGED } from "./sync";
 
 import { Section } from "../../components/ui";
 import { InfoPopover } from "./info-popover";
@@ -18,6 +19,18 @@ export function TrashCard() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+
+  // A clean fills the Trash and a finished job changes it: a shown count must not go stale.
+  const previewShown = useRef(false);
+  previewShown.current = preview !== null;
+  useEffect(() => {
+    const onChanged = () => { if (previewShown.current && !busyRef.current) void check(); };
+    window.addEventListener(CLEANUP_CHANGED, onChanged);
+    return () => window.removeEventListener(CLEANUP_CHANGED, onChanged);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function check() {
     setBusy(true); setError(""); setDone(null);
