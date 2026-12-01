@@ -31,7 +31,42 @@ def unsafe_reason(entry):
     return None
 
 
-def suggest(catalog, scan_entries, preferences, *, free_bytes=None, threshold_bytes=None):
+def _within(path, parent):
+    return path == parent or path.startswith(parent.rstrip("/\\") + "/") or path.startswith(parent.rstrip("/\\") + "\\")
+
+
+class _Reclaim:
+    """Bytes each pick adds on the volume under pressure, never counting a folder twice."""
+
+    def __init__(self, scan_entries, on_volume):
+        self.on_volume = on_volume
+        self.claimed = []  # (path, bytes)
+        self.rows = {item["id"]: item for item in scan_entries if item.get("id")}
+
+    def _paths(self, entry_id):
+        row = self.rows.get(entry_id, {})
+        listed = [item for item in row.get("paths") or [] if item.get("path")]
+        if not listed:
+            return [(None, row.get("sizeBytes") or 0)]
+        return [(item["path"], item.get("sizeBytes") or 0) for item in listed
+                if self.on_volume is None or self.on_volume(item["path"])]
+
+    def add(self, entry_id):
+        total = 0
+        for path, size in self._paths(entry_id):
+            if path is None:
+                total += size
+                continue
+            if any(_within(path, other) for other, _ in self.claimed):
+                continue
+            inside = [item for item in self.claimed if _within(item[0], path)]
+            total += max(0, size - sum(bytes_ for _, bytes_ in inside))
+            self.claimed = [item for item in self.claimed if item not in inside]
+            self.claimed.append((path, size))
+        return total
+
+
+def suggest(catalog, scan_entries, preferences, *, free_bytes=None, threshold_bytes=None, on_volume=None):
     """Build the suggestion. ``catalog`` and ``scan_entries`` are the API payload lists."""
     by_id = {entry["id"]: entry for entry in catalog}
     measured = {item["id"]: item.get("sizeBytes") or 0 for item in scan_entries if item.get("id") in by_id}
@@ -44,12 +79,14 @@ def suggest(catalog, scan_entries, preferences, *, free_bytes=None, threshold_by
     pressure = free_bytes is not None and target is not None and free_bytes < target
     need = max(0, target - free_bytes) if pressure else 0
 
-    skipped, picked, reasons = [], [], {}
+    skipped, picked, reasons, reclaimed = [], [], {}, {}
+    reclaim = _Reclaim(scan_entries, on_volume)
 
     def take(entry_id, reason):
         if entry_id not in reasons:
             reasons[entry_id] = reason
             picked.append(entry_id)
+            reclaimed[entry_id] = reclaim.add(entry_id)
 
     candidates = []
     for entry_id, size in measured.items():
@@ -72,12 +109,14 @@ def suggest(catalog, scan_entries, preferences, *, free_bytes=None, threshold_by
         for entry in others:
             take(entry["id"], "safe")
     if mode == "auto" and pressure:
-        total = sum(measured[item] for item in picked)
         for entry in others:
-            if total >= need:
+            if sum(reclaimed.values()) >= need:
                 break
-            take(entry["id"], "extra for space")
-            total += measured[entry["id"]]
+            # An entry on another volume, or inside one already picked, frees nothing here.
+            trial = _Reclaim(scan_entries, on_volume)
+            trial.claimed = list(reclaim.claimed)
+            if trial.add(entry["id"]) > 0:
+                take(entry["id"], "extra for space")
     for entry_id in include:
         entry = by_id[entry_id]
         reason = unsafe_reason(entry)
@@ -90,17 +129,22 @@ def suggest(catalog, scan_entries, preferences, *, free_bytes=None, threshold_by
         else:
             skipped.append({"id": entry_id, "reason": "nothing measured to clean"})
 
-    items = [{"id": item, "name": by_id[item]["name"], "bytes": measured[item], "risk": by_id[item]["risk"], "reason": reasons[item]}
+    items = [{"id": item, "name": by_id[item]["name"], "bytes": measured[item], "risk": by_id[item]["risk"], "reason": reasons[item],
+              "reclaimableBytes": reclaimed[item]}
              for item in picked]
     total_bytes = sum(item["bytes"] for item in items)
+    reclaimable = sum(reclaimed.values())
     return {
         "mode": mode,
         "items": items,
         "totalBytes": total_bytes,
         "pressure": {
             "underPressure": bool(pressure), "freeBytes": free_bytes, "targetFreeBytes": target,
-            "shortfallBytes": need, "covers": (not pressure) or total_bytes >= need,
-            "remainingBytes": max(0, need - total_bytes) if pressure else 0,
+            "shortfallBytes": need, "covers": (not pressure) or reclaimable >= need,
+            "remainingBytes": max(0, need - reclaimable) if pressure else 0,
+            "reclaimableBytes": reclaimable,
+            # A move to the Trash frees nothing until the Trash is emptied.
+            "freesAfterTrashEmptied": bool(pressure),
         },
         "skipped": skipped,
         "ignoredIds": sorted(set(unknown)),

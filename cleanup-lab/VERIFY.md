@@ -917,3 +917,9 @@ reloads). `lat check`: All checks passed.
 ## CLN-04 … CLN-29
 
 Each task appends its own section when it lands.
+
+## CLN-34
+
+Engine: `test_scancache.py`, `test_disk_safety.py`, `test_trash_and_agent.py`. MCP:
+`test_mcp_cleanup.py`. Dashboard: `cleanup-widgets.spec.ts`. CI results are on
+[#435](https://github.com/keyvanarasteh/os-lab/pull/435).

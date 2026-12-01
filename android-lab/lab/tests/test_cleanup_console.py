@@ -286,7 +286,7 @@ def test_a_plan_is_previewed_then_cleaned_from_the_console(tmp_path, monkeypatch
     history = api.get("/api/cleanup/history", {})
     assert history["verified"] is True
     assert history["total"] == 1
-    assert history["entries"][0]["result"]["results"][0]["path"] == target
+    assert history["entries"][0]["result"]["results"][0]["path"] == os.path.join(target, "one.bin")
 
 
 def test_plan_and_clean_requests_are_typed(tmp_path, monkeypatch):
@@ -390,18 +390,23 @@ def test_a_changed_item_fails_the_clean_and_removes_nothing(tmp_path, monkeypatc
 
 def test_user_caches_clean_although_apps_wrote_after_the_plan(tmp_path, monkeypatch):
     target = catalog_cache_target(tmp_path, monkeypatch)
-    with open(os.path.join(target, "one.bin"), "wb") as handle:
+    app = os.path.join(target, "app")
+    os.makedirs(app)
+    with open(os.path.join(app, "one.bin"), "wb") as handle:
         handle.write(b"x" * 20)
+    gone = os.path.join(target, "gone")
+    os.makedirs(gone)
 
     api = cleanup_api.CleanupAPI(REPO_ROOT)
     plan = wait_done(api.post("/api/cleanup/plan", {"entryIds": ["system.user-caches"]}))
-    with open(os.path.join(target, "added.bin"), "wb") as handle:
+    with open(os.path.join(app, "added.bin"), "wb") as handle:
         handle.write(b"new")
+    os.rmdir(gone)  # an app removed one of its cache folders after the plan
 
     job = wait_done(api.post("/api/cleanup/clean", {"planId": plan.result["planId"]}))
-    assert job.result["results"][0]["status"] == "trashed"
+    assert [row["status"] for row in job.result["results"]] == ["trashed", "skipped"]
     assert job.result["totals"]["bytes"] == 23
-    assert not os.path.exists(target)
+    assert os.listdir(target) == []  # the folder macOS protects stays
 
 
 def test_a_plan_is_single_use_and_expires(tmp_path, monkeypatch):
@@ -1332,7 +1337,9 @@ def test_suggest_works_from_a_finished_scan_and_refuses_anything_else(tmp_path, 
     # The user's exclusion wins and is stored, not just applied once.
     api.post("/api/cleanup/preferences", {"suggestion": {"exclude": ["system.user-caches"]}})
     assert api.post("/api/cleanup/suggest", {"jobId": job.id})["items"] == []
-    for body, status in (({}, 404), ({"jobId": "nope"}, 404), ({"jobId": 3}, 404)):
+    # Without a job the finished scan is read from the cache, and the answer says so.
+    assert api.post("/api/cleanup/suggest", {})["cache"]["measuredAt"]
+    for body, status in (({"jobId": "nope"}, 404), ({"jobId": 3}, 404)):
         with pytest.raises(cleanup_api.CleanupError) as caught:
             api.post("/api/cleanup/suggest", body)
         assert caught.value.status == status

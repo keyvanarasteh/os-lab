@@ -61,6 +61,7 @@ export function MonitorCard({
       cooldownSeconds: current.cooldownSeconds,
       reminderSeconds: current.reminderSeconds ?? 86400,
       notify: current.notify ?? true,
+      showApp: current.showApp ?? true,
       volumes: current.volumes.map(({ mountPoint, minFreeBytes, minFreePercent, criticalFreeBytes, enabled }) => ({
         mountPoint, minFreeBytes, minFreePercent, criticalFreeBytes: criticalFreeBytes ?? null, enabled,
       })),
@@ -91,6 +92,8 @@ export function MonitorCard({
       </label>
       <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="accent-[#f36c21]" checked={monitor.notify ?? true} disabled={busy || !monitor.enabled}
         onChange={(event) => void save((current) => ({ ...configFrom(current), notify: event.target.checked }))} />Desktop notification</label>
+      <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="accent-[#f36c21]" checked={monitor.showApp ?? true} disabled={busy}
+        onChange={(event) => void save((current) => ({ ...configFrom(current), showApp: event.target.checked }))} />Bring the app forward when space is low</label>
       <span className="text-xs text-(--iux-muted-foreground)">
         {monitor.enabled ? (monitor.running ? "runner active" : "runner starting") : "off — no checks run"}
       </span>
@@ -190,7 +193,7 @@ export function MonitorStatsCard({
     try {
       await api.cleanupMonitorConfig({
         enabled: true, intervalSeconds: monitor.intervalSeconds, cooldownSeconds: monitor.cooldownSeconds,
-        reminderSeconds: monitor.reminderSeconds ?? 86400, notify: monitor.notify ?? true,
+        reminderSeconds: monitor.reminderSeconds ?? 86400, notify: monitor.notify ?? true, showApp: monitor.showApp ?? true,
         volumes: monitor.volumes.map(({ mountPoint, minFreeBytes, minFreePercent, criticalFreeBytes, enabled }) => ({ mountPoint, minFreeBytes, minFreePercent, criticalFreeBytes: criticalFreeBytes ?? null, enabled })),
       });
       reload?.();

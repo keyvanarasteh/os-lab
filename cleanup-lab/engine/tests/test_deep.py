@@ -65,7 +65,7 @@ class DeepTests(unittest.TestCase):
         def fake_run(argv, **kwargs):
             self.assertEqual(argv, ['xcrun', 'simctl', 'list', '-j', 'devices'])
             self.assertFalse(kwargs['shell'])
-            self.assertEqual(kwargs['timeout'], 5)
+            self.assertEqual(kwargs['timeout'], 30)
             return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr='')
         result = deep.simulators(ROOT, platform='macos', env=self.env, run=fake_run)
         self.assertEqual(result['devices'][0]['sizeBytes'], 4)

@@ -24,11 +24,13 @@ event, never a runner failure.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import shutil
 import time
 
-from .paths import state_dir
+from .paths import home_dir, state_dir
 
 STORE = "monitor.json"
 VERSION = 1
@@ -67,6 +69,8 @@ def default_config():
         "cooldownSeconds": DEFAULT_COOLDOWN,
         "reminderSeconds": DEFAULT_REMINDER,
         "notify": True,
+        # Bring the desktop app forward on a quick clean-up view when a disk runs low.
+        "showApp": True,
         "volumes": [{
             "mountPoint": "",  # "" means "the volume holding the home folder"
             "minFreeBytes": DEFAULT_MIN_FREE_BYTES,
@@ -85,7 +89,7 @@ def validate_config(config):
     """
     if not isinstance(config, dict):
         raise MonitorConfigError("The monitor config must be an object")
-    unknown = set(config) - {"enabled", "intervalSeconds", "cooldownSeconds", "reminderSeconds", "notify", "volumes"}
+    unknown = set(config) - {"enabled", "intervalSeconds", "cooldownSeconds", "reminderSeconds", "notify", "showApp", "volumes"}
     if unknown:
         raise MonitorConfigError("Unknown key(s): {0}".format(", ".join(sorted(unknown))))
     enabled = config.get("enabled", False)
@@ -103,6 +107,9 @@ def validate_config(config):
     notify = config.get("notify", True)
     if not isinstance(notify, bool):
         raise MonitorConfigError("notify must be true or false")
+    show_app = config.get("showApp", True)
+    if not isinstance(show_app, bool):
+        raise MonitorConfigError("showApp must be true or false")
     volumes = config.get("volumes")
     if not isinstance(volumes, list) or not volumes or len(volumes) > MAX_VOLUMES:
         raise MonitorConfigError("volumes must list between 1 and {0} volumes".format(MAX_VOLUMES))
@@ -137,6 +144,7 @@ def validate_config(config):
         "cooldownSeconds": cooldown,
         "reminderSeconds": reminder,
         "notify": notify,
+        "showApp": show_app,
         "volumes": [
             {
                 "mountPoint": volume.get("mountPoint", ""),
@@ -152,6 +160,30 @@ def validate_config(config):
 
 def _store_path(env=None, platform=None):
     return os.path.join(state_dir(env, platform), STORE)
+
+
+@contextlib.contextmanager
+def _exclusive(env=None, platform=None):
+    """One reader-modifier-writer of the store at a time, across processes.
+
+    The app console and every MCP server run their own runner on this store; without
+    the lock two ticks could both see an armed volume and notify twice.
+    """
+    descriptor = None
+    try:
+        import fcntl
+
+        folder = state_dir(env, platform)
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        descriptor = os.open(os.path.join(folder, "monitor.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+    except (ImportError, OSError):
+        pass  # Windows, or a disk too full to create the lock: carry on unlocked
+    try:
+        yield
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
 
 
 def _write_atomic(path, payload):
@@ -190,7 +222,7 @@ def load(env=None, platform=None):
     return {"config": config, "state": _clean_state(state), "configError": None}
 
 
-def save_config(config, *, env=None, platform=None):
+def _save_config(config, *, env=None, platform=None):
     """Validate, persist, and return the resulting store payload."""
     validated = validate_config(config)
     loaded = load(env, platform)
@@ -350,7 +382,7 @@ def active_warnings(state):
     return warnings
 
 
-def run_evaluation(*, env=None, platform=None, inventory=None, clock=time.time):
+def _run_evaluation(*, env=None, platform=None, inventory=None, clock=time.time):
     """Load, probe volumes, evaluate, persist — what one runner tick does.
 
     Returns ``newEvents``: only the events this tick produced, so the console
@@ -363,12 +395,82 @@ def run_evaluation(*, env=None, platform=None, inventory=None, clock=time.time):
     volumes = (inventory or _inventory)()["volumes"]
     before = len(loaded["state"]["events"])
     state = evaluate(loaded["config"], loaded["state"], volumes, clock())
-    _write_atomic(_store_path(env, platform), {
-        "version": VERSION, "config": loaded["config"], "state": state,
-    })
+    try:
+        _write_atomic(_store_path(env, platform), {
+            "version": VERSION, "config": loaded["config"], "state": state,
+        })
+    except OSError as exc:
+        # A full disk is exactly when the warning matters: report the events anyway.
+        state = dict(state, lastError="The monitor state could not be saved: {0}".format(exc.strerror or exc))
     return {"config": loaded["config"], "state": state,
             "configError": loaded["configError"], "evaluated": True,
             "newEvents": state["events"][before:]}
+
+
+#: With the monitor off, the desktop app still comes forward below this on the home disk.
+FLOOR_BYTES = 3 * 1024 * 1024 * 1024
+FLOOR_PERCENT = 2.0
+#: How often to look again while a disk is already low (seconds).
+LOW_INTERVAL = 60
+CRITICAL_INTERVAL = 20
+
+
+def disk_alert(*, env=None, platform=None, usage=None, home=None):
+    """What is low *right now*, measured with one ``statvfs`` per volume.
+
+    Independent of the stored state, so it still answers when the disk is too full to
+    save anything, and cheap enough for the desktop app to ask every few seconds.
+    ``alert`` is the worst volume or ``None``; ``showApp`` is the user's choice.
+    """
+    env = os.environ if env is None else env
+    usage = usage or shutil.disk_usage
+    home = home or home_dir(env)
+    loaded = load(env, platform)
+    config = loaded["config"]
+    if config["enabled"]:
+        rows = [row for row in config["volumes"] if row["enabled"]]
+        source = "monitor"
+    else:
+        rows = [{"mountPoint": "", "minFreeBytes": FLOOR_BYTES, "minFreePercent": FLOOR_PERCENT,
+                 "criticalFreeBytes": FLOOR_BYTES}]
+        source = "floor"
+    worst = None
+    for row in rows:
+        mount = row["mountPoint"]
+        try:
+            sample = usage(mount or home)
+        except OSError:
+            continue
+        if sample.total <= 0:
+            continue
+        warning = max(row["minFreeBytes"], int(round(sample.total * row["minFreePercent"] / 100.0)))
+        if source == "floor":
+            # The smaller of the two, so a huge disk is not flagged with plenty left.
+            warning = critical = min(FLOOR_BYTES, int(sample.total * FLOOR_PERCENT / 100.0)) or FLOOR_BYTES
+        else:
+            floor = row.get("criticalFreeBytes")
+            critical = warning // 2 if floor is None else min(floor, warning)
+        if sample.free >= warning:
+            continue
+        level = "critical" if sample.free < critical else "warning"
+        found = {"level": level, "volume": mount or "/", "isHome": not mount,
+                 "freeBytes": sample.free, "totalBytes": sample.total,
+                 "thresholdBytes": critical if level == "critical" else warning, "source": source}
+        rank = (level == "critical", not mount, -sample.free)
+        if worst is None or rank > worst[0]:
+            worst = (rank, found)
+    return {"alert": None if worst is None else worst[1], "showApp": config["showApp"],
+            "monitorEnabled": config["enabled"]}
+
+
+def next_wait(config, state):
+    """The configured interval, shortened while any watched disk is low."""
+    levels = {row["level"] for row in active_warnings(state)}
+    if "critical" in levels:
+        return min(config["intervalSeconds"], CRITICAL_INTERVAL)
+    if levels:
+        return min(config["intervalSeconds"], LOW_INTERVAL)
+    return config["intervalSeconds"]
 
 
 def _inventory():
@@ -377,7 +479,7 @@ def _inventory():
     return volumes.inventory()
 
 
-def append_events(events, *, env=None, platform=None):
+def _append_events(events, *, env=None, platform=None):
     """Persist foreign events (e.g. CLNP-17's bookmark-size alerts) into the store."""
     if not events:
         return
@@ -388,6 +490,24 @@ def append_events(events, *, env=None, platform=None):
     _write_atomic(_store_path(env, platform), {
         "version": VERSION, "config": loaded["config"], "state": state,
     })
+
+
+def save_config(config, *, env=None, platform=None):
+    """Validate, persist, and return the resulting store payload."""
+    with _exclusive(env, platform):
+        return _save_config(config, env=env, platform=platform)
+
+
+def run_evaluation(*, env=None, platform=None, inventory=None, clock=time.time):
+    """One locked runner tick; see :func:`_run_evaluation`."""
+    with _exclusive(env, platform):
+        return _run_evaluation(env=env, platform=platform, inventory=inventory, clock=clock)
+
+
+def append_events(events, *, env=None, platform=None):
+    """Persist foreign events (e.g. CLNP-17's bookmark-size alerts) into the store."""
+    with _exclusive(env, platform):
+        _append_events(events, env=env, platform=platform)
 
 
 def status(*, env=None, platform=None, inventory=None, clock=time.time):
@@ -421,6 +541,7 @@ def status(*, env=None, platform=None, inventory=None, clock=time.time):
         "cooldownSeconds": loaded["config"]["cooldownSeconds"],
         "reminderSeconds": loaded["config"]["reminderSeconds"],
         "notify": loaded["config"]["notify"],
+        "showApp": loaded["config"]["showApp"],
         "volumes": resolved,
         "state": loaded["state"],
         "activeWarnings": active_warnings(loaded["state"]),
@@ -430,6 +551,6 @@ def status(*, env=None, platform=None, inventory=None, clock=time.time):
 
 
 __all__ = [
-    "MonitorConfigError", "active_warnings", "append_events", "default_config", "evaluate",
-    "load", "run_evaluation", "save_config", "status", "validate_config",
+    "MonitorConfigError", "active_warnings", "append_events", "default_config", "disk_alert", "evaluate",
+    "load", "next_wait", "run_evaluation", "save_config", "status", "validate_config",
 ]

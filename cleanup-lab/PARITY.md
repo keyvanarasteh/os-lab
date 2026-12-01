@@ -235,3 +235,5 @@ when Trash fails, substring traversal and "system" guards, Chrome/Firefox-only
 lock, macOS paths on every OS, `sh -c "command -v …"` tool detection, single
 Chrome profile, credentials listed as cache, shredder ignoring errors, hardcoded
 HMAC key, and an Ignore Rules page nothing enforces.
+
+CLN-34: the scan cache, disk guard, recommendations and Trash emptying have no counterpart in the reference engines.

@@ -28,7 +28,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(names['rake']['uninstallArgv'], ['/fake/gem','uninstall','rake'])
         self.assertTrue(all(item['reportOnly'] for item in result['items']))
         self.assertTrue(all('uninstall' not in argv and opts['shell'] is False
-                            and opts['timeout'] == 15 for argv,opts in calls))
+                            and opts['timeout'] == 90 for argv,opts in calls))
 
     def test_failed_parser_reports_error_without_false_candidates(self):
         def run(argv, **kwargs):

@@ -124,6 +124,10 @@
           "type": "boolean",
           "description": "False for toolchains and other data that may be inspected but never cleaned."
         },
+        "contentsOnly": {
+          "type": "boolean",
+          "description": "The folder itself belongs to the system (macOS refuses to rename ~/Library/Caches), so a plan lists and cleans what is inside it and leaves the folder in place."
+        },
         "liveContent": {
           "type": "boolean",
           "description": "A cache or log folder that running apps keep writing. A confirmed plan covers what is there at run time; it expires only if the folder is gone, unreadable or replaced. Low risk and cleanable only."

@@ -22,7 +22,7 @@ PENDING_QUICK_CLEAN_NAME = "widget-pending-quick-clean.txt"
 SCHEMA_VERSION = 1
 
 # Job kinds that change disk contents (everything else is a measurement).
-_CLEAN_KINDS = frozenset({"clean", "container-prune", "privileged-run"})
+_CLEAN_KINDS = frozenset({"clean", "container-prune", "privileged-run", "trash-empty"})
 
 
 def container_dir(env=None, platform=None):
@@ -132,9 +132,12 @@ def build(latest_scan=None, running_job=None, *, env=None, platform=None, clock=
         entries = history_fn().get("entries", [])
         reclaimed = []
         for entry in entries:
-            totals = ((entry.get("result") or {}).get("totals") or {})
-            if isinstance(totals.get("bytes"), int):
-                reclaimed.append((totals["bytes"], entry["result"].get("finishedAt")))
+            result = entry.get("result") or {}
+            freed = (result.get("totals") or {}).get("bytes")
+            if not isinstance(freed, int):
+                freed = result.get("bytesFreed")  # simulator, emulator and container actions
+            if isinstance(freed, int):
+                reclaimed.append((freed, result.get("finishedAt")))
         total_reclaimed = sum(item[0] for item in reclaimed)
         last_run_at = max((item[1] for item in reclaimed if item[1]), default=None)
     except Exception:

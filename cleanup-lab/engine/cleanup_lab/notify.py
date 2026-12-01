@@ -31,7 +31,7 @@ def describe(event):
         return None
     mount = event.get("volume") or "your disk"
     title = {"warning": "Low disk space", "critical": "Disk almost full", "reminder": "Disk space is still low"}[kind]
-    return title, "{0} has {1} free. Open Cleanup Lab and run Scan & review.".format(mount, _gib(event.get("freeBytes")))
+    return title, "{0} has {1} free. Open Cleanup Lab, run Scan & review, then empty the Trash.".format(mount, _gib(event.get("freeBytes")))
 
 
 def command(title, message, platform=None, which=shutil.which):

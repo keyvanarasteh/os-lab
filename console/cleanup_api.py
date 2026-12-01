@@ -25,6 +25,7 @@ from __future__ import annotations
 import importlib
 import os
 import subprocess
+import shutil
 import sys
 import threading
 import time
@@ -63,10 +64,12 @@ BODY_KEYS = {"scan": SCAN_KEYS, "deep-scan": DEEP_KEYS, "plan": PLAN_KEYS, "clea
               "emulator-preview": ("actionId", "deviceIds"), "emulator-run": ("previewId",),
               "simulator-storage": ("destination", "suggest", "floorBytes"),
               "emulator-storage": ("destination", "suggest", "floorBytes"),
-              "monitor-config": ("enabled", "intervalSeconds", "cooldownSeconds", "reminderSeconds", "notify", "volumes"),
+              "monitor-config": ("enabled", "intervalSeconds", "cooldownSeconds", "reminderSeconds", "notify", "showApp", "volumes"),
               "entry-reveal": ("entryId",),
               "preferences": ("suggestion",),
               "suggest": ("jobId",),
+              "recommendations-apply": ("sections", "confirm"),
+              "trash-preview": (), "trash-empty": ("previewId", "confirm"),
               "monitor-evaluate": (),
               "permissions-open": ("permissionId",),
               "permissions-host": (),
@@ -464,6 +467,36 @@ class CleanupJobStore:
         finally:
             job.finishedAt = time.time()
 
+    def start_trash_empty(self, root, preview_id):
+        """Run one confirmed, permanent empty of the Trash, audited like any tool action."""
+        try:
+            _module(root, "history").prepare()
+        except Exception as exc:
+            raise CleanupError(500, "Audit history is unavailable: {0}".format(exc)) from exc
+        plan = TRASH_PREVIEWS.claim(preview_id)
+        job = CleanupJob("trash-empty", {"previewId": preview_id, "actionId": plan.action_id})
+        self._register(job)
+        return self._spawn(job, self._run_trash_empty, (root, job, plan))
+
+    def _run_trash_empty(self, root, job, plan):
+        try:
+            result = _module(root, "trash").execute(plan)
+        except Exception as exc:
+            result = {"kind": "trash", "actionId": plan.action_id, "status": "failed", "candidateCount": plan.count,
+                      "devices": [], "command": list(plan.argv), "bytesFreed": 0,
+                      "error": "{0}: {1}".format(type(exc).__name__, exc)}
+        job.result = result
+        try:
+            _module(root, "history").append(result)
+            job.state = "done" if result["status"] == "completed" else "failed"
+            if job.state == "failed":
+                job.error = result.get("error")
+        except Exception as exc:
+            job.state = "failed"
+            job.error = "Audit history could not record the result: {0}".format(exc)
+        finally:
+            job.finishedAt = time.time()
+
     def start_privileged_run(self, root, preview_id):
         """Claim a single-use privileged preview and run its audited job."""
         try:
@@ -680,9 +713,19 @@ class CleanupJobStore:
             job.progress = dict(payload)
 
         try:
+            taken = None
+            try:
+                taken = _module(root, "scancache").snapshot(root, entry_ids)
+            except Exception:
+                pass  # the cache is optional; the scan is not
             result = _module(root, "scan").scan_catalog(
                 root, entry_ids, cancel=job.cancel, progress_callback=update, workers=workers
             )
+            if taken is not None:
+                try:
+                    _module(root, "scancache").store(result, taken)
+                except Exception:
+                    pass  # a full or read-only disk never fails a finished scan
             job.result = result
             job.progress = result["progress"]
             job.state = "cancelled" if result["cancelled"] else "done"
@@ -853,6 +896,7 @@ PRIVILEGED_PREVIEWS = PreviewStore("Privileged preview")
 RELOCATION_PREVIEWS = PreviewStore("Relocation preview")
 SIMULATOR_PREVIEWS = PreviewStore("Simulator preview")
 EMULATOR_PREVIEWS = PreviewStore("Emulator preview")
+TRASH_PREVIEWS = PreviewStore("Trash preview")
 
 
 class RelocationPreview:
@@ -877,6 +921,34 @@ def _bookmark_catalog_ids(root):
         return None
 
 
+_SAVED_SCAN = None
+
+
+def _widget_scans(root, widget, jobs):
+    """This process's scans, or after a restart the cached one when it is complete."""
+    if widget.pick_latest_scan(jobs) is not None:
+        return jobs
+    global _SAVED_SCAN
+    try:
+        scancache = _module(root, "scancache")
+        path = scancache.cache_path()
+        key = (path, os.stat(path).st_mtime_ns)
+        # Checking the cache resolves tool folders with subprocesses: once a minute is enough.
+        if _SAVED_SCAN is None or _SAVED_SCAN[0] != key or time.monotonic() - _SAVED_SCAN[1] > 60:
+            _SAVED_SCAN = (key, time.monotonic(), scancache.load(root))
+        cached = _SAVED_SCAN[2]
+    except Exception:
+        return jobs
+    if not cached["complete"]:
+        return jobs  # a partial total would read as "this is all there is"
+    entries = cached["entries"]
+    totals = {"paths": sum(len(item["paths"]) for item in entries),
+              "sizeBytes": sum(item.get("sizeBytes") or 0 for item in entries),
+              "unreadable": sum(len(item.get("unreadable", [])) for item in entries)}
+    return [{"kind": "scan", "state": "done", "finishedAt": cached["measuredAt"],
+             "result": {"totals": totals}}]
+
+
 def publish_widget(root):
     """CLW-04: refresh the macOS widget snapshot after a state change.
 
@@ -889,7 +961,7 @@ def publish_widget(root):
     try:
         widget = _module(root, "widget")
         jobs = JOBS.list()
-        payload = widget.build(jobs, jobs)
+        payload = widget.build(_widget_scans(root, widget, jobs), jobs)
         payload["publish"] = widget.publish(payload)
     except Exception:
         pass  # the widget is an optional surface; it never breaks the API
@@ -1000,11 +1072,15 @@ class MonitorRunner:
 
     IDLE_WAIT = 30.0
 
+    #: Seconds between two size measurements of the alerted bookmarks.
+    SIZE_WAIT = 900
+
     def __init__(self):
         self.lock = threading.Lock()
         self.thread = None
         self.root = None
         self.stop = threading.Event()
+        self.sized_at = 0.0
 
     def ensure_started(self, root):
         with self.lock:
@@ -1056,7 +1132,7 @@ class MonitorRunner:
                             pass
                     self._evaluate_bookmark_sizes()
                     publish_widget(self.root)  # CLW-04: monitor ticks refresh the widget
-                    self.stop.wait(config["intervalSeconds"])
+                    self.stop.wait(monitor.next_wait(config, result.get("state") or {}))
                 else:
                     self.stop.wait(self.IDLE_WAIT)
             except Exception:
@@ -1070,6 +1146,10 @@ class MonitorRunner:
             alerted = [item["entryId"] for item in loaded["bookmarks"] if item["sizeAlert"]["enabled"]]
             if not alerted:
                 return
+            # Each alert walks its folder; a low disk ticks every few seconds, so space these out.
+            if time.time() - self.sized_at < self.SIZE_WAIT:
+                return
+            self.sized_at = time.time()
             measurements = measure_bookmark_sizes(self.root, alerted)
             updated, events = bookmarks_mod.evaluate_size_alerts(loaded["bookmarks"], measurements, time.time())
             if events:
@@ -1110,6 +1190,108 @@ class CleanupAPI:
         except Exception:
             return None, None
 
+    def _latest_measurement(self):
+        """The cached entries, overlaid with this process's newer finished scans."""
+        rows = {item["id"]: item for item in _module(self.root, "scancache").load(self.root)["entries"]}
+        for job in reversed(JOBS.list()):  # oldest first, so the newest wins
+            result = job.get("result")
+            if job["kind"] == "scan" and job["state"] == "done" and isinstance(result, dict):
+                for item in result.get("entries", []):
+                    rows[item["id"]] = dict(item, measuredAt=job["finishedAt"], stale=False, staleReasons=[])
+        return list(rows.values())
+
+    def _home_volume_filter(self):
+        """Whether a path lives on the home folder's volume, or ``None`` when unknown."""
+        try:
+            device = os.stat(os.path.expanduser("~")).st_dev
+        except OSError:
+            return None
+
+        def on_home(path):
+            try:
+                return os.lstat(path).st_dev == device
+            except OSError:
+                return False
+
+        return on_home
+
+    def _catalog_entries(self):
+        catalog = _module(self.root, "catalog")
+        try:
+            return catalog.report(self.root)["entries"]
+        except catalog.CatalogError as exc:
+            raise CleanupError(500, "The detector catalog is invalid: {0}".format(exc)) from exc
+
+    def _recommendations(self):
+        rows = self._latest_measurement()
+        if not rows:
+            raise CleanupError(409, "Scan first; recommendations are built from measured sizes")
+        try:
+            home = shutil.disk_usage(os.path.expanduser("~"))
+        except OSError as exc:
+            raise CleanupError(500, "The home disk cannot be measured: {0}".format(exc)) from exc
+        try:
+            memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        except (AttributeError, ValueError, OSError):
+            memory = None
+        monitor = _module(self.root, "monitor").load()
+        preferences = _module(self.root, "preferences").load()["suggestion"]
+        entries = self._catalog_entries()
+        bookmarks = _bookmark_book(self.root).load(catalog_ids=_bookmark_catalog_ids(self.root))["bookmarks"]
+        try:
+            granted = _module(self.root, "permissions").fda().get("granted")
+        except Exception:
+            granted = None
+        report = _module(self.root, "recommend").recommend(
+            entries, rows, total_bytes=home.total, free_bytes=home.free, memory_bytes=memory,
+            events=monitor["state"]["events"], monitor_current=monitor["config"],
+            preferences_current=preferences, bookmarks_current=bookmarks,
+            on_volume=self._home_volume_filter(), full_disk_access=granted)
+        report["measuredAt"] = min(item["measuredAt"] for item in rows)
+        report["staleEntries"] = sorted(item["id"] for item in rows if item.get("stale"))
+        report["current"] = {"monitor": monitor["config"], "preferences": preferences, "bookmarks": bookmarks}
+        # Large items outside the catalog's cleanable set: reviewed and removed on their own pages.
+        runtimes = []
+        if sys.platform == "darwin":
+            try:
+                runtimes = _module(self.root, "simulators").runtimes()["runtimes"]
+            except Exception:
+                runtimes = []
+        report["simulatorRuntimes"] = [
+            {key: item.get(key) for key in ("id", "name", "build", "sizeBytes", "lastUsedAt")} for item in runtimes]
+        return report
+
+    def _apply_recommendations(self, body):
+        sections = body.get("sections")
+        allowed = ("monitor", "preferences", "bookmarks")
+        if (not isinstance(sections, list) or not sections
+                or any(item not in allowed for item in sections)):
+            raise CleanupError(400, "sections must list one or more of: {0}".format(", ".join(allowed)))
+        if body.get("confirm") is not True:
+            raise CleanupError(400, "confirm must be true after the recommendation was reviewed")
+        report = self._recommendations()
+        applied = {}
+        if "monitor" in sections:
+            monitor = _module(self.root, "monitor")
+            monitor.save_config(report["monitor"]["config"])
+            applied["monitor"] = report["monitor"]["config"]
+        if "preferences" in sections:
+            _module(self.root, "preferences").save(report["preferences"])
+            applied["preferences"] = report["preferences"]
+        if "bookmarks" in sections:
+            book = _bookmark_book(self.root)
+            known = _bookmark_catalog_ids(self.root)
+            current = book.load(catalog_ids=known)["bookmarks"]
+            merged, added = _module(self.root, "recommend").merge_bookmarks(
+                current, report["bookmarks"], clock=time.time)
+            try:
+                book.save(merged, catalog_ids=known)
+            except book.BookmarksError as exc:
+                raise CleanupError(409, str(exc)) from exc
+            applied["bookmarks"] = {"added": added, "kept": [item["entryId"] for item in current]}
+        publish_widget(self.root)
+        return {"applied": applied}
+
     def get(self, path, query):
         if path == "/api/cleanup/status":
             _query(query)
@@ -1127,6 +1309,16 @@ class CleanupAPI:
         if path == "/api/cleanup/deep-roots":
             _query(query)
             return {"roots": _module(self.root, "deep").roots(self.root)}
+        if path == "/api/cleanup/scan/cache":
+            _query(query)
+            return _module(self.root, "scancache").load(self.root)
+        if path == "/api/cleanup/disk-alert":
+            # Cheap enough to ask every few seconds: one statvfs per watched volume.
+            _query(query)
+            return _module(self.root, "monitor").disk_alert()
+        if path == "/api/cleanup/recommendations":
+            _query(query)
+            return self._recommendations()
         if path == "/api/cleanup/volumes":
             _query(query)
             return _module(self.root, "volumes").inventory()
@@ -1200,7 +1392,7 @@ class CleanupAPI:
             _query(query)
             widget = _module(self.root, "widget")
             jobs = JOBS.list()
-            payload = widget.build(jobs, jobs)
+            payload = widget.build(_widget_scans(self.root, widget, jobs), jobs)
             payload["publish"] = widget.publish(payload)
             return payload
         if path == "/api/cleanup/jobs":
@@ -1225,6 +1417,26 @@ class CleanupAPI:
 
     def post(self, path, body):
         """The typed POST surface: start a scan, plan or clean; cancel a job."""
+        if path == "/api/cleanup/trash/preview":
+            _object_body(body, "trash-preview")
+            trash = _module(self.root, "trash")
+            try:
+                plan = trash.preview()
+            except trash.TrashError as exc:
+                raise CleanupError(409, str(exc)) from exc
+            return {"previewId": TRASH_PREVIEWS.register(plan), "actionId": plan.action_id, "risk": "high",
+                    "candidateCount": plan.count, "command": list(plan.argv), "expiresAt": plan.created_at + 600}
+        if path == "/api/cleanup/trash/empty":
+            _object_body(body, "trash-empty")
+            preview_id = body.get("previewId")
+            if not isinstance(preview_id, str) or not preview_id:
+                raise CleanupError(400, "previewId must name a confirmed preview")
+            if body.get("confirm") is not True:
+                raise CleanupError(400, "confirm must be true: emptying the Trash is permanent")
+            return JOBS.start_trash_empty(self.root, preview_id)
+        if path == "/api/cleanup/recommendations/apply":
+            _object_body(body, "recommendations-apply")
+            return self._apply_recommendations(body)
         if path == "/api/cleanup/scan":
             _object_body(body, "scan")
             return JOBS.start_scan(self.root, body)
@@ -1432,11 +1644,19 @@ class CleanupAPI:
             # saved preferences. Read-only; the page then plans exactly these ids (plan -> confirm).
             _object_body(body, "suggest")
             job_id = body.get("jobId")
-            job = JOBS.get(job_id) if isinstance(job_id, str) else None
-            if job is None or job.kind != "scan":
-                raise CleanupError(404, "No such scan job")
-            if job.state != "done" or not isinstance(job.result, dict) or job.result.get("cancelled"):
-                raise CleanupError(409, "The scan did not finish, so there is nothing to suggest from")
+            cached = None
+            if job_id is None:  # no job: suggest from the cached measurement, and say so
+                cached = _module(self.root, "scancache").load(self.root)
+                if not cached["available"]:
+                    raise CleanupError(409, "There is no cached scan; run a scan first")
+                scanned = cached["entries"]
+            else:
+                job = JOBS.get(job_id) if isinstance(job_id, str) else None
+                if job is None or job.kind != "scan":
+                    raise CleanupError(404, "No such scan job")
+                if job.state != "done" or not isinstance(job.result, dict) or job.result.get("cancelled"):
+                    raise CleanupError(409, "The scan did not finish, so there is nothing to suggest from")
+                scanned = job.result.get("entries", [])
             catalog = _module(self.root, "catalog")
             try:
                 entries = catalog.report(self.root)["entries"]
@@ -1453,8 +1673,16 @@ class CleanupAPI:
             suggestion_prefs["include"] = suggestion_prefs["include"] + [
                 item for item in flagged if item not in suggestion_prefs["include"] and item not in suggestion_prefs["exclude"]]
             result = _module(self.root, "suggest").suggest(
-                entries, job.result.get("entries", []), suggestion_prefs, free_bytes=free, threshold_bytes=threshold)
+                entries, scanned, suggestion_prefs, free_bytes=free, threshold_bytes=threshold,
+                on_volume=self._home_volume_filter())
             result["configError"] = loaded["configError"]
+            if cached is not None:
+                result["cache"] = {
+                    "measuredAt": cached["measuredAt"], "complete": cached["complete"],
+                    "unmeasured": cached["unmeasured"],
+                    "staleEntries": sorted(item["id"] for item in cached["entries"] if item["stale"]),
+                    "note": cached["note"],
+                }
             return result
         if path == "/api/cleanup/monitor/config":
             _object_body(body, "monitor-config")

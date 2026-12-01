@@ -195,3 +195,54 @@ test("quick-clean command opens the cleanup review dialog without cleaning", asy
   await expect(dialog.getByRole("button", { name: "Back" })).toBeVisible();
   expect(cleans).toBe(0);
 });
+
+test("a disk alert explains itself and opens the quick-clean review", async ({ page }) => {
+  await mockConsole(page);
+  await page.route("**/api/cleanup/catalog", (route) => route.fulfill({ json: { platform: "macos", entries: [
+    { id: "system.caches", name: "Caches", category: "system", risk: "low", hint: "", impact: "", defaultSelected: true, needsPrivilege: false, paths: [] },
+  ] } }));
+  await page.goto("/cleanup/");
+  await expect(page.locator("[data-cleanup-ready]")).toHaveCount(1);
+  await command(page, { command: "disk-alert", route: "critical", detail: "2000000000", ok: false });
+  await expect(page.getByText("Disk almost full")).toBeVisible();
+  await expect(page.getByText("2.0 GB")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Confirm cleanup" })).toBeVisible();
+});
+
+test("emptying the Trash needs a second, explicit click", async ({ page }) => {
+  const emptied: unknown[] = [];
+  await mockConsole(page);
+  await page.route("**/api/cleanup/trash/preview", (route) => route.fulfill({ json: { previewId: "t1", candidateCount: 3, expiresAt: 9_000_000_000 } }));
+  await page.route("**/api/cleanup/trash/empty", (route) => {
+    emptied.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: "trash-1", state: "done", error: null, result: { bytesFreed: 1024 } } });
+  });
+  await page.goto("/cleanup/");
+  await page.getByRole("button", { name: "Check Trash" }).click();
+  await expect(page.getByText("This cannot be undone.")).toBeVisible();
+  expect(emptied).toEqual([]);
+  await page.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.getByText("The Trash was emptied.")).toBeVisible();
+  expect(emptied).toEqual([{ previewId: "t1", confirm: true }]);
+});
+
+test("recommended settings are shown before they are applied", async ({ page }) => {
+  const applied: unknown[] = [];
+  await mockConsole(page);
+  await page.route("**/api/cleanup/recommendations", (route) => route.fulfill({ json: {
+    disk: { totalBytes: 1, freeBytes: 1, warningBytes: 24_000_000_000, underPressure: true },
+    monitor: { config: { enabled: true, intervalSeconds: 60, cooldownSeconds: 3600, volumes: [{ mountPoint: "", minFreeBytes: 1, minFreePercent: 10, criticalFreeBytes: 12_000_000_000, enabled: true }] } },
+    bookmarks: [{ entryId: "system.caches", name: "Caches", bytes: 1024 }],
+  } }));
+  await page.route("**/api/cleanup/recommendations/apply", (route) => {
+    applied.push(route.request().postDataJSON());
+    return route.fulfill({ json: { applied: {} } });
+  });
+  await page.goto("/cleanup/settings/");
+  await page.getByRole("button", { name: "Show recommendation" }).click();
+  await expect(page.getByText("Quick clean items")).toBeVisible();
+  expect(applied).toEqual([]);
+  await page.getByRole("button", { name: "Apply recommended settings" }).click();
+  await expect(page.getByText("Recommended settings applied.")).toBeVisible();
+  expect(applied).toEqual([{ sections: ["monitor", "preferences", "bookmarks"], confirm: true }]);
+});

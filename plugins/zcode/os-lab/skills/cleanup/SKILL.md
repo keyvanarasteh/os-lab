@@ -23,3 +23,10 @@ Catalog ids only. Review never cleans; cleanup_clean needs confirm:true. Widgets
 | engineUsage | none / pending | test or fixture that called the tool |
 | widget | none / pending | UI host rendered the resourceUri |
 | app | none / pending | UI host rendered the lab app |
+
+## Disk care
+
+- `cleanup_scan` with `cached: true` answers from the last scan; scan again before acting on stale entries.
+- `cleanup_recommendations` proposes settings; call `cleanup_recommendations_apply` only after approval, with confirm: true.
+- Cleaning moves to the Trash. Space is freed by `cleanup_trash_preview`, then `cleanup_trash_empty` with confirm: true: permanent.
+

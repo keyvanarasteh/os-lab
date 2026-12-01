@@ -10,6 +10,7 @@ import { EntryMenu, type EntryMenuItem, type EntryMenuState } from "./entry-menu
 import { CategoryIcon, PrivilegeMarker, StatusIcon } from "./icons";
 import { bytes, itemStatusLabel, riskLabel, riskTone, sortEntries, totalsByRisk, type SortOrder } from "./format";
 import { CleanupExtraTools } from "./extra-tools";
+import { RecommendationsCard, SavedScanNote, TrashCard } from "./disk-care";
 import { SimulatorsCard, simulatorActionLabel } from "./simulators-card";
 import { EmulatorsCard, emulatorActionLabel } from "./emulators-card";
 import { EmulatorSetupCard, EmulatorStorageCard } from "./emulator-storage-card";
@@ -403,6 +404,32 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
     setActionError(""); setQuickRefusals("");
     // CUX-02: with no bookmark flagged for quick clean, fall back to the recommended set (scan, plan, confirm).
     if (!(bookmarks?.bookmarks ?? []).some((item) => item.quickClean)) { scanAndReview(); return; }
+    planQuickClean();
+  }
+
+  /**
+   * The disk guard's review. It plans the quick-clean bookmarks, or without any scans just the
+   * low-risk entries: a full scan takes minutes of disk reads. A still-low disk raises the app
+   * again every few minutes, so one review per half hour is enough.
+   */
+  function diskReview() {
+    const key = "oslab.diskReviewAt";
+    try {
+      if (Date.now() - Number(window.sessionStorage.getItem(key) ?? 0) < 30 * 60 * 1000) return;
+      window.sessionStorage.setItem(key, String(Date.now()));
+    } catch { /* storage unavailable: review every time */ }
+    setActionError(""); setQuickRefusals("");
+    void api.cleanupBookmarks()
+      .then((payload) => (payload.bookmarks ?? []).some((item) => item.quickClean))
+      .catch(() => false)
+      .then((flagged) => {
+        if (flagged) { planQuickClean(); return; }
+        const safe = entries.filter((item) => item.risk === "low" && !item.needsPrivilege && item.cleanable !== false);
+        scanAndReview((safe.length ? safe : entries).map((item) => item.id));
+      });
+  }
+
+  function planQuickClean() {
     void api.cleanupBookmarkQuickClean()
       .then((response) => {
         setQuickRefusals(response.refusals.map((item) => item.reason).join(" "));
@@ -478,6 +505,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
     const host = window as unknown as {
       __oslabNavigate?: (route: string) => void;
       __oslabQuickClean?: () => void;
+      __oslabDiskReview?: () => void;
     };
     host.__oslabNavigate = (route: string) => {
       const id = route.replace(/\/+$/, "");
@@ -490,6 +518,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
       navigateTo(id as CleanupPageId);
     };
     host.__oslabQuickClean = () => runQuickClean();
+    host.__oslabDiskReview = () => diskReview();
     // The closures must track the latest navigateTo/page state, so this runs
     // after every render instead of declaring dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -543,7 +572,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
     void api.cleanupSuggest(jobId).then((suggestion) => {
       if (!suggestion.items.length) { setReviewNote("The scan found nothing to suggest. Adjust the suggestion settings or open Advanced scan."); return; }
       const need = suggestion.pressure.underPressure && !suggestion.pressure.covers
-        ? ` Safe items cover ${bytes(suggestion.totalBytes)} of the ${bytes(suggestion.pressure.shortfallBytes)} the disk needs; Space Explorer can find more.` : "";
+        ? ` Safe items cover ${bytes(suggestion.pressure.reclaimableBytes ?? suggestion.totalBytes)} of the ${bytes(suggestion.pressure.shortfallBytes)} the disk needs; Space Explorer can find more.` : "";
       setReviewNote(`Suggested ${bytes(suggestion.totalBytes)} from ${suggestion.items.length} items.${need}`);
       void start(() => api.cleanupPlan(suggestion.items.map((item) => item.id), "trash"));
     }).catch((error) => setActionError(errorText(error)));
@@ -564,10 +593,10 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   });
-  function scanAndReview() {
+  function scanAndReview(ids: string[] = entries.map((item) => item.id)) {
     autoReview.current = true;
     setReviewNote("");
-    void start(() => api.cleanupScan(entries.map((item) => item.id)));
+    void start(() => api.cleanupScan(ids));
   }
   const planFollowsScan = !!planJob && jobs.findIndex((job) => job.id === planJob.id) <= jobs.findIndex(isScan);
   const planMatches = !!latestPlan && planFollowsScan && latestPlan.mode === "trash" && JSON.stringify([...(planJob?.request.entryIds ?? [])].sort()) === JSON.stringify([...suggestedIds].sort());
@@ -698,6 +727,9 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
           </span>}
         </>} />
       {!PUBLIC && <MonitorBanner monitor={monitor} scanHref={link("scan/")} />}
+      {/* The desktop disk guard starts the review only once the page can run one. */}
+      {!PUBLIC && canWork && entries.length > 0 && !confirm && !bookmarkConfirm && <span hidden data-cleanup-ready />}
+      {!PUBLIC && page === "" && !latestScan && <SavedScanNote />}
       {!PUBLIC && page === "" && <SimulatorSetupCard />}
       {!PUBLIC && page === "" && <EmulatorSetupCard />}
       {(page !== "" || PUBLIC) && <nav aria-label="Cleanup pages" className="flex flex-wrap gap-2">{tabs.map((tab) =>
@@ -715,7 +747,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <ScanCard active={active} entries={entries} measured={sizes} checked={dashChecked ?? defaultChecked} setChecked={setDashChecked}
                 canWork={canWork} scanned={!!latestScan} error={actionError} note={reviewNote}
                 onScan={() => { autoReview.current = false; setReviewNote(""); void start(() => api.cleanupScan(entries.map((item) => item.id))); }}
-                onScanReview={scanAndReview} onCancel={() => void cancel()}
+                onScanReview={() => scanAndReview()} onCancel={() => void cancel()}
                 onClean={(ids) => void start(() => api.cleanupPlan(ids, "trash"))}
                 groupHref={(id) => link(`catalog/#${id}`)} />
               {/* CUX-09: everything else, collapsed, with a live one-line summary; nothing is removed from the app. */}
@@ -751,12 +783,14 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <div className="mt-3 flex gap-2"><a className="iux-btn" href={link("results/")}>View report</a><a className="iux-btn" href={link("leftovers/")}>View leftovers</a><a className="iux-btn" href={link("history/")}>History</a></div>
             </Section>}
           </>}
+          {page === "" && !PUBLIC && status?.state === "ready" && <TrashCard />}
           {page === "settings" && !PUBLIC && status?.state === "ready" && <>
             <BookmarksSection bookmarks={bookmarks} reload={reloadBookmarks}
               onQuickClean={(job) => { setActive(job); setJobs((old) => [job, ...old.filter((row) => row.id !== job.id)]); setBookmarkConfirm(true); }}
               onCatalogChanged={() => { void api.cleanupCatalog().then((catalog) => setEntries((current) => catalog.entries ?? current)).catch(() => {}); }} />
             <PermissionsCard permissions={permissions} />
             <MonitorCard monitor={monitor} volumes={volumes} reload={monitorReload} />
+            <RecommendationsCard onApplied={() => { monitorReload(); reloadBookmarks(); }} />
             <WidgetsCard snapshot={widget} reload={reloadWidget} />
             <Section id="cleanup-tools" title="Tools & advanced" description="The detailed cleanup tools, one click away.">
               <OverviewCards go={goCard} />

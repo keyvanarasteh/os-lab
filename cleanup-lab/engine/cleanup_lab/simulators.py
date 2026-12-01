@@ -75,7 +75,7 @@ def runtimes(*, platform=None, run=None):
         return {"available": False, "reason": "Xcode simulators require macOS", "runtimes": []}
     try:
         result = run(["xcrun", "simctl", "runtime", "list", "-j"], shell=False, capture_output=True,
-                     text=True, timeout=10, check=False)
+                     text=True, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         return {"available": False, "reason": str(exc), "runtimes": []}
     if result.returncode != 0:

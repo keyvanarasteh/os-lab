@@ -199,8 +199,20 @@ def linux_rows(env=None, *, mountinfo_text=None, mountinfo_reader=_read_proc_mou
     return rows, ""
 
 
+#: A volume's class does not change from one second to the next, and every inventory asked
+#: ``diskutil`` twice per volume: widget publishes and monitor ticks spent seconds on it.
+PROBE_CACHE_SECONDS = 60
+_REAL_RUN = subprocess.run
+_PROBES = {}
+
+
 def _diskutil_info(device, runner=subprocess.run):
     """Fixed-argv ``diskutil info -plist`` probe; None when it does not answer."""
+    cacheable = runner is _REAL_RUN
+    if cacheable:
+        found = _PROBES.get(device)
+        if found is not None and time.monotonic() - found[0] < PROBE_CACHE_SECONDS:
+            return found[1]
     try:
         result = runner(
             ["diskutil", "info", "-plist", device], shell=False, capture_output=True,
@@ -214,7 +226,11 @@ def _diskutil_info(device, runner=subprocess.run):
         data = plistlib.loads(result.stdout)
     except Exception:
         return None
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    if cacheable:
+        _PROBES[device] = (time.monotonic(), data)
+    return data
 
 
 def macos_rows(env=None, *, mount_output=None, diskutil_query=None, runner=subprocess.run):

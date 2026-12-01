@@ -1265,12 +1265,11 @@
       "id": "developers.vscode-extensions",
       "name": "VS Code extensions",
       "category": "developer",
-      "risk": "low",
+      "risk": "high",
       "hint": "Developer tool data under this account. Review the path and risk before cleaning.",
       "impact": "Installed extensions disappear and the editor reinstalls those that settings sync lists.",
       "defaultSelected": false,
-      "needsPrivilege": false,
-      "paths": {
+      "needsPrivilege": false, "cleanable": false, "paths": {
         "macos": [
           "~/.vscode/extensions"
         ],
@@ -1290,12 +1289,11 @@
       "id": "developers.vscode-insiders-extensions",
       "name": "VS Code Insiders extensions",
       "category": "developer",
-      "risk": "low",
+      "risk": "high",
       "hint": "Developer tool data under this account. Review the path and risk before cleaning.",
       "impact": "Installed extensions disappear and the editor reinstalls those that settings sync lists.",
       "defaultSelected": false,
-      "needsPrivilege": false,
-      "paths": {
+      "needsPrivilege": false, "cleanable": false, "paths": {
         "macos": [
           "~/.vscode-insiders/extensions"
         ],
@@ -1483,6 +1481,235 @@
       },
       "cleanable": false,
       "note": "Report-only: remove packages with `brew uninstall <name>`."
+    },
+    {
+      "id": "developers.vscode-caches",
+      "name": "VS Code caches",
+      "category": "developer",
+      "risk": "low",
+      "hint": "Generated web, script and download caches of the editor. Settings and workspaces are not included.",
+      "impact": "The editor rebuilds them; its next start is slower.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "owningProcesses": [
+        "Code Helper",
+        "Code Helper (Renderer)",
+        "Code Helper (GPU)",
+        "Code Helper (Plugin)",
+        "Code.exe"
+      ],
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/Code/Cache",
+          "~/Library/Application Support/Code/CachedData",
+          "~/Library/Application Support/Code/CachedExtensionVSIXs",
+          "~/Library/Application Support/Code/Code Cache",
+          "~/Library/Application Support/Code/GPUCache"
+        ],
+        "linux": [
+          "~/.config/Code/Cache",
+          "~/.config/Code/CachedData",
+          "~/.config/Code/CachedExtensionVSIXs",
+          "~/.config/Code/Code Cache",
+          "~/.config/Code/GPUCache"
+        ],
+        "windows": [
+          "%APPDATA%\\Code\\Cache",
+          "%APPDATA%\\Code\\CachedData",
+          "%APPDATA%\\Code\\CachedExtensionVSIXs",
+          "%APPDATA%\\Code\\Code Cache",
+          "%APPDATA%\\Code\\GPUCache"
+        ]
+      }
+    },
+    {
+      "id": "developers.vscode-insiders-caches",
+      "name": "VS Code Insiders caches",
+      "category": "developer",
+      "risk": "low",
+      "hint": "Generated web, script and download caches of the editor. Settings and workspaces are not included.",
+      "impact": "The editor rebuilds them; its next start is slower.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "owningProcesses": [
+        "Code - Insiders Helper",
+        "Code - Insiders Helper (Renderer)",
+        "Code - Insiders Helper (GPU)",
+        "Code - Insiders Helper (Plugin)",
+        "Code - Insiders.exe"
+      ],
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/Code - Insiders/Cache",
+          "~/Library/Application Support/Code - Insiders/CachedData",
+          "~/Library/Application Support/Code - Insiders/CachedExtensionVSIXs",
+          "~/Library/Application Support/Code - Insiders/Code Cache",
+          "~/Library/Application Support/Code - Insiders/GPUCache"
+        ],
+        "linux": [
+          "~/.config/Code - Insiders/Cache",
+          "~/.config/Code - Insiders/CachedData",
+          "~/.config/Code - Insiders/CachedExtensionVSIXs",
+          "~/.config/Code - Insiders/Code Cache",
+          "~/.config/Code - Insiders/GPUCache"
+        ],
+        "windows": [
+          "%APPDATA%\\Code - Insiders\\Cache",
+          "%APPDATA%\\Code - Insiders\\CachedData",
+          "%APPDATA%\\Code - Insiders\\CachedExtensionVSIXs",
+          "%APPDATA%\\Code - Insiders\\Code Cache",
+          "%APPDATA%\\Code - Insiders\\GPUCache"
+        ]
+      }
+    },
+    {
+      "id": "developers.cursor-caches",
+      "name": "Cursor caches",
+      "category": "developer",
+      "risk": "low",
+      "hint": "Generated web, script and download caches of the editor. Settings and workspaces are not included.",
+      "impact": "The editor rebuilds them; its next start is slower.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "owningProcesses": [
+        "Cursor Helper",
+        "Cursor Helper (Renderer)",
+        "Cursor Helper (GPU)",
+        "Cursor Helper (Plugin)",
+        "Cursor.exe"
+      ],
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/Cursor/Cache",
+          "~/Library/Application Support/Cursor/CachedData",
+          "~/Library/Application Support/Cursor/CachedExtensionVSIXs",
+          "~/Library/Application Support/Cursor/Code Cache",
+          "~/Library/Application Support/Cursor/GPUCache"
+        ],
+        "linux": [
+          "~/.config/Cursor/Cache",
+          "~/.config/Cursor/CachedData",
+          "~/.config/Cursor/CachedExtensionVSIXs",
+          "~/.config/Cursor/Code Cache",
+          "~/.config/Cursor/GPUCache"
+        ],
+        "windows": [
+          "%APPDATA%\\Cursor\\Cache",
+          "%APPDATA%\\Cursor\\CachedData",
+          "%APPDATA%\\Cursor\\CachedExtensionVSIXs",
+          "%APPDATA%\\Cursor\\Code Cache",
+          "%APPDATA%\\Cursor\\GPUCache"
+        ]
+      }
+    },
+    {
+      "id": "developers.antigravity-ide-caches",
+      "name": "Antigravity IDE caches",
+      "category": "developer",
+      "risk": "low",
+      "hint": "Generated web, script and download caches of the editor. Settings and workspaces are not included.",
+      "impact": "The editor rebuilds them; its next start is slower.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "owningProcesses": [
+        "Antigravity IDE Helper",
+        "Antigravity IDE Helper (Renderer)",
+        "Antigravity IDE Helper (GPU)",
+        "Antigravity IDE Helper (Plugin)",
+        "Antigravity IDE.exe"
+      ],
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/Antigravity IDE/Cache",
+          "~/Library/Application Support/Antigravity IDE/CachedData",
+          "~/Library/Application Support/Antigravity IDE/CachedExtensionVSIXs",
+          "~/Library/Application Support/Antigravity IDE/Code Cache",
+          "~/Library/Application Support/Antigravity IDE/GPUCache"
+        ],
+        "linux": [
+          "~/.config/Antigravity IDE/Cache",
+          "~/.config/Antigravity IDE/CachedData",
+          "~/.config/Antigravity IDE/CachedExtensionVSIXs",
+          "~/.config/Antigravity IDE/Code Cache",
+          "~/.config/Antigravity IDE/GPUCache"
+        ],
+        "windows": [
+          "%APPDATA%\\Antigravity IDE\\Cache",
+          "%APPDATA%\\Antigravity IDE\\CachedData",
+          "%APPDATA%\\Antigravity IDE\\CachedExtensionVSIXs",
+          "%APPDATA%\\Antigravity IDE\\Code Cache",
+          "%APPDATA%\\Antigravity IDE\\GPUCache"
+        ]
+      }
+    },
+    {
+      "id": "developers.claude-desktop-vm",
+      "name": "Claude Desktop virtual machine",
+      "category": "developer",
+      "risk": "high",
+      "hint": "The disk image of Claude Desktop's local sandbox. Measured only.",
+      "impact": "The app downloads it again; sandbox state is lost.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/Claude/vm_bundles"
+        ]
+      },
+      "cleanable": false
+    },
+    {
+      "id": "developers.autoclaw-data",
+      "name": "AutoClaw data",
+      "category": "developer",
+      "risk": "high",
+      "hint": "Toolchains, accounts and settings of the app. Measured only.",
+      "impact": "Deleting it signs the app out and removes its tools.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/AutoClaw-oversea-official"
+        ]
+      },
+      "cleanable": false
+    },
+    {
+      "id": "developers.cursor-agent",
+      "name": "Cursor agent versions",
+      "category": "developer",
+      "risk": "high",
+      "hint": "Installed versions of the command line agent. Measured only.",
+      "impact": "Deleting the active version breaks the command.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/.local/share/cursor-agent"
+        ]
+      },
+      "cleanable": false
+    },
+    {
+      "id": "developers.nuget",
+      "name": "NuGet packages",
+      "category": "developer",
+      "risk": "low",
+      "hint": "Packages restored for .NET projects.",
+      "impact": "The next restore downloads them again.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/.nuget/packages"
+        ],
+        "linux": [
+          "~/.nuget/packages"
+        ],
+        "windows": [
+          "%USERPROFILE%\\.nuget\\packages"
+        ]
+      }
     }
   ]
 }

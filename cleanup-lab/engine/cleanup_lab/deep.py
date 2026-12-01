@@ -105,7 +105,7 @@ def simulators(root, *, platform=None, env=None, run=None):
         return {"available": False, "reason": "Xcode simulators require macOS", "devices": []}
     try:
         result = run(["xcrun", "simctl", "list", "-j", "devices"], shell=False,
-                     capture_output=True, text=True, timeout=5, check=False)
+                     capture_output=True, text=True, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         return {"available": False, "reason": str(exc), "devices": []}
     if result.returncode != 0:

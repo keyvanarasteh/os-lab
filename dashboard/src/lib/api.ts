@@ -660,6 +660,7 @@ export interface CleanupMonitorVolumeConfig {
   volume: { freeBytes: number | null; totalBytes: number | null; usage: number | null; kind: string | null } | null;
 }
 export interface CleanupMonitorStatus {
+  showApp?: boolean;
   enabled: boolean; running: boolean; intervalSeconds: number; cooldownSeconds: number;
   /** CUX-07: repeat a standing warning after this long (0 = never) and notify outside the window. */
   reminderSeconds?: number; notify?: boolean;
@@ -674,7 +675,7 @@ export interface CleanupMonitorStatus {
   checkedAt: number;
 }
 export interface CleanupMonitorConfig {
-  enabled: boolean; intervalSeconds: number; cooldownSeconds: number; reminderSeconds?: number; notify?: boolean;
+  enabled: boolean; intervalSeconds: number; cooldownSeconds: number; reminderSeconds?: number; notify?: boolean; showApp?: boolean;
   volumes: { mountPoint: string; minFreeBytes: number; minFreePercent: number; criticalFreeBytes?: number | null; enabled: boolean }[];
 }
 /** CUX-08: the saved suggestion preferences and what a scan suggests under them. */
@@ -687,8 +688,19 @@ export interface CleanupSuggestion {
   mode: CleanupSuggestionPrefs["mode"];
   items: { id: string; name: string; bytes: number; risk: string; reason: string }[];
   totalBytes: number;
-  pressure: { underPressure: boolean; freeBytes: number | null; targetFreeBytes: number | null; shortfallBytes: number; covers: boolean; remainingBytes: number };
+  pressure: { underPressure: boolean; freeBytes: number | null; targetFreeBytes: number | null; shortfallBytes: number; covers: boolean; remainingBytes: number; reclaimableBytes?: number };
   skipped: { id: string; reason: string }[]; ignoredIds: string[]; configError: string | null;
+}
+export interface CleanupTrashPreview { previewId: string; candidateCount: number; expiresAt: number }
+export interface CleanupTrashJob { id: string; state: string; error: string | null; result: { bytesFreed?: number } | null }
+export interface CleanupScanCache {
+  available: boolean; measuredAt: number | null; unmeasured: string[];
+  entries: { id: string; sizeBytes: number; stale: boolean }[];
+}
+export interface CleanupRecommendations {
+  disk: { totalBytes: number; freeBytes: number; warningBytes: number; underPressure: boolean };
+  monitor: { config: CleanupMonitorConfig };
+  bookmarks: { entryId: string; name: string; bytes: number }[];
 }
 /** CLNP-23: one registered Space Explorer root. */
 export interface CleanupExplorerRoot {
@@ -1103,6 +1115,12 @@ export const api = {
   cleanupRevealEntry: (entryId: string) => post<{ revealed: string }>("/api/cleanup/entries/reveal", { entryId }),
   cleanupMonitorEvaluate: () => post<CleanupMonitorStatus>("/api/cleanup/monitor/evaluate"),
   cleanupVolumes: () => call<CleanupVolumes>("/api/cleanup/volumes"),
+  cleanupScanCache: () => call<CleanupScanCache>("/api/cleanup/scan/cache"),
+  cleanupRecommendations: () => call<CleanupRecommendations>("/api/cleanup/recommendations"),
+  cleanupRecommendationsApply: (sections: string[]) => post<{ applied: object }>("/api/cleanup/recommendations/apply", { sections, confirm: true }),
+  cleanupTrashPreview: () => post<CleanupTrashPreview>("/api/cleanup/trash/preview"),
+  cleanupTrashEmpty: (previewId: string) => post<CleanupTrashJob>("/api/cleanup/trash/empty", { previewId, confirm: true }),
+  cleanupTrashJob: (id: string) => call<CleanupTrashJob>(`/api/cleanup/jobs/${encodeURIComponent(id)}`),
   /** CLN-27: relocatable entries and destination volumes, then plan → confirm → run. */
   cleanupRelocation: () => call<CleanupRelocationStatus>("/api/cleanup/relocation"),
   cleanupRelocationPlan: (action: "move" | "restore" | "relink" | "resume", entryId: string, destination: string) =>

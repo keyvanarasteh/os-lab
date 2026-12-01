@@ -162,6 +162,28 @@ is counted once per scan by `(device, inode)`, and an unreadable path is reporte
 callback is throttled, and a cancel returns the partial counters with
 `"cancelled": true`.
 
+## Scan cache
+
+[[cleanup-lab/engine/cleanup_lab/scancache.py]] keeps each entry's last finished measurement for display, suggestions and the widget. A scan or plan never skips a walk because of it.
+
+The file lives in the private state folder. A different `CACHE_SCHEMA` or
+`scan.SCAN_SCHEMA`, platform, home folder or a corrupt file removes it, so an
+app update that changes neither number keeps it. An entry whose catalog
+definition changed is discarded; changed or new paths, a replaced or modified
+root folder and an age over a day mark it `stale`. Cancelled scans and paths
+that failed are never stored. Plans are not persisted: they stay single-use,
+expiring and fingerprinted. `GET /api/cleanup/scan/cache` and
+`cleanup_scan` with `cached: true` read it.
+
+## Recommendations
+
+[[cleanup-lab/engine/cleanup_lab/recommend.py]] proposes monitor thresholds, suggestion preferences and quick-clean bookmarks from measured sizes, and reports what was not measured.
+
+Quick clean holds only low-risk entries that free space on the home volume,
+without counting a folder twice. Automatic cleaning stays off, because a Trash
+move frees nothing until the Trash is emptied. Applying needs `confirm: true`,
+replaces only the chosen sections and never edits a user's bookmark.
+
 ## Plan → clean
 
 [[cleanup-lab/engine/cleanup_lab/clean.py]] previews and runs destructive work; only a confirmed, unexpired plan can move a file.
@@ -213,6 +235,14 @@ items are removed whole; the crash report, font cache and Spotlight folders are
 emptied and kept. `/private/var/folders` is never removed. An item counts as
 `deleted` only when the script reports it and the disk agrees. macOS and Linux
 only. A temporary item the user owns still goes to the Trash.
+
+### Folders the system keeps
+
+`contentsOnly` entries (user caches and logs) plan their children, because macOS refuses to rename the folder itself.
+
+On macOS an item on another volume moves to that volume's `.Trashes/<uid>`; it
+is never copied onto the system disk. Temporary, privileged, Spotlight and
+contents-only folders cannot be relocated.
 
 ## Readiness
 
@@ -473,6 +503,30 @@ tick so a saved config applies without a restart. Typed endpoints:
 `POST /api/cleanup/monitor/evaluate`; `labctl cleanup monitor` prints the
 read-only status. The dashboard's monitor card and page-top warning banner
 share one poller that only runs while the runner is enabled.
+
+### Disk guard
+
+The desktop app brings itself forward on the Cleanup dashboard when a watched disk becomes low, so a full system disk is seen before the system fails.
+
+`GET /api/cleanup/disk-alert` measures with one `statvfs` per volume, using the
+monitor thresholds, or a 3 GiB / 2 % floor on the home volume while the monitor
+is off; `showApp: false` silences it. [[app/src-tauri/src/diskguard.rs]] asks
+every 15 s, raises once per level, repeats every 10 minutes while critical and
+opens the Cleanup dashboard at warning and critical level and starts one review
+per half hour, limited to quick-clean bookmarks or low-risk entries: nothing is
+cleaned without confirmation. The monitor
+keeps reporting when its store cannot be written, and ticks every 60 s (20 s
+when critical) while low. Store writes are locked across processes. With the
+app closed, only the opt-in LaunchAgent
+([[cleanup-lab/engine/cleanup_lab/guard_agent.py]]) opens it.
+
+### Emptying the Trash
+
+A clean moves to the Trash, so [[cleanup-lab/engine/cleanup_lab/trash.py]] empties it as a separate, permanent, previewed and confirmed action.
+
+macOS asks Finder with fixed argv (every volume's Trash; needs the Automation
+permission), Linux removes what is inside the freedesktop Trash and Windows has
+no action. The run is audited like other tool actions and counted as reclaimed.
 
 ### Bookmarks (CLNP-14…19)
 

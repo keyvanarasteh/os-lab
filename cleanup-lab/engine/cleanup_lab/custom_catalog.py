@@ -178,7 +178,7 @@ def save(entries, *, env=None, platform=None):
         "entries": [
             {"entry": {key: value for key, value in entry.items()
                        if key not in ("createdAt", "family", "file", "toolName",
-                                      "cacheEnv", "envSuffix", "probeArgv")},
+                                      "cacheEnv", "envSuffix", "probeArgv", "contentsOnly")},
              "createdAt": entry["createdAt"]}
             for entry in ordered
         ],
