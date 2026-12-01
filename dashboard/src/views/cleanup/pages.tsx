@@ -715,7 +715,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
   ];
   return <AppShell activeId={`cleanup-${page || "dashboard"}`}>
     <TopBar title="Cleanup Lab" icon={<BroomIcon size={20} />} />
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6" onClick={onNavClick}>
+    <main className={`mx-auto flex w-full flex-col gap-5 p-4 sm:p-6 ${page === "" && !PUBLIC ? "max-w-5xl xl:max-w-7xl 2xl:max-w-[112rem]" : "max-w-5xl"}`} onClick={onNavClick}>
       <PageHead toolbarOnly icon={<BroomIcon size={22} />} title="Cleanup Lab" description="Measure reclaimable space, review a plan, then confirm each clean."
         actions={<>
           {page === "" && !PUBLIC && <a className="iux-btn" href={link("settings/")}>Settings</a>}
@@ -741,7 +741,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
             {(status?.requirements ?? []).filter((item) => !item.found).map((item) => <p key={item.id}>{item.label}: {item.hint}</p>)}
             <button type="button" className="iux-btn mt-3" onClick={() => { setLoading(true); void api.cleanupStatus().then(setStatus).catch((error) => setLoadError(errorText(error))).finally(() => setLoading(false)); }}>Re-check</button>
           </Section>}
-          {page === "" && <>
+          {page === "" && <div data-cleanup-bento className="grid grid-cols-1 items-start gap-5 xl:grid-cols-6 2xl:grid-cols-12 [&>*]:min-w-0 [&>*]:xl:col-span-3 [&>*]:2xl:col-span-4">
             {!PUBLIC && status?.state === "ready" && <StorageHero volumes={volumes} onRefresh={reloadVolumes} />}
             {!PUBLIC && status?.state === "ready" && <>
               <ScanCard active={active} entries={entries} measured={sizes} checked={dashChecked ?? defaultChecked} setChecked={setDashChecked}
@@ -749,9 +749,11 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
                 onScan={() => { autoReview.current = false; setReviewNote(""); void start(() => api.cleanupScan(entries.map((item) => item.id))); }}
                 onScanReview={() => scanAndReview()} onCancel={() => void cancel()}
                 onClean={(ids) => void start(() => api.cleanupPlan(ids, "trash"))}
+                onCleanFound={(ids) => { void (async () => { await cancel(); await start(() => api.cleanupPlan(ids, "trash")); })(); }}
                 groupHref={(id) => link(`catalog/#${id}`)} />
               {/* CUX-09: everything else, collapsed, with a live one-line summary; nothing is removed from the app. */}
-              <CareList label="Cleanup options">
+              {!PUBLIC && <TrashCard />}
+              <div className="xl:col-span-6! 2xl:col-span-12!"><CareList label="Cleanup options">
                 <CareRow id="overview-suggestions" title="Suggestions" summary={<><span>{prefsSummary}</span> · <span>saved on this computer</span></>}>
                   <SuggestionSettings entries={entries} sizes={sizes} onSaved={(saved) => setPrefsSummary(saved.mode)} />
                 </CareRow>
@@ -768,7 +770,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
                 <CareRow id="cleanup-tools" title="All tools" summary="scan, explore, containers, packages, relocation, history and more">
                   <OverviewCards go={goCard} />
                 </CareRow>
-              </CareList>
+              </CareList></div>
             </>}
             {active?.state === "failed" && <Status value={{ ok: false, text: active.error || "The cleanup job failed." }} />}
             {actionError && page === "" && <Status value={{ ok: false, text: actionError }} />}
@@ -782,8 +784,7 @@ export default function CleanupPage({ page: initialPage = "" }: { page?: Cleanup
               <p className="mt-3 text-sm"><span dir="ltr" className="tabular-nums">{bytes(latestClean.totals.bytes)}</span>{latestClean.totals.deleted ? " removed. Items moved to Trash are not yet freed." : " moved to Trash, not yet freed."}</p>
               <div className="mt-3 flex gap-2"><a className="iux-btn" href={link("results/")}>View report</a><a className="iux-btn" href={link("leftovers/")}>View leftovers</a><a className="iux-btn" href={link("history/")}>History</a></div>
             </Section>}
-          </>}
-          {page === "" && !PUBLIC && status?.state === "ready" && <TrashCard />}
+          </div>}
           {page === "settings" && !PUBLIC && status?.state === "ready" && <>
             <BookmarksSection bookmarks={bookmarks} reload={reloadBookmarks}
               onQuickClean={(job) => { setActive(job); setJobs((old) => [job, ...old.filter((row) => row.id !== job.id)]); setBookmarkConfirm(true); }}

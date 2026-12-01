@@ -79,6 +79,21 @@ class _Progress:
         self.files_seen = 0
         self.current = ""
         self.current_entry = ""
+        self.found = {}  # entry id -> bytes, only for entries whose every path is measured
+        self._left = {}
+        self._bytes = {}
+
+    def expect(self, entry_id, count):
+        """Register how many paths an entry has so it is reported once all are measured."""
+        self._left[entry_id] = self._left.get(entry_id, 0) + count
+
+    def path_measured(self, entry_id, size):
+        """Fold one measured path in; the entry joins ``found`` when its last path lands."""
+        with self._lock:
+            self._bytes[entry_id] = self._bytes.get(entry_id, 0) + int(size or 0)
+            self._left[entry_id] = self._left.get(entry_id, 1) - 1
+            if self._left[entry_id] <= 0 and self._bytes[entry_id] > 0:
+                self.found[entry_id] = self._bytes[entry_id]
 
     def start_entry(self, name):
         """Name the catalog entry a worker just started measuring (shown as the scan's category)."""
@@ -117,6 +132,7 @@ class _Progress:
             "filesSeen": self.files_seen,
             "currentPath": self.current,
             "currentEntry": self.current_entry,
+            "found": dict(self.found),
         }
 
 
@@ -350,6 +366,7 @@ def scan_catalog(
     results = []
     pending = []  # reports a worker must fill in
     entry_names = {}  # id(report) -> the entry name shown while that path is measured
+    entry_ids_of = {}  # id(report) -> catalog id, for live findings
     for entry in wanted:
         result = {field: entry.get(field) for field in _ENTRY_FIELDS}
         result["paths"] = []
@@ -369,14 +386,20 @@ def scan_catalog(
             result["paths"].append(report)
             pending.append(report)
             entry_names[id(report)] = entry.get("name") or entry["id"]
+            entry_ids_of[id(report)] = entry["id"]
 
     progress = _Progress(len(pending), progress_callback)
+    for report in pending:
+        progress.expect(entry_ids_of[id(report)], 1)
     seen_inodes = _InodeSet()
     cancelled_seen = _cancelled(cancel)
 
     def run_one(report):
         progress.start_entry(entry_names.get(id(report), ""))
-        return measure_path(report["path"], cancel=cancel, seen_inodes=seen_inodes, progress=progress)
+        measured = measure_path(report["path"], cancel=cancel, seen_inodes=seen_inodes, progress=progress)
+        if not _cancelled(cancel):
+            progress.path_measured(entry_ids_of[id(report)], measured.get("sizeBytes"))
+        return measured
 
     if len(pending) == 1 or workers == 1:
         for report in pending:

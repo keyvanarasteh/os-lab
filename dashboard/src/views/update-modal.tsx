@@ -55,6 +55,8 @@ export function UpdateModal() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const box = useRef<HTMLDialogElement>(null);
   const started = useRef(false);
+  /** Set when this window asked for the install: a fast worker can answer already "done", with no earlier phase to see. */
+  const installAsked = useRef(false);
 
   const runChecks = useCallback(async (force: boolean) => {
     setChecking(true);
@@ -124,7 +126,8 @@ export function UpdateModal() {
   // An opened installer starts the close flow and brings the center forward.
   const lastPhase = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (phase === "done" && lastPhase.current && lastPhase.current !== "done") {
+    if (phase === "done" && (installAsked.current || (lastPhase.current && lastPhase.current !== "done"))) {
+      installAsked.current = false;
       setCloseFlow("auto");
       setOpen(true);
     }
@@ -154,10 +157,12 @@ export function UpdateModal() {
     setAppBusy(true);
     setAppResult(null);
     setCloseFlow("off");
+    installAsked.current = true;
     try {
       const next = await api.appUpdateInstall();
       setApp((old) => ({ ...(old ?? next), ...next }));
     } catch (e) {
+      installAsked.current = false;
       setAppResult({ ok: false, text: message(e) });
     } finally {
       setAppBusy(false);
