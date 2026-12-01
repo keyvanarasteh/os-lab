@@ -3685,5 +3685,19 @@
   "Check interval": "فاصله بررسی",
   "Quick clean items": "موارد پاک‌سازی سریع",
   "Apply recommended settings": "اعمال تنظیمات پیشنهادی",
-  "Recommended settings applied.": "تنظیمات پیشنهادی اعمال شد."
+  "Recommended settings applied.": "تنظیمات پیشنهادی اعمال شد.",
+  "Agent plugins": "افزونه‌های عامل",
+  "Server and lab skills for each agent app. Every change is previewed first.": "سرور و مهارت‌های آزمایشگاه برای هر برنامه عامل. هر تغییر ابتدا پیش‌نمایش می‌شود.",
+  "Check all": "بررسی همه",
+  "Copy terminal setup": "رونوشت راه‌اندازی ترمینال",
+  "Connect a client": "اتصال کلاینت",
+  "Copy a config, or open its guide.": "پیکربندی را رونوشت کنید یا راهنمای آن را باز کنید.",
+  "Standard library only. Start it from the repo.": "فقط کتابخانه استاندارد. آن را از مخزن اجرا کنید.",
+  "tools, plus prompts and Cleanup Lab UI resources.": "ابزار، به‌علاوه پرامپت‌ها و منابع رابط Cleanup Lab.",
+  "Console offline": "کنسول آفلاین",
+  "Install from this page, or run the command in a terminal.": "از همین صفحه نصب کنید یا دستور را در ترمینال اجرا کنید.",
+  "MCP only, without the plugin": "فقط MCP، بدون افزونه",
+  "Claude updates": "به‌روزرسانی‌های Claude",
+  "Codex installs run in a terminal.": "نصب Codex در ترمینال اجرا می‌شود.",
+  "tools": "ابزار"
 }

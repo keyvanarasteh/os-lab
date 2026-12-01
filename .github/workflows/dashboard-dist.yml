@@ -18,6 +18,7 @@ on:
     paths:
       - 'dashboard/**'
       - 'docs/legal/**'
+      - 'console/mcp_verification.json'
       - '!dashboard/dist/**'
       - '.github/workflows/dashboard-dist.yml'
   workflow_dispatch:

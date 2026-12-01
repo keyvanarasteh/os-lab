@@ -3685,5 +3685,19 @@
   "Check interval": "Prüfintervall",
   "Quick clean items": "Elemente der Schnellbereinigung",
   "Apply recommended settings": "Empfohlene Einstellungen anwenden",
-  "Recommended settings applied.": "Empfohlene Einstellungen angewendet."
+  "Recommended settings applied.": "Empfohlene Einstellungen angewendet.",
+  "Agent plugins": "Agent-Plugins",
+  "Server and lab skills for each agent app. Every change is previewed first.": "Server und Lab-Skills für jede Agent-App. Jede Änderung wird zuerst angezeigt.",
+  "Check all": "Alle prüfen",
+  "Copy terminal setup": "Terminal-Einrichtung kopieren",
+  "Connect a client": "Client verbinden",
+  "Copy a config, or open its guide.": "Konfiguration kopieren oder Anleitung öffnen.",
+  "Standard library only. Start it from the repo.": "Nur Standardbibliothek. Aus dem Repository starten.",
+  "tools, plus prompts and Cleanup Lab UI resources.": "Tools sowie Prompts und UI-Ressourcen des Cleanup Lab.",
+  "Console offline": "Konsole offline",
+  "Install from this page, or run the command in a terminal.": "Von dieser Seite installieren oder den Befehl im Terminal ausführen.",
+  "MCP only, without the plugin": "Nur MCP, ohne Plugin",
+  "Claude updates": "Claude-Updates",
+  "Codex installs run in a terminal.": "Codex-Installationen laufen im Terminal.",
+  "tools": "Tools"
 }

@@ -3685,5 +3685,19 @@
   "Check interval": "فترة الفحص",
   "Quick clean items": "عناصر التنظيف السريع",
   "Apply recommended settings": "تطبيق الإعدادات الموصى بها",
-  "Recommended settings applied.": "تم تطبيق الإعدادات الموصى بها."
+  "Recommended settings applied.": "تم تطبيق الإعدادات الموصى بها.",
+  "Agent plugins": "إضافات الوكلاء",
+  "Server and lab skills for each agent app. Every change is previewed first.": "الخادم ومهارات المختبر لكل تطبيق وكيل. تتم معاينة كل تغيير أولاً.",
+  "Check all": "فحص الكل",
+  "Copy terminal setup": "نسخ إعداد الطرفية",
+  "Connect a client": "ربط عميل",
+  "Copy a config, or open its guide.": "انسخ الإعداد أو افتح دليله.",
+  "Standard library only. Start it from the repo.": "المكتبة القياسية فقط. شغّله من المستودع.",
+  "tools, plus prompts and Cleanup Lab UI resources.": "أداة، بالإضافة إلى الموجهات وموارد واجهة Cleanup Lab.",
+  "Console offline": "وحدة التحكم غير متصلة",
+  "Install from this page, or run the command in a terminal.": "ثبّت من هذه الصفحة أو شغّل الأمر في الطرفية.",
+  "MCP only, without the plugin": "MCP فقط، بدون الإضافة",
+  "Claude updates": "تحديثات Claude",
+  "Codex installs run in a terminal.": "تعمل عمليات تثبيت Codex في الطرفية.",
+  "tools": "أدوات"
 }

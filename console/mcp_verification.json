@@ -40,15 +40,15 @@
       "title": "Cleanup Lab",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widgets": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "apps": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       }
     },
     "websec": {
@@ -358,56 +358,62 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
+        "resourceUri": "ui://os-lab/cleanup/apps/overview.html"
       }
     },
     "cleanup_app_review": {
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
+        "resourceUri": "ui://os-lab/cleanup/apps/review.html"
       }
     },
     "cleanup_app_settings": {
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
+        "resourceUri": "ui://os-lab/cleanup/apps/settings.html"
       }
     },
     "cleanup_bookmark_add": {
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/bookmarks.html"
       },
       "app": {
@@ -419,11 +425,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/bookmarks.html"
       },
       "app": {
@@ -435,11 +441,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/bookmarks.html"
       },
       "app": {
@@ -451,11 +457,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/bookmarks.html"
       },
       "app": {
@@ -467,11 +473,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/catalog.html"
       },
       "app": {
@@ -483,11 +489,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -498,11 +505,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -513,11 +521,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -528,11 +537,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -543,11 +553,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -558,11 +569,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -573,11 +585,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -588,11 +601,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -603,11 +617,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -618,11 +633,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -633,11 +649,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -648,11 +665,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -663,11 +681,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -678,11 +697,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/history.html"
       },
       "app": {
@@ -694,11 +713,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/job.html"
       },
       "app": {
@@ -710,11 +729,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -725,11 +745,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -740,11 +761,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/monitor.html"
       },
       "app": {
@@ -756,11 +777,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/monitor.html"
       },
       "app": {
@@ -772,11 +793,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/monitor.html"
       },
       "app": {
@@ -788,11 +809,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -803,11 +825,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/permissions.html"
       },
       "app": {
@@ -819,11 +841,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/permissions.html"
       },
       "app": {
@@ -835,11 +857,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/permissions.html"
       },
       "app": {
@@ -851,11 +873,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/permissions.html"
       },
       "app": {
@@ -867,11 +889,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/review.html"
       },
       "app": {
@@ -883,11 +905,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/preferences.html"
       },
       "app": {
@@ -899,11 +921,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/preferences.html"
       },
       "app": {
@@ -915,11 +937,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -930,11 +953,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -945,11 +969,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -960,11 +985,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/review.html"
       },
       "app": {
@@ -976,11 +1001,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -991,11 +1017,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1006,11 +1033,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1021,11 +1049,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1036,11 +1065,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/review.html"
       },
       "app": {
@@ -1052,11 +1081,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1067,11 +1097,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1082,11 +1113,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1097,11 +1129,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1112,11 +1145,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1127,11 +1161,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1142,11 +1177,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/status.html"
       },
       "app": {
@@ -1158,11 +1193,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/suggest.html"
       },
       "app": {
@@ -1174,11 +1209,12 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
-        "proof": null
+        "proof": null,
+        "resourceUri": null
       },
       "app": {
         "status": "none",
@@ -1189,11 +1225,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/volumes.html"
       },
       "app": {
@@ -1205,11 +1241,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/widget.html"
       },
       "app": {
@@ -1221,7 +1257,7 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py::test_recommendations_preview_then_confirmed_apply"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
@@ -1237,7 +1273,7 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py::test_recommendations_preview_then_confirmed_apply"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
@@ -1253,7 +1289,7 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py::test_emptying_the_trash_needs_a_preview_and_confirmation"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
@@ -1269,7 +1305,7 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py::test_emptying_the_trash_needs_a_preview_and_confirmation"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "none",
@@ -1285,11 +1321,11 @@
       "section": "cleanup",
       "engineUsage": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py"
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
       },
       "widget": {
         "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py::test_all_ui_resources_list_and_read_with_bridge",
+        "proof": "android-lab/lab/tests/test_mcp_cleanup_proofs.py",
         "resourceUri": "ui://os-lab/cleanup/widgets/widget.html"
       },
       "app": {

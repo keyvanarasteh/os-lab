@@ -3,45 +3,14 @@
  * update and uninstall run only from a terminal (Codex has no agent apply path).
  */
 import { useCallback, useEffect, useState } from "react";
-import { Badge, CopyButton, Modal, Section, Skeleton, Status, type Tone } from "../components/ui";
+import { Modal, Skeleton, Status } from "../components/ui";
 import { api, type CodexPluginPlan, type CodexPluginState, type CodexPluginUpdates } from "../lib/api";
-import { codexPluginSnippet, scriptCommand } from "../lib/mcp-guides";
+import { codexPluginSnippet, codexSnippet, scriptCommand } from "../lib/mcp-guides";
+import { Action, ClientRow, HelpButton, Snippet, State, Terminal, message, useCheckSignal } from "./mcp-ui";
 
 type Note = { ok: boolean; text: string } | null;
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function Action({ label, onClick, disabled, primary }: { label: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`iux-touch-target rounded-md border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${primary ? "border-transparent bg-(--iux-foreground) text-(--iux-card)" : "border-(--iux-border) hover:bg-(--iux-muted)"}`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function State({ tone, label, version }: { tone: Tone; label: string; version?: string | null }) {
-  return (
-    <p className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-      <Badge tone={tone}>{label}</Badge>
-      {version ? <span translate="no" className="text-(--iux-muted-foreground)">{version}</span> : null}
-    </p>
-  );
-}
-
-function Terminal({ command }: { command: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-md border border-(--iux-border) p-3">
-      <pre translate="no" className="iux-scroll min-w-0 flex-1 overflow-auto text-xs">{command}</pre>
-      <CopyButton text={command} label="Copy command" />
-    </div>
-  );
-}
-
-export function McpCodexPluginCards({ root, python }: { root?: string; python?: string | null }) {
+export function McpCodexPluginCards({ root, python, checkSignal = 0 }: { root?: string; python?: string | null; checkSignal?: number }) {
   const [state, setState] = useState<CodexPluginState | null>(null);
   const [updates, setUpdates] = useState<CodexPluginUpdates | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -81,58 +50,62 @@ export function McpCodexPluginCards({ root, python }: { root?: string; python?: 
       await refresh();
     });
 
+  useCheckSignal(checkSignal, () => { if (state) void check(); });
+
+  const help = (command: string) => (
+    <HelpButton name="Codex" description="Codex installs run in a terminal.">
+      <Terminal command={command} />
+      <Snippet label="MCP only, without the plugin" text={codexSnippet(root, python)} />
+    </HelpButton>
+  );
   if (loadError) {
     return (
-      <Section id="mcp-codex-cards" title="Install as a Codex plugin" description="Connect the local console to check the plugin from this page. Install runs in a terminal.">
-        <Terminal command={codexPluginSnippet(root, python)} />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Action label="Try again" onClick={() => void refresh()} />
-          <span className="text-xs text-(--iux-muted-foreground)">{loadError}</span>
-        </div>
-      </Section>
+      <div id="mcp-codex-cards">
+        <ClientRow id="mcp-card-codex" name="Codex" state={<State tone={undefined} label="Console offline" />}
+          actions={<Action label="Try again" onClick={() => void refresh()} />} help={help(codexPluginSnippet(root, python))}>
+          <p className="text-xs text-(--iux-muted-foreground)">{loadError}</p>
+        </ClientRow>
+      </div>
     );
   }
-  if (!state) return <Section id="mcp-codex-cards" title="Install as a Codex plugin"><Skeleton rows={2} /></Section>;
+  if (!state) return <div id="mcp-codex-cards" className="p-3"><Skeleton rows={1} /></div>;
 
   const { codex, checkoutVersion, terminalCommand } = state;
   const outdated = !!codex.installed && !!codex.version && codex.version !== checkoutVersion;
   const duplicates = codex.duplicates.map((row) => row.name);
+  const command = terminalCommand ? scriptCommand(terminalCommand, root, python) : codexPluginSnippet(root, python);
 
   return (
-    <div id="mcp-codex-cards" className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-2">
-        <Section id="mcp-card-codex" title="Codex plugin" description="Server and lab skills for the Codex CLI and desktop app.">
+    <div id="mcp-codex-cards">
+      <ClientRow id="mcp-card-codex" name="Codex" hint="Server and lab skills for the Codex CLI and desktop app."
+        state={<>
           {!codex.cli ? <State tone="danger" label="Codex CLI not found" />
             : !codex.installed ? <State tone={undefined} label="Not installed" />
               : codex.enabled === false ? <State tone="warning" label="Disabled" version={codex.version} />
                 : outdated ? <State tone="warning" label="Update available" version={`${codex.version} → ${checkoutVersion}`} />
                   : <State tone="success" label="Installed" version={codex.version} />}
-          {codex.error ? <Status value={{ ok: false, text: codex.error }} /> : null}
-          <div className="flex flex-wrap gap-2">
-            {!codex.installed
-              ? <Action primary label="Preview install" disabled={busy || !codex.cli} onClick={() => void preview("install")} />
-              : (
-                <>
-                  <Action primary label="Preview update" disabled={busy} onClick={() => void preview("update")} />
-                  <Action label="Preview uninstall" disabled={busy} onClick={() => void preview("uninstall")} />
-                </>
-              )}
-          </div>
-        </Section>
-
-        <Section id="mcp-card-codex-updates" title="Updates" description="Checking asks GitHub for the published version.">
-          {!updates ? <State tone={undefined} label="Not checked" version={checkoutVersion} />
+          {!updates ? null
             : updates.published?.note ? <State tone="warning" label="Published version unavailable" />
               : updates.updatesAvailable.length ? <State tone="warning" label="Update available" version={updates.updatesAvailable.join(", ")} />
-                : <State tone="success" label="Up to date" version={checkoutVersion} />}
-          <Action primary label="Check for updates" disabled={busy} onClick={() => void check()} />
-        </Section>
-      </div>
-
-      {duplicates.length ? <p className="text-sm text-(--iux-muted-foreground)">Other MCP entries also run this server: <span translate="no">{duplicates.join(", ")}</span></p> : null}
-      {state.doctor.checks.filter((row) => !row.ok).map((row) => <Status key={row.name} value={{ ok: false, text: row.fix ?? row.detail }} />)}
-      <Status value={note} />
-      <Terminal command={terminalCommand ? scriptCommand(terminalCommand, root, python) : codexPluginSnippet(root, python)} />
+                : <State tone="success" label="Up to date" />}
+        </>}
+        actions={<>
+          {!codex.installed
+            ? <Action primary label="Preview install" disabled={busy || !codex.cli} onClick={() => void preview("install")} />
+            : (
+              <>
+                <Action primary={outdated} label="Preview update" disabled={busy} onClick={() => void preview("update")} />
+                <Action label="Preview uninstall" disabled={busy} onClick={() => void preview("uninstall")} />
+              </>
+            )}
+          <Action label="Check for updates" disabled={busy} onClick={() => void check()} />
+        </>}
+        help={help(command)}>
+        {codex.error ? <Status value={{ ok: false, text: codex.error }} /> : null}
+        {duplicates.length ? <p className="text-xs text-(--iux-muted-foreground)">Other MCP entries also run this server: <span translate="no">{duplicates.join(", ")}</span></p> : null}
+        {state.doctor.checks.filter((row) => !row.ok).map((row) => <Status key={row.name} value={{ ok: false, text: row.fix ?? row.detail }} />)}
+        <Status value={note} />
+      </ClientRow>
 
       {plan ? (
         <Modal title="Review the change" description="Nothing has changed yet. Run the terminal command after you approve." onClose={() => setPlan(null)}>
