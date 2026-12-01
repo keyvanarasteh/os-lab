@@ -18,16 +18,16 @@
     "macos": {
       "title": "macOS Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "nonGoals": {
         "armTool": {
@@ -54,8 +54,8 @@
     "websec": {
       "title": "Web Sec Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
         "status": "pending",
@@ -69,12 +69,12 @@
     "winapps": {
       "title": "Windows Apps Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_winapps.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
         "status": "none",
@@ -90,102 +90,102 @@
     "android": {
       "title": "Android Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       }
     },
     "ios": {
       "title": "iOS Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       }
     },
     "linux": {
       "title": "Linux Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       }
     },
     "web": {
       "title": "Web Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       }
     },
     "source": {
       "title": "Source Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders each widget and app with the tool's real output (F2)."
+        "status": "pending",
+        "proof": null
       }
     },
     "firewall": {
       "title": "Firewall Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       }
     },
     "plugin": {
       "title": "Claude plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "apps": {
         "status": "none",
@@ -195,12 +195,12 @@
     "codex-plugin": {
       "title": "Codex plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "apps": {
         "status": "none",
@@ -209,12 +209,12 @@
     },
     "cursor-plugin": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "apps": {
         "status": "none",
@@ -223,12 +223,12 @@
     },
     "zcode-plugin": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "apps": {
         "status": "none",
@@ -237,12 +237,12 @@
     },
     "grok-plugin": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "apps": {
         "status": "none",
@@ -252,12 +252,12 @@
     "windows": {
       "title": "Windows VM Lab",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widgets": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "apps": {
         "status": "none",
@@ -269,27 +269,27 @@
     "android_app_overview": {
       "section": "android",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       }
     },
     "android_frida_inventory": {
       "section": "android",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -298,12 +298,12 @@
     },
     "android_job": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -312,12 +312,12 @@
     },
     "android_jobs": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -327,12 +327,12 @@
     "android_plan": {
       "section": "android",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -342,12 +342,12 @@
     "android_status": {
       "section": "android",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1336,12 +1336,12 @@
     "firewall_catalog": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1351,12 +1351,12 @@
     "firewall_company": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1366,12 +1366,12 @@
     "firewall_guides": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1381,12 +1381,12 @@
     "firewall_status": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1396,12 +1396,12 @@
     "firewall_devices": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_firewall.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1411,12 +1411,12 @@
     "firewall_device": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_firewall.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1426,12 +1426,12 @@
     "firewall_products": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_firewall.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1441,12 +1441,12 @@
     "firewall_compare": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_firewall.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1456,12 +1456,12 @@
     "firewall_recommend": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_firewall.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1471,27 +1471,27 @@
     "ios_app_overview": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       }
     },
     "ios_device_check": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1501,12 +1501,12 @@
     "ios_devices": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1516,8 +1516,8 @@
     "ios_plan": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1531,12 +1531,12 @@
     "ios_resources": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1546,12 +1546,12 @@
     "ios_screenshot": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1561,12 +1561,12 @@
     "ios_simulator": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1576,12 +1576,12 @@
     "ios_status": {
       "section": "ios",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1590,12 +1590,12 @@
     },
     "linux_doctor": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1605,8 +1605,8 @@
     "linux_plan": {
       "section": "linux",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1620,12 +1620,12 @@
     "linux_status": {
       "section": "linux",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1634,27 +1634,27 @@
     },
     "macos_app_overview": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       }
     },
     "macos_apps": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1664,8 +1664,8 @@
     "macos_audit": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1679,8 +1679,8 @@
     "macos_capabilities": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1709,12 +1709,12 @@
     "macos_control_state": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -1724,8 +1724,8 @@
     "macos_displays": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1739,8 +1739,8 @@
     "macos_focused": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1784,8 +1784,8 @@
     "macos_menubar": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1829,8 +1829,8 @@
     "macos_permissions": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1844,8 +1844,8 @@
     "macos_request_access": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_cleanup.py::test_every_cleanup_tool_is_listed_with_a_schema"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1889,8 +1889,8 @@
     "macos_search": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1904,8 +1904,8 @@
     "macos_sessions": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1979,8 +1979,8 @@
     "macos_windows": {
       "section": "macos",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_verification.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -1993,12 +1993,12 @@
     },
     "source_analyzer": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2008,27 +2008,27 @@
     "source_app_overview": {
       "section": "source",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       }
     },
     "source_candidates": {
       "section": "source",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2037,12 +2037,12 @@
     },
     "source_job": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2051,12 +2051,12 @@
     },
     "source_jobs": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2066,12 +2066,12 @@
     "source_plan": {
       "section": "source",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2081,12 +2081,12 @@
     "source_readiness": {
       "section": "source",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2096,8 +2096,8 @@
     "source_runtime": {
       "section": "source",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2111,12 +2111,12 @@
     "source_status": {
       "section": "source",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2126,27 +2126,27 @@
     "web_app_overview": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       }
     },
     "web_engine_start": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2156,12 +2156,12 @@
     "web_engine_stop": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2170,12 +2170,12 @@
     },
     "web_injections": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2185,12 +2185,12 @@
     "web_overview": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2199,12 +2199,12 @@
     },
     "web_profiles": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2214,12 +2214,12 @@
     "web_status": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2229,12 +2229,12 @@
     "web_windows": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2243,8 +2243,8 @@
     },
     "websec_app_workbench": {
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2258,8 +2258,8 @@
     "websec_bulk": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2273,8 +2273,8 @@
     "websec_catalogue": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2288,8 +2288,8 @@
     "websec_clear_history": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2303,8 +2303,8 @@
     "websec_compare": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2318,8 +2318,8 @@
     "websec_delete_runs": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2333,8 +2333,8 @@
     "websec_favourite": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2348,8 +2348,8 @@
     "websec_guides": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2363,8 +2363,8 @@
     "websec_history": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2378,8 +2378,8 @@
     "websec_job": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2393,8 +2393,8 @@
     "websec_monitor": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2408,8 +2408,8 @@
     "websec_monitor_config": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2423,8 +2423,8 @@
     "websec_monitor_run": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2438,8 +2438,8 @@
     "websec_preferences": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2453,8 +2453,8 @@
     "websec_preferences_save": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2468,8 +2468,8 @@
     "websec_report": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2483,8 +2483,8 @@
     "websec_reports": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2498,8 +2498,8 @@
     "websec_review": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2513,8 +2513,8 @@
     "websec_scan": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2528,8 +2528,8 @@
     "websec_scan_cancel": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2543,8 +2543,8 @@
     "websec_stats": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2558,8 +2558,8 @@
     "websec_status": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -2573,12 +2573,12 @@
     "winapps_apps": {
       "section": "winapps",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_winapps.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2588,12 +2588,12 @@
     "winapps_audit": {
       "section": "winapps",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_winapps.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2603,12 +2603,12 @@
     "winapps_capabilities": {
       "section": "winapps",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_winapps.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2618,12 +2618,12 @@
     "winapps_doctor": {
       "section": "winapps",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_winapps.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2633,12 +2633,12 @@
     "winapps_screenshot": {
       "section": "winapps",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_winapps.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2648,8 +2648,8 @@
     "plugin_requirements": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2663,8 +2663,8 @@
     "plugin_doctor": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2678,12 +2678,12 @@
     "plugin_status": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_ui_hosts.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2693,8 +2693,8 @@
     "plugin_check": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2708,8 +2708,8 @@
     "plugin_plan": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2723,8 +2723,8 @@
     "plugin_apply": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2738,8 +2738,8 @@
     "plugin_verify": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2753,8 +2753,8 @@
     "plugin_updates": {
       "section": "plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2768,8 +2768,8 @@
     "codex_plugin_requirements": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2783,8 +2783,8 @@
     "codex_plugin_doctor": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2798,12 +2798,12 @@
     "codex_plugin_status": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2813,8 +2813,8 @@
     "codex_plugin_check": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2828,8 +2828,8 @@
     "codex_plugin_plan": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2843,8 +2843,8 @@
     "codex_plugin_apply": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2858,8 +2858,8 @@
     "codex_plugin_verify": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2873,8 +2873,8 @@
     "codex_plugin_updates": {
       "section": "codex-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_codex_plugin.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2888,8 +2888,8 @@
     "cursor_plugin_requirements": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2903,8 +2903,8 @@
     "cursor_plugin_doctor": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2918,12 +2918,12 @@
     "cursor_plugin_status": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -2933,8 +2933,8 @@
     "cursor_plugin_updates": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2948,8 +2948,8 @@
     "cursor_plugin_check": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2963,8 +2963,8 @@
     "cursor_plugin_plan": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2978,8 +2978,8 @@
     "cursor_plugin_apply": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -2993,8 +2993,8 @@
     "cursor_plugin_verify": {
       "section": "cursor-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3008,8 +3008,8 @@
     "zcode_plugin_requirements": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3023,8 +3023,8 @@
     "zcode_plugin_doctor": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3038,12 +3038,12 @@
     "zcode_plugin_status": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3053,8 +3053,8 @@
     "zcode_plugin_updates": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3068,8 +3068,8 @@
     "zcode_plugin_check": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3083,8 +3083,8 @@
     "zcode_plugin_plan": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3098,8 +3098,8 @@
     "zcode_plugin_apply": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3113,8 +3113,8 @@
     "zcode_plugin_verify": {
       "section": "zcode-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3128,8 +3128,8 @@
     "grok_plugin_requirements": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3143,8 +3143,8 @@
     "grok_plugin_doctor": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3158,12 +3158,12 @@
     "grok_plugin_status": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3173,8 +3173,8 @@
     "grok_plugin_updates": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3188,8 +3188,8 @@
     "grok_plugin_check": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3203,8 +3203,8 @@
     "grok_plugin_plan": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3218,8 +3218,8 @@
     "grok_plugin_apply": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3233,8 +3233,8 @@
     "grok_plugin_verify": {
       "section": "grok-plugin",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_host_plugins.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3248,12 +3248,12 @@
     "web_open_window": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3263,12 +3263,12 @@
     "web_close_window": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3278,12 +3278,12 @@
     "web_navigate": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3293,12 +3293,12 @@
     "web_click": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3308,12 +3308,12 @@
     "web_eval": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3323,12 +3323,12 @@
     "web_cookies": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3338,12 +3338,12 @@
     "web_storage": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3353,12 +3353,12 @@
     "web_events": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3368,12 +3368,12 @@
     "web_screenshot": {
       "section": "web",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_web.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3383,8 +3383,8 @@
     "websec_doctor": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -3398,8 +3398,8 @@
     "websec_setup": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -3413,8 +3413,8 @@
     "websec_plugins": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -3428,8 +3428,8 @@
     "websec_scope": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "pending",
@@ -3443,8 +3443,8 @@
     "websec_app_scan": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3458,8 +3458,8 @@
     "websec_app_reports": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3473,8 +3473,8 @@
     "websec_app_history": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3488,8 +3488,8 @@
     "websec_app_monitor": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3503,8 +3503,8 @@
     "websec_app_setup": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3518,8 +3518,8 @@
     "websec_portfolio": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3533,8 +3533,8 @@
     "websec_portfolio_edit": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3548,8 +3548,8 @@
     "websec_portfolio_verify": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3563,8 +3563,8 @@
     "websec_notify": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3578,8 +3578,8 @@
     "websec_notify_ack": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3593,8 +3593,8 @@
     "websec_notify_snooze": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3608,8 +3608,8 @@
     "websec_notify_config": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3623,8 +3623,8 @@
     "websec_cve_status": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3638,8 +3638,8 @@
     "websec_cve_matches": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3653,8 +3653,8 @@
     "websec_cve_triage": {
       "section": "websec",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_websec.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
@@ -3668,12 +3668,12 @@
     "windows_status": {
       "section": "windows",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3683,12 +3683,12 @@
     "windows_doctor": {
       "section": "windows",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3698,12 +3698,12 @@
     "windows_plan": {
       "section": "windows",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3713,12 +3713,12 @@
     "windows_jobs": {
       "section": "windows",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3728,12 +3728,12 @@
     "windows_job": {
       "section": "windows",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3743,12 +3743,12 @@
     "linux_jobs": {
       "section": "linux",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3758,12 +3758,12 @@
     "linux_job": {
       "section": "linux",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       },
       "app": {
         "status": "none",
@@ -3773,31 +3773,31 @@
     "linux_app_overview": {
       "section": "linux",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       }
     },
     "firewall_app_overview": {
       "section": "firewall",
       "engineUsage": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_labs.py"
+        "status": "pending",
+        "proof": null
       },
       "widget": {
         "status": "none",
         "proof": null
       },
       "app": {
-        "status": "verified",
-        "proof": "android-lab/lab/tests/test_mcp_widget_render.py renders this widget/app with the tool's real output: named fields, escaped data, error and empty states, and a Refresh that sends the arguments the tool requires (Node harness android-lab/lab/tests/widget_render.mjs)."
+        "status": "pending",
+        "proof": null
       }
     }
   }
