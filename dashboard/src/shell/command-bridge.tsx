@@ -119,7 +119,8 @@ export function CommandBridgeBanner({ resolveHref }: { resolveHref: (id: string)
             if (quickClean && document.querySelector("[data-cleanup-ready]")) quickClean();
             else if (++tries < 40) window.setTimeout(start, 250);
           };
-          if (!review()) open("dashboard");
+          // Leaving a page already on Cleanup would reload it and drop this request.
+          if (!review() && !window.location.pathname.includes("/cleanup")) open("dashboard");
           start();
           return;
         }

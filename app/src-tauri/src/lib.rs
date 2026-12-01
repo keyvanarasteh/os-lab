@@ -735,8 +735,10 @@ mod bridge {
         if on_cleanup_dashboard(app) {
             deliver(app, directive);
         } else {
+            // A real page load: the in-place router only exists on Cleanup pages, so from
+            // any other page it would navigate nowhere and the alert would be lost.
             enqueue(directive);
-            navigate(app, "dashboard");
+            open_path(app, "cleanup/");
         }
     }
 
@@ -798,7 +800,11 @@ mod bridge {
             return;
         };
         let payload = serde_json::to_string(&directive).unwrap_or_else(|_| "null".into());
-        if w.eval(format!("window.__oslabCommand && window.__oslabCommand({payload})")).is_err() {
+        // The load event can precede the shell registering its handler, so wait for it.
+        let script = format!(
+            "(function r(n){{if(window.__oslabCommand)window.__oslabCommand({payload});else if(n<40)setTimeout(function(){{r(n+1)}},250)}})(0)"
+        );
+        if w.eval(script).is_err() {
             if let Ok(mut outbox) = OUTBOX.lock() {
                 outbox.push(directive);
             }
