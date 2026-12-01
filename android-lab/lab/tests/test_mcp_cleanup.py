@@ -30,7 +30,8 @@ def test_every_cleanup_tool_is_listed_with_a_schema():
                 "cleanup_bookmark_update", "cleanup_bookmark_remove", "cleanup_reveal", "cleanup_permissions_open",
                 "cleanup_permissions_reveal_app", "cleanup_permissions_reset", "cleanup_widget_refresh",
                 "cleanup_app_overview", "cleanup_app_review", "cleanup_app_settings",
-                "cleanup_recommendations", "cleanup_recommendations_apply"}
+                "cleanup_recommendations", "cleanup_recommendations_apply",
+                "cleanup_trash_preview", "cleanup_trash_empty"}
     assert expected <= names
     assert "macos_stop" in names  # the macOS tools are still there
     assert "macos_request_access" in names
@@ -88,7 +89,7 @@ def test_review_scans_suggests_and_plans_but_never_cleans(tmp_path, monkeypatch)
     assert not failed
     assert review["stage"] == "plan"
     assert "system.user-caches" in [item["id"] for item in review["suggestion"]["items"]]
-    assert [row["entryId"] for row in review["plan"]["result"]["items"]] == ["system.user-caches"]
+    assert {row["entryId"] for row in review["plan"]["result"]["items"]} == {"system.user-caches"}
     assert review["plan"]["state"] == "done" and review["plan"]["result"]["totals"]["ready"] >= 1
     assert os.path.exists(os.path.join(target, "big.bin")), "review must not remove anything"
     # Cleaning needs an explicit confirmation, and refuses without it.
@@ -206,3 +207,22 @@ def test_a_waiting_cleanup_call_does_not_block_the_server(monkeypatch):
     monkeypatch.setattr(sys, "stdout", out)
     mcp_server.main()
     assert [json.loads(line)["id"] for line in out.getvalue().splitlines()] == [2, 1]
+
+
+def test_emptying_the_trash_needs_a_preview_and_confirmation(tmp_path, monkeypatch):
+    catalog_cache_target(tmp_path, monkeypatch)
+    from cleanup_lab import trash
+
+    runs = []
+    monkeypatch.setattr(trash, "preview", lambda: trash.Preview("trash.empty", 3, ("fake",), __import__("time").time(), "macos"))
+    monkeypatch.setattr(trash, "execute", lambda plan: runs.append(plan) or {
+        "kind": "trash", "actionId": plan.action_id, "status": "completed", "candidateCount": plan.count,
+        "devices": [], "command": ["fake"], "bytesFreed": 5, "finishedAt": 1})
+    failed, preview = rpc("cleanup_trash_preview")
+    assert not failed and preview["candidateCount"] == 3
+    failed, refusal = rpc("cleanup_trash_empty", {"previewId": preview["previewId"], "confirm": False})
+    assert failed and refusal["code"] == "CONFIRM_REQUIRED" and not runs
+    failed, job = rpc("cleanup_trash_empty", {"previewId": preview["previewId"], "confirm": True})
+    assert not failed and job["state"] == "done" and len(runs) == 1
+    failed, used = rpc("cleanup_trash_empty", {"previewId": preview["previewId"], "confirm": True})
+    assert failed and len(runs) == 1

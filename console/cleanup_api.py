@@ -69,6 +69,7 @@ BODY_KEYS = {"scan": SCAN_KEYS, "deep-scan": DEEP_KEYS, "plan": PLAN_KEYS, "clea
               "preferences": ("suggestion",),
               "suggest": ("jobId",),
               "recommendations-apply": ("sections", "confirm"),
+              "trash-preview": (), "trash-empty": ("previewId", "confirm"),
               "monitor-evaluate": (),
               "permissions-open": ("permissionId",),
               "permissions-host": (),
@@ -454,6 +455,36 @@ class CleanupJobStore:
             result = {"kind": "simulators", "actionId": plan.action_id, "status": "failed",
                       "candidateCount": plan.count, "devices": list(plan.devices), "command": list(plan.argv),
                       "error": "{0}: {1}".format(type(exc).__name__, exc), "bytesFreed": 0}
+        job.result = result
+        try:
+            _module(root, "history").append(result)
+            job.state = "done" if result["status"] == "completed" else "failed"
+            if job.state == "failed":
+                job.error = result.get("error")
+        except Exception as exc:
+            job.state = "failed"
+            job.error = "Audit history could not record the result: {0}".format(exc)
+        finally:
+            job.finishedAt = time.time()
+
+    def start_trash_empty(self, root, preview_id):
+        """Run one confirmed, permanent empty of the Trash, audited like any tool action."""
+        try:
+            _module(root, "history").prepare()
+        except Exception as exc:
+            raise CleanupError(500, "Audit history is unavailable: {0}".format(exc)) from exc
+        plan = TRASH_PREVIEWS.claim(preview_id)
+        job = CleanupJob("trash-empty", {"previewId": preview_id, "actionId": plan.action_id})
+        self._register(job)
+        return self._spawn(job, self._run_trash_empty, (root, job, plan))
+
+    def _run_trash_empty(self, root, job, plan):
+        try:
+            result = _module(root, "trash").execute(plan)
+        except Exception as exc:
+            result = {"kind": "trash", "actionId": plan.action_id, "status": "failed", "candidateCount": plan.count,
+                      "devices": [], "command": list(plan.argv), "bytesFreed": 0,
+                      "error": "{0}: {1}".format(type(exc).__name__, exc)}
         job.result = result
         try:
             _module(root, "history").append(result)
@@ -865,6 +896,7 @@ PRIVILEGED_PREVIEWS = PreviewStore("Privileged preview")
 RELOCATION_PREVIEWS = PreviewStore("Relocation preview")
 SIMULATOR_PREVIEWS = PreviewStore("Simulator preview")
 EMULATOR_PREVIEWS = PreviewStore("Emulator preview")
+TRASH_PREVIEWS = PreviewStore("Trash preview")
 
 
 class RelocationPreview:
@@ -889,12 +921,22 @@ def _bookmark_catalog_ids(root):
         return None
 
 
+_SAVED_SCAN = None
+
+
 def _widget_scans(root, widget, jobs):
     """This process's scans, or after a restart the cached one when it is complete."""
     if widget.pick_latest_scan(jobs) is not None:
         return jobs
+    global _SAVED_SCAN
     try:
-        cached = _module(root, "scancache").load(root)
+        scancache = _module(root, "scancache")
+        path = scancache.cache_path()
+        key = (path, os.stat(path).st_mtime_ns)
+        # Checking the cache resolves tool folders with subprocesses: once a minute is enough.
+        if _SAVED_SCAN is None or _SAVED_SCAN[0] != key or time.monotonic() - _SAVED_SCAN[1] > 60:
+            _SAVED_SCAN = (key, time.monotonic(), scancache.load(root))
+        cached = _SAVED_SCAN[2]
     except Exception:
         return jobs
     if not cached["complete"]:
@@ -1375,6 +1417,23 @@ class CleanupAPI:
 
     def post(self, path, body):
         """The typed POST surface: start a scan, plan or clean; cancel a job."""
+        if path == "/api/cleanup/trash/preview":
+            _object_body(body, "trash-preview")
+            trash = _module(self.root, "trash")
+            try:
+                plan = trash.preview()
+            except trash.TrashError as exc:
+                raise CleanupError(409, str(exc)) from exc
+            return {"previewId": TRASH_PREVIEWS.register(plan), "actionId": plan.action_id, "risk": "high",
+                    "candidateCount": plan.count, "command": list(plan.argv), "expiresAt": plan.created_at + 600}
+        if path == "/api/cleanup/trash/empty":
+            _object_body(body, "trash-empty")
+            preview_id = body.get("previewId")
+            if not isinstance(preview_id, str) or not preview_id:
+                raise CleanupError(400, "previewId must name a confirmed preview")
+            if body.get("confirm") is not True:
+                raise CleanupError(400, "confirm must be true: emptying the Trash is permanent")
+            return JOBS.start_trash_empty(self.root, preview_id)
         if path == "/api/cleanup/recommendations/apply":
             _object_body(body, "recommendations-apply")
             return self._apply_recommendations(body)

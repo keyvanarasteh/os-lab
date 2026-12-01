@@ -1337,7 +1337,9 @@ def test_suggest_works_from_a_finished_scan_and_refuses_anything_else(tmp_path, 
     # The user's exclusion wins and is stored, not just applied once.
     api.post("/api/cleanup/preferences", {"suggestion": {"exclude": ["system.user-caches"]}})
     assert api.post("/api/cleanup/suggest", {"jobId": job.id})["items"] == []
-    for body, status in (({}, 404), ({"jobId": "nope"}, 404), ({"jobId": 3}, 404)):
+    # Without a job the finished scan is read from the cache, and the answer says so.
+    assert api.post("/api/cleanup/suggest", {})["cache"]["measuredAt"]
+    for body, status in (({"jobId": "nope"}, 404), ({"jobId": 3}, 404)):
         with pytest.raises(cleanup_api.CleanupError) as caught:
             api.post("/api/cleanup/suggest", body)
         assert caught.value.status == status

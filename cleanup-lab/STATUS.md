@@ -58,6 +58,7 @@ the finding and the decision are in the session log.
 | CLN-27 | in review (this PR) | [#172](https://github.com/keyvanarasteh/os-lab/pull/172) | — | `/cleanup/relocation/` tab (dashboard layer) landed with `simulators.coresimulator-devices` | stacked on CLN-28 (uses its volume inventory); engine console layer already merged | none |
 | CLN-28 | merged | [#170](https://github.com/keyvanarasteh/os-lab/pull/170) | c10d5ad9 | `/cleanup/` volumes card (dashboard layer) | console + engine landed per the layer split | none |
 | CLN-29 | pending | — | — | — | — | none |
+| CLN-34 | in review | [#435](https://github.com/keyvanarasteh/os-lab/pull/435) | — | live check of the disk guard in a built app | scan cache, recommendations, disk guard, empty Trash, disk-safety fixes | none |
 | CLNP-01…05 | in review | [#214](https://github.com/keyvanarasteh/os-lab/pull/214) | — | OS notification plumbing (desktop app) | engine + dashboard landed together | none |
 | CLNP-06…08 | in review | [#214](https://github.com/keyvanarasteh/os-lab/pull/214) | — | — | island router instead of Astro ClientRouter (localized catch-all shares ~40 page kinds) | none |
 | CLNP-09…13 | in review | [#214](https://github.com/keyvanarasteh/os-lab/pull/214) | — | OS notifications; labctl activation | monitor runs while the console runs, documented honestly | none |

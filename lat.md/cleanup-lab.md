@@ -512,9 +512,21 @@ The desktop app brings itself forward on the Cleanup dashboard when a watched di
 monitor thresholds, or a 3 GiB / 2 % floor on the home volume while the monitor
 is off; `showApp: false` silences it. [[app/src-tauri/src/diskguard.rs]] asks
 every 15 s, raises once per level, repeats every 10 minutes while critical and
-starts only the review: nothing is cleaned without confirmation. The monitor
+opens the Cleanup dashboard at warning and critical level and starts one review
+per half hour, limited to quick-clean bookmarks or low-risk entries: nothing is
+cleaned without confirmation. The monitor
 keeps reporting when its store cannot be written, and ticks every 60 s (20 s
-when critical) while low. The app must be running.
+when critical) while low. Store writes are locked across processes. With the
+app closed, only the opt-in LaunchAgent
+([[cleanup-lab/engine/cleanup_lab/guard_agent.py]]) opens it.
+
+### Emptying the Trash
+
+A clean moves to the Trash, so [[cleanup-lab/engine/cleanup_lab/trash.py]] empties it as a separate, permanent, previewed and confirmed action.
+
+macOS asks Finder with fixed argv (every volume's Trash; needs the Automation
+permission), Linux removes what is inside the freedesktop Trash and Windows has
+no action. The run is audited like other tool actions and counted as reclaimed.
 
 ### Bookmarks (CLNP-14…19)
 

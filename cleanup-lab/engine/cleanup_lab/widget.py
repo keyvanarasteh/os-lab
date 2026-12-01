@@ -22,7 +22,7 @@ PENDING_QUICK_CLEAN_NAME = "widget-pending-quick-clean.txt"
 SCHEMA_VERSION = 1
 
 # Job kinds that change disk contents (everything else is a measurement).
-_CLEAN_KINDS = frozenset({"clean", "container-prune", "privileged-run"})
+_CLEAN_KINDS = frozenset({"clean", "container-prune", "privileged-run", "trash-empty"})
 
 
 def container_dir(env=None, platform=None):

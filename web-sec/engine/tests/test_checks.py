@@ -24,7 +24,8 @@ def _call(module_id: str, ctx, results=None):
 # ── recon ────────────────────────────────────────────────────────────────────
 
 def test_domain_info_flags_an_expiring_registration():
-    whois = FakeWhois({"registrar": ["Example Registrar"], "expiry date": ["2026-12-01"],
+    soon = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 10 * 86400))
+    whois = FakeWhois({"registrar": ["Example Registrar"], "expiry date": [soon],
                        "name server": ["ns1.example.test", "ns2.example.test"]})
     ctx = make_context(whois=whois)
     data, findings = _call("domain_info", ctx)

@@ -24,6 +24,7 @@ event, never a runner failure.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -161,6 +162,30 @@ def _store_path(env=None, platform=None):
     return os.path.join(state_dir(env, platform), STORE)
 
 
+@contextlib.contextmanager
+def _exclusive(env=None, platform=None):
+    """One reader-modifier-writer of the store at a time, across processes.
+
+    The app console and every MCP server run their own runner on this store; without
+    the lock two ticks could both see an armed volume and notify twice.
+    """
+    descriptor = None
+    try:
+        import fcntl
+
+        folder = state_dir(env, platform)
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        descriptor = os.open(os.path.join(folder, "monitor.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+    except (ImportError, OSError):
+        pass  # Windows, or a disk too full to create the lock: carry on unlocked
+    try:
+        yield
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
 def _write_atomic(path, payload):
     folder = os.path.dirname(path)
     os.makedirs(folder, mode=0o700, exist_ok=True)
@@ -197,7 +222,7 @@ def load(env=None, platform=None):
     return {"config": config, "state": _clean_state(state), "configError": None}
 
 
-def save_config(config, *, env=None, platform=None):
+def _save_config(config, *, env=None, platform=None):
     """Validate, persist, and return the resulting store payload."""
     validated = validate_config(config)
     loaded = load(env, platform)
@@ -357,7 +382,7 @@ def active_warnings(state):
     return warnings
 
 
-def run_evaluation(*, env=None, platform=None, inventory=None, clock=time.time):
+def _run_evaluation(*, env=None, platform=None, inventory=None, clock=time.time):
     """Load, probe volumes, evaluate, persist — what one runner tick does.
 
     Returns ``newEvents``: only the events this tick produced, so the console
@@ -454,7 +479,7 @@ def _inventory():
     return volumes.inventory()
 
 
-def append_events(events, *, env=None, platform=None):
+def _append_events(events, *, env=None, platform=None):
     """Persist foreign events (e.g. CLNP-17's bookmark-size alerts) into the store."""
     if not events:
         return
@@ -465,6 +490,24 @@ def append_events(events, *, env=None, platform=None):
     _write_atomic(_store_path(env, platform), {
         "version": VERSION, "config": loaded["config"], "state": state,
     })
+
+
+def save_config(config, *, env=None, platform=None):
+    """Validate, persist, and return the resulting store payload."""
+    with _exclusive(env, platform):
+        return _save_config(config, env=env, platform=platform)
+
+
+def run_evaluation(*, env=None, platform=None, inventory=None, clock=time.time):
+    """One locked runner tick; see :func:`_run_evaluation`."""
+    with _exclusive(env, platform):
+        return _run_evaluation(env=env, platform=platform, inventory=inventory, clock=clock)
+
+
+def append_events(events, *, env=None, platform=None):
+    """Persist foreign events (e.g. CLNP-17's bookmark-size alerts) into the store."""
+    with _exclusive(env, platform):
+        _append_events(events, env=env, platform=platform)
 
 
 def status(*, env=None, platform=None, inventory=None, clock=time.time):

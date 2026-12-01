@@ -314,3 +314,12 @@ the reference code, and a PR that brings any of them back is not accepted either
 - `VERIFY.md` entry: commands run and their output, plus phone/tablet/desktop screenshots taken by script for UI changes.
 - Parity: the PR updates `PARITY.md` for the detectors it ports.
 - MYO063 bonus: at most two merged CLN PRs per student; hold at most two CLN reservations at a time.
+
+## Disk care (CLN-34)
+
+- **Scan cache** keeps the last measurement per entry; a schema change rebuilds it. It never skips a scan.
+- **Recommendations** propose monitor, preference and quick-clean settings; applying needs a confirmation.
+- **Disk guard**: the desktop app comes forward when a watched disk is low. Nothing is cleaned automatically.
+  To cover the time the app is closed (macOS, optional), from `cleanup-lab/engine`:
+  `python3 -m cleanup_lab.guard_agent install` previews, `--yes` installs; `uninstall --yes` removes.
+- **Empty Trash** is permanent and always previewed and confirmed.

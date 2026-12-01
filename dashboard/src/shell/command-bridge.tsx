@@ -111,12 +111,12 @@ export function CommandBridgeBanner({ resolveHref }: { resolveHref: (id: string)
             Number.isFinite(free) ? `${(free / 1e9).toFixed(1)} GB` : undefined,
             "Cleaning moves items to the Trash. Space is freed when you empty the Trash.",
           );
-          const review = () => (window as unknown as { __oslabQuickClean?: () => void }).__oslabQuickClean;
+          const review = () => (window as unknown as { __oslabDiskReview?: () => void }).__oslabDiskReview;
           let tries = 0;
           const start = () => {
-            const quickClean = review();
+            const run = review();
             // The page registers the hook once it has mounted; its review needs loaded data.
-            if (quickClean && document.querySelector("[data-cleanup-ready]")) quickClean();
+            if (run && document.querySelector("[data-cleanup-ready]")) run();
             else if (++tries < 40) window.setTimeout(start, 250);
           };
           // Leaving a page already on Cleanup would reload it and drop this request.

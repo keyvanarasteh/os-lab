@@ -1641,6 +1641,75 @@
           "%APPDATA%\\Antigravity IDE\\GPUCache"
         ]
       }
+    },
+    {
+      "id": "developers.claude-desktop-vm",
+      "name": "Claude Desktop virtual machine",
+      "category": "developer",
+      "risk": "high",
+      "hint": "The disk image of Claude Desktop's local sandbox. Measured only.",
+      "impact": "The app downloads it again; sandbox state is lost.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/Claude/vm_bundles"
+        ]
+      },
+      "cleanable": false
+    },
+    {
+      "id": "developers.autoclaw-data",
+      "name": "AutoClaw data",
+      "category": "developer",
+      "risk": "high",
+      "hint": "Toolchains, accounts and settings of the app. Measured only.",
+      "impact": "Deleting it signs the app out and removes its tools.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/Library/Application Support/AutoClaw-oversea-official"
+        ]
+      },
+      "cleanable": false
+    },
+    {
+      "id": "developers.cursor-agent",
+      "name": "Cursor agent versions",
+      "category": "developer",
+      "risk": "high",
+      "hint": "Installed versions of the command line agent. Measured only.",
+      "impact": "Deleting the active version breaks the command.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/.local/share/cursor-agent"
+        ]
+      },
+      "cleanable": false
+    },
+    {
+      "id": "developers.nuget",
+      "name": "NuGet packages",
+      "category": "developer",
+      "risk": "low",
+      "hint": "Packages restored for .NET projects.",
+      "impact": "The next restore downloads them again.",
+      "defaultSelected": false,
+      "needsPrivilege": false,
+      "paths": {
+        "macos": [
+          "~/.nuget/packages"
+        ],
+        "linux": [
+          "~/.nuget/packages"
+        ],
+        "windows": [
+          "%USERPROFILE%\\.nuget\\packages"
+        ]
+      }
     }
   ]
 }

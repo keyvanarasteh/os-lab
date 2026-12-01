@@ -691,6 +691,17 @@ export interface CleanupSuggestion {
   pressure: { underPressure: boolean; freeBytes: number | null; targetFreeBytes: number | null; shortfallBytes: number; covers: boolean; remainingBytes: number; reclaimableBytes?: number };
   skipped: { id: string; reason: string }[]; ignoredIds: string[]; configError: string | null;
 }
+export interface CleanupTrashPreview { previewId: string; candidateCount: number; expiresAt: number }
+export interface CleanupTrashJob { id: string; state: string; error: string | null; result: { bytesFreed?: number } | null }
+export interface CleanupScanCache {
+  available: boolean; measuredAt: number | null; unmeasured: string[];
+  entries: { id: string; sizeBytes: number; stale: boolean }[];
+}
+export interface CleanupRecommendations {
+  disk: { totalBytes: number; freeBytes: number; warningBytes: number; underPressure: boolean };
+  monitor: { config: CleanupMonitorConfig };
+  bookmarks: { entryId: string; name: string; bytes: number }[];
+}
 /** CLNP-23: one registered Space Explorer root. */
 export interface CleanupExplorerRoot {
   id: string; name: string; source: string; path: string | null; available: boolean; reason: string;
@@ -1104,6 +1115,12 @@ export const api = {
   cleanupRevealEntry: (entryId: string) => post<{ revealed: string }>("/api/cleanup/entries/reveal", { entryId }),
   cleanupMonitorEvaluate: () => post<CleanupMonitorStatus>("/api/cleanup/monitor/evaluate"),
   cleanupVolumes: () => call<CleanupVolumes>("/api/cleanup/volumes"),
+  cleanupScanCache: () => call<CleanupScanCache>("/api/cleanup/scan/cache"),
+  cleanupRecommendations: () => call<CleanupRecommendations>("/api/cleanup/recommendations"),
+  cleanupRecommendationsApply: (sections: string[]) => post<{ applied: object }>("/api/cleanup/recommendations/apply", { sections, confirm: true }),
+  cleanupTrashPreview: () => post<CleanupTrashPreview>("/api/cleanup/trash/preview"),
+  cleanupTrashEmpty: (previewId: string) => post<CleanupTrashJob>("/api/cleanup/trash/empty", { previewId, confirm: true }),
+  cleanupTrashJob: (id: string) => call<CleanupTrashJob>(`/api/cleanup/jobs/${encodeURIComponent(id)}`),
   /** CLN-27: relocatable entries and destination volumes, then plan → confirm → run. */
   cleanupRelocation: () => call<CleanupRelocationStatus>("/api/cleanup/relocation"),
   cleanupRelocationPlan: (action: "move" | "restore" | "relink" | "resume", entryId: string, destination: string) =>

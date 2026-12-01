@@ -91,6 +91,13 @@ TOOLS = [
     mcp_ui.tool("cleanup_suggest",
                 "What to clean from a finished scan job (or, without jobId, the cached scan), under disk pressure, quick-clean bookmarks and saved preferences. Read-only.",
                 _obj({"jobId": {"type": "string"}}), read_only=True, idempotent=True, resource_uri=W["suggest"]),
+    mcp_ui.tool("cleanup_trash_preview",
+                "Count what emptying the Trash would permanently delete, and get a single-use previewId. Deletes nothing.",
+                _obj(), read_only=True),
+    mcp_ui.tool("cleanup_trash_empty",
+                "Permanently delete everything in the Trash (this is what frees the space a clean moved there). Cannot be undone. Requires confirm: true after the user approved the preview.",
+                _obj({"previewId": {"type": "string"}, "confirm": {"type": "boolean"}, **WAIT}, ["previewId", "confirm"]),
+                destructive=True),
     mcp_ui.tool("cleanup_recommendations",
                 "Monitor, suggestion and quick-clean bookmark settings that fit this computer, from the last scan, with coverage of what was not measured. Read-only.",
                 _obj(), read_only=True, idempotent=True),
@@ -259,6 +266,16 @@ def _dispatch(api, name, args):
     if name == "cleanup_suggest":
         _check(args, ["jobId"])
         return api.post("/api/cleanup/suggest", {"jobId": args["jobId"]} if args.get("jobId") else {})
+    if name == "cleanup_trash_preview":
+        _check(args, [])
+        return api.post("/api/cleanup/trash/preview", {})
+    if name == "cleanup_trash_empty":
+        _check(args, ["previewId", "confirm", "timeoutSeconds"])
+        if args.get("confirm") is not True:
+            raise oslab.PlanError("cleanup_trash_empty needs confirm: true after the user approved the permanent delete",
+                                  code="CONFIRM_REQUIRED")
+        return _plain(_wait(api, api.post("/api/cleanup/trash/empty",
+                                          {"previewId": args.get("previewId"), "confirm": True}), args))
     if name == "cleanup_recommendations":
         _check(args, [])
         return api.get("/api/cleanup/recommendations", {})
