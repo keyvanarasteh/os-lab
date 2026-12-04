@@ -218,7 +218,7 @@ test("emptying the Trash needs a second, explicit click", async ({ page }) => {
     return route.fulfill({ json: { id: "trash-1", state: "done", error: null, result: { bytesFreed: 1024 } } });
   });
   await page.goto("/cleanup/");
-  await page.getByRole("button", { name: "Check" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByText("This cannot be undone.")).toBeVisible();
   expect(emptied).toEqual([]);
   await page.getByRole("button", { name: "Delete permanently" }).click();
