@@ -8,7 +8,7 @@ const source = readFileSync(new URL('./pages-analytics.js', import.meta.url), 'u
 const key = 'oslab-analytics:v1';
 const disable = 'ga-disable-G-F7CFZGY87C';
 
-function open({ choice, blocked = false } = {}) {
+function open({ choice, blocked = false, jar = new Set() } = {}) {
   const store = new Map(choice ? [[key, choice]] : []);
   const listeners = {};
   const head = [];
@@ -31,7 +31,7 @@ function open({ choice, blocked = false } = {}) {
     localStorage: {
       getItem: (k) => { if (blocked === 'all') throw new Error('blocked'); return store.get(k) ?? null; },
       setItem: (k, v) => { if (blocked) throw new Error('blocked'); store.set(k, v); },
-      removeItem: (k) => { store.delete(k); },
+      removeItem: (k) => { if (blocked === 'locked') throw new Error('blocked'); store.delete(k); },
     },
     document: {
       currentScript: { src: 'https://keyvanarasteh.github.io/os-lab/pages-analytics.js' },
@@ -39,8 +39,14 @@ function open({ choice, blocked = false } = {}) {
       createElement: element,
       head: { append: (node) => head.push(node) },
       body: { append: (...nodes) => body.push(...nodes) },
-      get cookie() { return 'oslab_ga=1; oslab_ga_X=2; other=3'; },
-      set cookie(value) { cookieWrites.push(value); },
+      get cookie() { return ['oslab_ga=1', 'oslab_ga_X=2', 'other=3', ...jar].join('; '); },
+      set cookie(value) {
+        cookieWrites.push(value);
+        const [pair] = value.split(';');
+        if (!pair.startsWith('oslab_declined=')) return;
+        if (value.includes('Max-Age=0')) jar.delete('oslab_declined=1');
+        else jar.add(pair);
+      },
     },
     addEventListener: (name, run) => { listeners[name] = run; },
   });
@@ -74,13 +80,18 @@ test('withdrawing disables a loaded tag and clears only its cookies', () => {
   page.click('Decline');
   assert.equal(page.window[disable], true);
   assert.equal(page.tags().length, 0);
-  assert.ok(page.cookieWrites.some((w) => w.startsWith('oslab_ga_X=; Max-Age=0') && w.includes('Domain=')));
+  for (const name of ['oslab_ga', 'oslab_ga_X']) {
+    const expiry = `${name}=; Max-Age=0; Path=/os-lab/; SameSite=Lax`;
+    assert.ok(page.cookieWrites.includes(expiry));
+    assert.ok(page.cookieWrites.includes(`${expiry}; Domain=keyvanarasteh.github.io`));
+  }
   assert.ok(!page.cookieWrites.some((w) => w.startsWith('other=')));
 });
 
 test('allowing again re-enables the tag without counting twice', () => {
   const page = open({ choice: 'granted' });
   page.loaded();
+  assert.equal(page.views(), 1);
   page.click('Decline');
   page.click('Allow analytics');
   assert.equal(page.window[disable], false);
@@ -127,6 +138,39 @@ test('a page opened offline is not replayed', () => {
   page.navigator.onLine = true;
   page.emit('online');
   assert.equal(page.tags().length, 0);
+});
+
+test('a decline that cannot be saved still overrides an old grant', () => {
+  const page = open({ choice: 'granted', blocked: 'locked' });
+  page.loaded();
+  page.click('Decline');
+  page.emit('pageshow', { persisted: true });
+  page.emit('online');
+  assert.equal(page.window[disable], true);
+  assert.equal(page.views(), 1);
+  assert.equal(page.box.hidden, true);
+});
+
+test('an unsaved decline holds on later pages and against delayed events', () => {
+  const jar = new Set();
+  const first = open({ choice: 'granted', blocked: 'locked', jar });
+  first.click('Decline');
+  first.emit('storage', { key });
+  assert.equal(first.window[disable], true);
+  const later = open({ choice: 'granted', blocked: 'locked', jar });
+  assert.equal(later.tags().length, 0);
+  assert.equal(later.box.hidden, true);
+  const writable = open({ jar });
+  writable.click('Allow analytics');
+  assert.equal(jar.size, 0);
+  assert.equal(writable.tags().length, 1);
+});
+
+test('an unsaved decline does not bring the prompt back', () => {
+  const page = open({ choice: 'granted', blocked: 'write' });
+  page.click('Decline');
+  page.emit('pageshow', { persisted: true });
+  assert.equal(page.box.hidden, true);
 });
 
 test('blocked storage keeps analytics off and says why', () => {

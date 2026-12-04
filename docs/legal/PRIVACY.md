@@ -134,7 +134,8 @@ Pages processes your requests under GitHub's privacy statement.
 Analytics stays off until you choose to allow it. Google then receives the
 public page address, a cookie identifier, and standard connection, browser and
 device information. It sets first-party cookies named `oslab_ga` and
-`oslab_ga_…`. Visits with a query string or fragment are not measured.
+`oslab_ga_…`. If your browser cannot save a decline, a session cookie named
+`oslab_declined` remembers it. Visits with a query string or fragment are not measured.
 Advertising features are off and event data is kept for two months. Use the
 **Analytics** button on any page to change your choice; contact the maintainer
 privately about data already sent.

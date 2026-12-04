@@ -26,7 +26,12 @@
   let loadFailed = false;
   let unsaved = false;
   let sync = () => {};
-  const saved = () => { try { return localStorage.getItem(key); } catch { return 'unavailable'; } };
+  // Fallback for a decline that storage rejects: a session cookie that outranks the stored choice.
+  const declined = `${prefix}_declined`;
+  const saved = () => {
+    if (document.cookie.split(';').some((cookie) => cookie.trim() === `${declined}=1`)) return 'denied';
+    try { return localStorage.getItem(key); } catch { return 'unavailable'; }
+  };
 
   function clearCookies() {
     for (const cookie of document.cookie.split(';')) {
@@ -121,10 +126,13 @@
         // A rejected write must not leave an earlier grant for the next page.
         try { localStorage.removeItem(key); } catch { /* Storage is blocked. */ }
       }
+      if (!failed) document.cookie = `${declined}=; Max-Age=0; Path=${base}; SameSite=Lax`;
+      else if (value === 'denied') document.cookie = `${declined}=1; Path=${base}; SameSite=Lax`;
+      // Any failed write overrides what is still stored, so an old grant cannot return.
+      unsaved = failed;
       // Declining needs nothing saved to be honoured, so only a failed grant is explained.
-      unsaved = failed && value === 'granted';
-      status.textContent = unsaved ? unsavedText : '';
-      show(unsaved);
+      status.textContent = failed && value === 'granted' ? unsavedText : '';
+      show(status.textContent !== '');
       if (value === 'granted' && !failed) load();
       else stop();
     };
@@ -146,7 +154,8 @@
       const choice = saved();
       // An unreadable choice still shows the prompt, which then explains why.
       if (choice === 'unavailable') status.textContent = unsavedText;
-      show(unsaved || (choice !== 'granted' && choice !== 'denied'));
+      // After a failed write, only an unexplained grant keeps the prompt open on this page.
+      show(unsaved ? status.textContent !== '' : choice !== 'granted' && choice !== 'denied');
       if (allowed()) load();
       else stop();
     };
