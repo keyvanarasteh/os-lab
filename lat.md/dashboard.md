@@ -305,6 +305,8 @@ Submit generates and copies the prompt; clipboard failures retain a selectable
 preview with retry. Tasks remain in browser memory, without URL/storage persistence.
 [[scripts/deploy-page.sh]] retains these routes in every public locale.
 
+[[scripts/deploy-page.sh]] adds [[scripts/pages-analytics.js]] to the published HTML only. It loads GA4 after opt-in; the local console never includes it.
+
 The prompt embeds the complete [[docs/HOW_TO_USE_CHEATSHEET.md]] and
 [[docs/HOW_TO_USE_COMMANDS.md]], including requirements, operations and recovery
 for every lab. [[scripts/build-how-to-use-reference.py]] extracts exact parser,

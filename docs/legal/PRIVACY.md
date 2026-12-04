@@ -1,10 +1,12 @@
 # Privacy Notice
 
-_Last updated: November 9, 2026_
+_Last updated: December 5, 2026_
 
 os-lab is software you run yourself. The project does not operate a hosted
-service, has no accounts, and **does not collect telemetry, analytics or crash
-reports**. Nothing in the Software sends data to the os-lab maintainers.
+service and has no accounts, and **the Software does not collect telemetry,
+analytics or crash reports**. Nothing in the Software sends data to the os-lab
+maintainers. The public documentation website offers optional analytics
+(section 7).
 Third-party images that the labs run can have their own data practices; the one
 known to send analytics (Docker-Android) is switched off by default (section 4).
 
@@ -122,3 +124,17 @@ Changing a signing key prevents verification of prior sessions with that key;
 retain originals securely if earlier evidence must remain verifiable. Source
 jobs report interrupted work after a console restart; partial outputs remain
 local for review. Explicit browser canary runs contact the selected test URL.
+
+## 7. The public documentation website
+
+The copy of these pages published on GitHub Pages can use Google Analytics 4.
+It is not part of the Software, and the local console never loads it. GitHub
+Pages processes your requests under GitHub's privacy statement.
+
+Analytics stays off until you choose to allow it. Google then receives the
+public page address, a cookie identifier, and standard connection, browser and
+device information. It sets first-party cookies named `oslab_ga` and
+`oslab_ga_…`. Visits with a query string or fragment are not measured.
+Advertising features are off and event data is kept for two months. Use the
+**Analytics** button on any page to change your choice; contact the maintainer
+privately about data already sent.
