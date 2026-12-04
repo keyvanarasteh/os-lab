@@ -8,7 +8,7 @@ const source = readFileSync(new URL('./pages-analytics.js', import.meta.url), 'u
 const key = 'oslab-analytics:v1';
 const disable = 'ga-disable-G-F7CFZGY87C';
 
-function open({ choice, blocked = false } = {}) {
+function open({ choice, blocked = false, jar = new Set() } = {}) {
   const store = new Map(choice ? [[key, choice]] : []);
   const listeners = {};
   const head = [];
@@ -39,8 +39,14 @@ function open({ choice, blocked = false } = {}) {
       createElement: element,
       head: { append: (node) => head.push(node) },
       body: { append: (...nodes) => body.push(...nodes) },
-      get cookie() { return 'oslab_ga=1; oslab_ga_X=2; other=3'; },
-      set cookie(value) { cookieWrites.push(value); },
+      get cookie() { return ['oslab_ga=1', 'oslab_ga_X=2', 'other=3', ...jar].join('; '); },
+      set cookie(value) {
+        cookieWrites.push(value);
+        const [pair] = value.split(';');
+        if (!pair.startsWith('oslab_declined=')) return;
+        if (value.includes('Max-Age=0')) jar.delete('oslab_declined=1');
+        else jar.add(pair);
+      },
     },
     addEventListener: (name, run) => { listeners[name] = run; },
   });
@@ -143,6 +149,21 @@ test('a decline that cannot be saved still overrides an old grant', () => {
   assert.equal(page.window[disable], true);
   assert.equal(page.views(), 1);
   assert.equal(page.box.hidden, true);
+});
+
+test('an unsaved decline holds on later pages and against delayed events', () => {
+  const jar = new Set();
+  const first = open({ choice: 'granted', blocked: 'locked', jar });
+  first.click('Decline');
+  first.emit('storage', { key });
+  assert.equal(first.window[disable], true);
+  const later = open({ choice: 'granted', blocked: 'locked', jar });
+  assert.equal(later.tags().length, 0);
+  assert.equal(later.box.hidden, true);
+  const writable = open({ jar });
+  writable.click('Allow analytics');
+  assert.equal(jar.size, 0);
+  assert.equal(writable.tags().length, 1);
 });
 
 test('an unsaved decline does not bring the prompt back', () => {
