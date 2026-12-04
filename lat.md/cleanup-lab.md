@@ -522,7 +522,7 @@ app closed, only the opt-in LaunchAgent
 
 ### Emptying the Trash
 
-A clean moves to the Trash, so [[cleanup-lab/engine/cleanup_lab/trash.py]] empties it as a separate, permanent, previewed and confirmed action.
+A clean moves to the Trash, so [[cleanup-lab/engine/cleanup_lab/trash.py]] empties it as a separate, permanent, previewed and confirmed action. The dashboard confirmation states, before its buttons, that deletion cannot be undone.
 
 macOS asks Finder with fixed argv (every volume's Trash; needs the Automation
 permission), Linux removes what is inside the freedesktop Trash and Windows has
