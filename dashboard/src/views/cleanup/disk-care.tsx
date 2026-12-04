@@ -60,9 +60,9 @@ export function TrashCard() {
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {preview === null ? <button type="button" className="iux-btn" data-variant="outline" disabled={busy} onClick={() => void check()}>Check</button>
         : !preview.candidateCount ? <span role="status">Empty</span>
-          : <div role="alertdialog" aria-label="Empty Trash" aria-describedby="trash-warning" className="flex flex-wrap items-center gap-2">
+          : <div role="alertdialog" aria-label="Empty Trash" aria-describedby="trash-warning trash-count" className="flex flex-wrap items-center gap-2">
             <p id="trash-warning" className="basis-full text-xs">Emptying the Trash permanently deletes every item in it. This cannot be undone.</p>
-            <span data-no-translate className="tabular-nums">{preview.candidateCount}</span><span>items</span>
+            <span id="trash-count" className="flex gap-2"><span data-no-translate className="tabular-nums">{preview.candidateCount}</span><span>items</span></span>
             <button type="button" className="iux-btn" data-variant="primary" disabled={busy} onClick={() => void empty(preview.previewId)}>Delete permanently</button>
             <button type="button" className="iux-btn" data-variant="ghost" disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
           </div>}

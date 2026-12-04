@@ -121,10 +121,11 @@
         // A rejected write must not leave an earlier grant for the next page.
         try { localStorage.removeItem(key); } catch { /* Storage is blocked. */ }
       }
+      // Any failed write overrides what is still stored, so an old grant cannot return.
+      unsaved = failed;
       // Declining needs nothing saved to be honoured, so only a failed grant is explained.
-      unsaved = failed && value === 'granted';
-      status.textContent = unsaved ? unsavedText : '';
-      show(unsaved);
+      status.textContent = failed && value === 'granted' ? unsavedText : '';
+      show(status.textContent !== '');
       if (value === 'granted' && !failed) load();
       else stop();
     };
@@ -146,7 +147,7 @@
       const choice = saved();
       // An unreadable choice still shows the prompt, which then explains why.
       if (choice === 'unavailable') status.textContent = unsavedText;
-      show(unsaved || (choice !== 'granted' && choice !== 'denied'));
+      show((unsaved && status.textContent !== '') || (choice !== 'granted' && choice !== 'denied'));
       if (allowed()) load();
       else stop();
     };

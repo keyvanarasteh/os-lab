@@ -24,7 +24,7 @@ to report analytics.
 Docker-Android reports usage analytics, including a location derived from the
 host's IP address, unless `USER_BEHAVIOR_ANALYTICS=false`. The Android compose
 files and [[android-lab/lab/scripts/setup-docker-android.sh]] set it from
-`DOCKER_ANDROID_ANALYTICS` (default `false`). The dashboard sets no cookies.
+`DOCKER_ANDROID_ANALYTICS` (default `false`). The local dashboard sets no cookies; the public Pages copy sets Google Analytics cookies only after opt-in.
 
 ## Google platform-tools
 

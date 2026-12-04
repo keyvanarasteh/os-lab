@@ -31,7 +31,7 @@ function open({ choice, blocked = false } = {}) {
     localStorage: {
       getItem: (k) => { if (blocked === 'all') throw new Error('blocked'); return store.get(k) ?? null; },
       setItem: (k, v) => { if (blocked) throw new Error('blocked'); store.set(k, v); },
-      removeItem: (k) => { store.delete(k); },
+      removeItem: (k) => { if (blocked === 'locked') throw new Error('blocked'); store.delete(k); },
     },
     document: {
       currentScript: { src: 'https://keyvanarasteh.github.io/os-lab/pages-analytics.js' },
@@ -74,13 +74,16 @@ test('withdrawing disables a loaded tag and clears only its cookies', () => {
   page.click('Decline');
   assert.equal(page.window[disable], true);
   assert.equal(page.tags().length, 0);
-  assert.ok(page.cookieWrites.some((w) => w.startsWith('oslab_ga_X=; Max-Age=0') && w.includes('Domain=')));
+  for (const name of ['oslab_ga', 'oslab_ga_X']) {
+    assert.ok(page.cookieWrites.some((w) => w.startsWith(`${name}=; Max-Age=0`) && w.includes('Domain=')));
+  }
   assert.ok(!page.cookieWrites.some((w) => w.startsWith('other=')));
 });
 
 test('allowing again re-enables the tag without counting twice', () => {
   const page = open({ choice: 'granted' });
   page.loaded();
+  assert.equal(page.views(), 1);
   page.click('Decline');
   page.click('Allow analytics');
   assert.equal(page.window[disable], false);
@@ -127,6 +130,17 @@ test('a page opened offline is not replayed', () => {
   page.navigator.onLine = true;
   page.emit('online');
   assert.equal(page.tags().length, 0);
+});
+
+test('a decline that cannot be saved still overrides an old grant', () => {
+  const page = open({ choice: 'granted', blocked: 'locked' });
+  page.loaded();
+  page.click('Decline');
+  page.emit('pageshow', { persisted: true });
+  page.emit('online');
+  assert.equal(page.window[disable], true);
+  assert.equal(page.views(), 1);
+  assert.equal(page.box.hidden, true);
 });
 
 test('blocked storage keeps analytics off and says why', () => {
