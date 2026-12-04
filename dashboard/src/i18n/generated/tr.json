@@ -3699,5 +3699,11 @@
   "MCP only, without the plugin": "Yalnızca MCP, eklentisiz",
   "Claude updates": "Claude güncellemeleri",
   "Codex installs run in a terminal.": "Codex kurulumları terminalde çalışır.",
-  "tools": "araç"
+  "tools": "araç",
+  "About the Trash": "Çöp Sepeti hakkında",
+  "Cleaned items stay in the Trash and keep using space until it is emptied. Emptying it permanently deletes every item and cannot be undone.": "Temizlenen öğeler Çöp Sepeti'nde kalır ve boşaltılana kadar yer kaplar. Boşaltmak tüm öğeleri kalıcı olarak siler ve geri alınamaz.",
+  "Emptied": "Boşaltıldı",
+  "Found so far": "Şu ana kadar bulunan",
+  "Stops the scan, keeps what it found, and opens the plan": "Taramayı durdurur, bulunanları saklar ve planı açar",
+  "now": "şimdi"
 }

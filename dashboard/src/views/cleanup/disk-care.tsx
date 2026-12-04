@@ -64,6 +64,7 @@ export function TrashCard() {
             <span data-no-translate className="tabular-nums">{preview.candidateCount}</span><span>items</span>
             <button type="button" className="iux-btn" data-variant="primary" disabled={busy} onClick={() => void empty(preview.previewId)}>Delete permanently</button>
             <button type="button" className="iux-btn" data-variant="ghost" disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
+            <p className="basis-full text-xs">Emptying the Trash permanently deletes every item in it. This cannot be undone.</p>
           </div>}
       {done !== null ? <span role="status"><span>Emptied</span> <span data-no-translate>{done > 0 ? formatBytes(done) : ""}</span></span> : null}
     </div>

@@ -3699,5 +3699,11 @@
   "MCP only, without the plugin": "MCP فقط، بدون الإضافة",
   "Claude updates": "تحديثات Claude",
   "Codex installs run in a terminal.": "تعمل عمليات تثبيت Codex في الطرفية.",
-  "tools": "أدوات"
+  "tools": "أدوات",
+  "About the Trash": "حول سلة المهملات",
+  "Cleaned items stay in the Trash and keep using space until it is emptied. Emptying it permanently deletes every item and cannot be undone.": "تبقى العناصر المنظَّفة في سلة المهملات وتشغل مساحة حتى يتم إفراغها. يؤدي إفراغها إلى حذف كل العناصر نهائياً ولا يمكن التراجع عنه.",
+  "Emptied": "تم الإفراغ",
+  "Found so far": "ما عُثر عليه حتى الآن",
+  "Stops the scan, keeps what it found, and opens the plan": "يوقف الفحص ويحتفظ بما عُثر عليه ويفتح الخطة",
+  "now": "الآن"
 }

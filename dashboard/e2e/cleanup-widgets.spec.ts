@@ -222,7 +222,7 @@ test("emptying the Trash needs a second, explicit click", async ({ page }) => {
   await expect(page.getByText("This cannot be undone.")).toBeVisible();
   expect(emptied).toEqual([]);
   await page.getByRole("button", { name: "Delete permanently" }).click();
-  await expect(page.getByText("The Trash was emptied.")).toBeVisible();
+  await expect(page.getByText("Emptied")).toBeVisible();
   expect(emptied).toEqual([{ previewId: "t1", confirm: true }]);
 });
 

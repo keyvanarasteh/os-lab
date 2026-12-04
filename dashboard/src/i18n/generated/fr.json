@@ -3699,5 +3699,11 @@
   "MCP only, without the plugin": "MCP seul, sans l’extension",
   "Claude updates": "Mises à jour Claude",
   "Codex installs run in a terminal.": "Les installations Codex s’exécutent dans un terminal.",
-  "tools": "outils"
+  "tools": "outils",
+  "About the Trash": "À propos de la Corbeille",
+  "Cleaned items stay in the Trash and keep using space until it is emptied. Emptying it permanently deletes every item and cannot be undone.": "Les éléments nettoyés restent dans la Corbeille et occupent de l’espace jusqu’à ce qu’elle soit vidée. La vider supprime définitivement chaque élément, sans retour possible.",
+  "Emptied": "Vidée",
+  "Found so far": "Trouvé jusqu’ici",
+  "Stops the scan, keeps what it found, and opens the plan": "Arrête l’analyse, conserve les résultats et ouvre le plan",
+  "now": "maintenant"
 }
