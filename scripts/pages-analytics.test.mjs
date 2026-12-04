@@ -75,7 +75,9 @@ test('withdrawing disables a loaded tag and clears only its cookies', () => {
   assert.equal(page.window[disable], true);
   assert.equal(page.tags().length, 0);
   for (const name of ['oslab_ga', 'oslab_ga_X']) {
-    assert.ok(page.cookieWrites.some((w) => w.startsWith(`${name}=; Max-Age=0`) && w.includes('Domain=')));
+    const expiry = `${name}=; Max-Age=0; Path=/os-lab/; SameSite=Lax`;
+    assert.ok(page.cookieWrites.includes(expiry));
+    assert.ok(page.cookieWrites.includes(`${expiry}; Domain=keyvanarasteh.github.io`));
   }
   assert.ok(!page.cookieWrites.some((w) => w.startsWith('other=')));
 });
@@ -140,6 +142,13 @@ test('a decline that cannot be saved still overrides an old grant', () => {
   page.emit('online');
   assert.equal(page.window[disable], true);
   assert.equal(page.views(), 1);
+  assert.equal(page.box.hidden, true);
+});
+
+test('an unsaved decline does not bring the prompt back', () => {
+  const page = open({ choice: 'granted', blocked: 'write' });
+  page.click('Decline');
+  page.emit('pageshow', { persisted: true });
   assert.equal(page.box.hidden, true);
 });
 

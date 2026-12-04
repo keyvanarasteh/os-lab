@@ -147,7 +147,8 @@
       const choice = saved();
       // An unreadable choice still shows the prompt, which then explains why.
       if (choice === 'unavailable') status.textContent = unsavedText;
-      show((unsaved && status.textContent !== '') || (choice !== 'granted' && choice !== 'denied'));
+      // After a failed write, only an unexplained grant keeps the prompt open on this page.
+      show(unsaved ? status.textContent !== '' : choice !== 'granted' && choice !== 'denied');
       if (allowed()) load();
       else stop();
     };
