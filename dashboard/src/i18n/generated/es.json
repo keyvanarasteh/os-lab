@@ -3699,5 +3699,11 @@
   "MCP only, without the plugin": "Solo MCP, sin el complemento",
   "Claude updates": "Actualizaciones de Claude",
   "Codex installs run in a terminal.": "Las instalaciones de Codex se ejecutan en un terminal.",
-  "tools": "herramientas"
+  "tools": "herramientas",
+  "About the Trash": "Acerca de la Papelera",
+  "Cleaned items stay in the Trash and keep using space until it is emptied. Emptying it permanently deletes every item and cannot be undone.": "Los elementos limpiados permanecen en la Papelera y ocupan espacio hasta que se vacía. Vaciarla elimina de forma permanente todos los elementos y no se puede deshacer.",
+  "Emptied": "Vaciada",
+  "Found so far": "Encontrado hasta ahora",
+  "Stops the scan, keeps what it found, and opens the plan": "Detiene el análisis, conserva lo encontrado y abre el plan",
+  "now": "ahora"
 }

@@ -3699,5 +3699,11 @@
   "MCP only, without the plugin": "فقط MCP، بدون افزونه",
   "Claude updates": "به‌روزرسانی‌های Claude",
   "Codex installs run in a terminal.": "نصب Codex در ترمینال اجرا می‌شود.",
-  "tools": "ابزار"
+  "tools": "ابزار",
+  "About the Trash": "دربارهٔ سطل زباله",
+  "Cleaned items stay in the Trash and keep using space until it is emptied. Emptying it permanently deletes every item and cannot be undone.": "موارد پاک‌سازی‌شده در سطل زباله می‌مانند و تا خالی‌شدن آن فضا می‌گیرند. خالی‌کردن همهٔ موارد را برای همیشه حذف می‌کند و برگشت‌پذیر نیست.",
+  "Emptied": "خالی شد",
+  "Found so far": "یافته‌شده تاکنون",
+  "Stops the scan, keeps what it found, and opens the plan": "اسکن را متوقف می‌کند، یافته‌ها را نگه می‌دارد و طرح را باز می‌کند",
+  "now": "اکنون"
 }
