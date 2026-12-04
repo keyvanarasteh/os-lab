@@ -83,6 +83,12 @@ for path in "$OUT"/*; do
 done
 touch "$OUT/.nojekyll"                      # keep the _astro/ folder (Jekyll skips "_" dirs)
 
+# Opt-in analytics belongs to the public copy only; the local console never gets this script.
+cp "$ROOT/scripts/pages-analytics.js" "$OUT/pages-analytics.js"
+export ANALYTICS_SRC="$BASE/pages-analytics.js"
+find "$OUT" -type f -name '*.html' -print0 |
+  xargs -0 perl -pi -e 's!</head>!<script defer src="$ENV{ANALYTICS_SRC}"></script></head>!'
+
 if [ "$DRY" = 1 ]; then
   echo "==> dry run: staged in $OUT ($(find "$OUT" -type f | wc -l | tr -d ' ') files), nothing pushed"
   exit 0
