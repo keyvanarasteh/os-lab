@@ -41,6 +41,8 @@ jobs:
       - name: App bundle contract
         # stage-runtime.test.mjs also proves a staged copy of Web Sec Lab reports readiness.
         run: node --test app/scripts/stage-runtime.test.mjs
+      - name: Public site analytics consent
+        run: node --test scripts/pages-analytics.test.mjs
       - name: Run the changed suites
         run: |
           if [ "${{ github.event_name }}" = pull_request ]; then base="origin/${{ github.base_ref }}"

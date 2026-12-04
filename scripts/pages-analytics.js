@@ -9,20 +9,23 @@
   const base = new URL('./', document.currentScript.src).pathname;
 
   const denied = { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
-  // [title, question, allow, decline, settings, privacy]
+  // [title, question, allow, decline, settings, privacy, choice could not be saved]
   const copy = {
-    en: ['Optional analytics', 'Allow Google Analytics to count visits to this public site? It stays off unless you allow it.', 'Allow analytics', 'Decline', 'Analytics', 'Privacy'],
-    tr: ['İsteğe bağlı analitik', 'Google Analytics bu herkese açık siteye yapılan ziyaretleri saysın mı? İzin vermedikçe kapalıdır.', 'Analitiğe izin ver', 'Reddet', 'Analitik', 'Gizlilik'],
-    de: ['Optionale Analyse', 'Darf Google Analytics Besuche dieser öffentlichen Website zählen? Ohne deine Erlaubnis bleibt es aus.', 'Analyse erlauben', 'Ablehnen', 'Analyse', 'Datenschutz'],
-    fr: ['Mesure d’audience facultative', 'Autoriser Google Analytics à compter les visites de ce site public ? Elle reste désactivée sans votre accord.', 'Autoriser', 'Refuser', 'Audience', 'Confidentialité'],
-    es: ['Analítica opcional', '¿Permitir que Google Analytics cuente las visitas a este sitio público? Está desactivada si no la permites.', 'Permitir analítica', 'Rechazar', 'Analítica', 'Privacidad'],
-    it: ['Statistiche facoltative', 'Consentire a Google Analytics di contare le visite a questo sito pubblico? Resta disattivato senza il tuo consenso.', 'Consenti', 'Rifiuta', 'Statistiche', 'Privacy'],
-    fa: ['آمار بازدید اختیاری', 'گوگل آنالیتیکس بازدیدهای این سایت عمومی را بشمارد؟ تا اجازه ندهی خاموش است.', 'اجازه می‌دهم', 'رد می‌کنم', 'آمار بازدید', 'حریم خصوصی'],
-    ar: ['تحليلات اختيارية', 'هل تسمح لـ Google Analytics بإحصاء زيارات هذا الموقع العام؟ يظل متوقفاً ما لم تسمح.', 'السماح', 'رفض', 'التحليلات', 'الخصوصية']
+    en: ['Optional analytics', 'Allow Google Analytics to count visits to this public site? It stays off unless you allow it.', 'Allow analytics', 'Decline', 'Analytics', 'Privacy', 'This browser could not save your choice, so analytics stays off.'],
+    tr: ['İsteğe bağlı analitik', 'Google Analytics bu herkese açık siteye yapılan ziyaretleri saysın mı? İzin vermedikçe kapalıdır.', 'Analitiğe izin ver', 'Reddet', 'Analitik', 'Gizlilik', 'Tarayıcı seçiminizi kaydedemedi; analitik kapalı kalıyor.'],
+    de: ['Optionale Analyse', 'Darf Google Analytics Besuche dieser öffentlichen Website zählen? Ohne deine Erlaubnis bleibt es aus.', 'Analyse erlauben', 'Ablehnen', 'Analyse', 'Datenschutz', 'Der Browser konnte deine Auswahl nicht speichern. Die Analyse bleibt aus.'],
+    fr: ['Mesure d’audience facultative', 'Autoriser Google Analytics à compter les visites de ce site public ? Elle reste désactivée sans votre accord.', 'Autoriser', 'Refuser', 'Audience', 'Confidentialité', 'Le navigateur n’a pas pu enregistrer votre choix. La mesure reste désactivée.'],
+    es: ['Analítica opcional', '¿Permitir que Google Analytics cuente las visitas a este sitio público? Está desactivada si no la permites.', 'Permitir analítica', 'Rechazar', 'Analítica', 'Privacidad', 'El navegador no pudo guardar tu elección. La analítica sigue desactivada.'],
+    it: ['Statistiche facoltative', 'Consentire a Google Analytics di contare le visite a questo sito pubblico? Resta disattivato senza il tuo consenso.', 'Consenti', 'Rifiuta', 'Statistiche', 'Privacy', 'Il browser non ha potuto salvare la scelta. Le statistiche restano disattivate.'],
+    fa: ['آمار بازدید اختیاری', 'گوگل آنالیتیکس بازدیدهای این سایت عمومی را بشمارد؟ تا اجازه ندهی خاموش است.', 'اجازه می‌دهم', 'رد می‌کنم', 'آمار بازدید', 'حریم خصوصی', 'مرورگر نتوانست انتخاب شما را ذخیره کند؛ آمار خاموش می‌ماند.'],
+    ar: ['تحليلات اختيارية', 'هل تسمح لـ Google Analytics بإحصاء زيارات هذا الموقع العام؟ يظل متوقفاً ما لم تسمح.', 'السماح', 'رفض', 'التحليلات', 'الخصوصية', 'تعذّر على المتصفح حفظ اختيارك، لذا تبقى التحليلات متوقفة.']
   };
 
   let script;
   let sent = false;
+  let loadFailed = false;
+  let unsaved = false;
+  let sync = () => {};
   const saved = () => { try { return localStorage.getItem(key); } catch { return 'unavailable'; } };
 
   function clearCookies() {
@@ -43,12 +46,27 @@
 
   // Campaign data can be read from the document URL, so query and fragment visits are skipped.
   const eligible = () => !location.search && !location.hash && navigator.onLine;
+  const allowed = () => !unsaved && saved() === 'granted';
 
-  function load() {
-    if (script || sent || saved() !== 'granted' || !eligible()) return;
+  // Commands go to the queue the Google tag reads. It expects `arguments` objects.
+  function gtag() { (window.dataLayer ??= []).push(arguments); }
+  const fields = () => ({ page_location: origin + location.pathname, page_referrer: 'about:blank', page_title: document.title, ignore_referrer: true });
+
+  function view() {
     window[`ga-disable-${id}`] = false;
-    const queue = (window.dataLayer ??= []);
-    function gtag() { queue.push(arguments); }
+    gtag('event', 'page_view', { ...fields(), send_to: id });
+  }
+
+  // The tag runs once per document, so a repeated call never counts a visit twice.
+  function load() {
+    if (!allowed() || !eligible()) return;
+    if (sent) {
+      window[`ga-disable-${id}`] = false;
+      return;
+    }
+    if (script) return;
+    loadFailed = false;
+    window[`ga-disable-${id}`] = false;
     gtag('consent', 'default', denied);
     const pending = (script = document.createElement('script'));
     pending.async = true;
@@ -56,24 +74,30 @@
     pending.src = `https://www.googletagmanager.com/gtag/js?id=${id}`;
     pending.onload = () => {
       if (pending !== script) return;
-      if (saved() !== 'granted' || !eligible()) return stop();
+      if (!allowed() || !eligible()) return stop();
       sent = true;
-      const page = { page_location: origin + location.pathname, page_referrer: 'about:blank', page_title: document.title, ignore_referrer: true };
-      const settings = { ...page, send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false, cookie_prefix: prefix, cookie_path: base, cookie_domain: location.hostname };
+      const settings = { ...fields(), send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false, cookie_prefix: prefix, cookie_path: base, cookie_domain: location.hostname };
       gtag('consent', 'update', { ...denied, analytics_storage: 'granted' });
       // The tag configures itself on `js`, so global settings must come first.
       gtag('set', settings);
       gtag('js', new Date());
       gtag('config', id, settings);
-      gtag('event', 'page_view', { ...page, send_to: id });
+      view();
+    };
+    // A failed request must not block a later attempt.
+    pending.onerror = () => {
+      pending.remove();
+      if (pending !== script) return;
+      script = undefined;
+      loadFailed = true;
     };
     document.head.append(pending);
   }
 
   function start() {
-    const [title, question, allow, decline, settings, privacy] = copy[document.documentElement.lang] ?? copy.en;
+    const [title, question, allow, decline, settings, privacy, unsavedText] = copy[document.documentElement.lang] ?? copy.en;
     const style = document.createElement('style');
-    style.textContent = '.pa-box,.pa-open{position:fixed;z-index:2147483000;inset-inline-end:12px;bottom:12px;background:#111827;color:#f9fafb;border:1px solid #4b5563;border-radius:8px;font:14px/1.5 system-ui,sans-serif}.pa-box{width:min(400px,calc(100% - 24px));padding:16px}.pa-box[hidden],.pa-open[hidden]{display:none}.pa-box p{margin:6px 0 12px}.pa-box button{margin-inline-end:8px;padding:6px 12px;border:1px solid #6b7280;border-radius:6px;background:transparent;color:inherit;cursor:pointer}.pa-box a{color:inherit;text-decoration:underline}.pa-open{padding:4px 10px;font-size:12px;cursor:pointer;opacity:.8}';
+    style.textContent = '.pa-box,.pa-open{position:fixed;z-index:2147483000;inset-inline-end:12px;bottom:12px;background:#111827;color:#f9fafb;border:1px solid #4b5563;border-radius:8px;font:14px/1.5 system-ui,sans-serif}.pa-box{width:min(400px,calc(100% - 24px));padding:16px}.pa-box[hidden],.pa-open[hidden],.pa-box [role=status]:empty{display:none}.pa-box p{margin:6px 0 12px}.pa-box button{margin-inline-end:8px;padding:6px 12px;border:1px solid #6b7280;border-radius:6px;background:transparent;color:inherit;cursor:pointer}.pa-box a{color:inherit;text-decoration:underline}.pa-open{padding:4px 10px;font-size:12px;cursor:pointer;opacity:.8}';
     const box = document.createElement('section');
     box.className = 'pa-box';
     box.setAttribute('aria-label', title);
@@ -86,14 +110,22 @@
     open.className = 'pa-open';
     open.textContent = settings;
     const show = (visible) => { box.hidden = !visible; open.hidden = visible; };
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
     const choose = (value) => {
+      let failed = false;
       try {
         localStorage.setItem(key, value);
       } catch {
+        failed = true;
+        // A rejected write must not leave an earlier grant for the next page.
         try { localStorage.removeItem(key); } catch { /* Storage is blocked. */ }
       }
-      show(false);
-      if (value === 'granted') load();
+      // Declining needs nothing saved to be honoured, so only a failed grant is explained.
+      unsaved = failed && value === 'granted';
+      status.textContent = unsaved ? unsavedText : '';
+      show(unsaved);
+      if (value === 'granted' && !failed) load();
       else stop();
     };
     const button = (label, value) => {
@@ -106,18 +138,36 @@
     const link = document.createElement('a');
     link.href = `${base}legal/privacy/`;
     link.textContent = privacy;
-    box.append(heading, text, button(allow, 'granted'), button(decline, 'denied'), link);
+    box.append(heading, text, button(allow, 'granted'), button(decline, 'denied'), link, status);
     open.addEventListener('click', () => { show(true); box.querySelector('button').focus(); });
     document.head.append(style);
     document.body.append(box, open);
-    const choice = saved();
-    show(choice === null);
-    if (choice === 'granted') load();
-    else clearCookies();
+    sync = () => {
+      const choice = saved();
+      // An unreadable choice still shows the prompt, which then explains why.
+      if (choice === 'unavailable') status.textContent = unsavedText;
+      show(unsaved || (choice !== 'granted' && choice !== 'denied'));
+      if (allowed()) load();
+      else stop();
+    };
+    sync();
     addEventListener('storage', (event) => {
-      if ((event.key === key || event.key === null) && saved() !== 'granted') stop();
+      if (event.key !== key && event.key !== null) return;
+      // A choice another tab could save replaces this tab's failed write.
+      unsaved = false;
+      status.textContent = '';
+      sync();
+    });
+    addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      const counted = sent;
+      sync();
+      // Returning with Back or Forward is a new visit.
+      if (counted && allowed() && eligible()) view();
     });
     addEventListener('offline', () => { window[`ga-disable-${id}`] = true; });
+    // Resume a loaded tag or retry a failed one. Pages opened offline are not replayed.
+    addEventListener('online', () => { if (sent || loadFailed) load(); });
   }
 
   if (document.readyState === 'complete') start();
