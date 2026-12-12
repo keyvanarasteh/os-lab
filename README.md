@@ -48,6 +48,8 @@ See [Windows signing](app/SIGNING.md).
 | [**Web**](web-lab/) | Embedded in-app browser (Rust/wry) with JavaScript injection — before page scripts and on demand — and a captured page-activity event log |
 | [**Web Sec**](web-sec/) | Scope-guarded web posture assessment: DNS, TLS, headers, cookies and exposure with JSON/SARIF/Markdown reports; standard library only |
 
+Want the serverless side too (Telegram bots on Cloudflare Workers and Telegram Serverless)? See [workers-lab](https://github.com/keyvanarasteh/workers-lab) ([@qworkersbot](https://t.me/qworkersbot)).
+
 ## Agents (MCP and plugins)
 
 The local console exposes a guarded **MCP server** (`console/mcp_server.py`) with lab tools, HTML widgets, MCP apps, skills and a [verification registry](console/mcp_verification.json). Public guides: [`/mcp/`](https://keyvanarasteh.github.io/os-lab/mcp/).
