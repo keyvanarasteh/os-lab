@@ -3,7 +3,8 @@
 Plan, file references and rules: [PLAN-labs-followup.md](PLAN-labs-followup.md).
 Progress is the sum of finished batch weights: F0 4, F1 14, F2 16, F3 22, F4 12, F5 10, F6 6, F7 10, F8 6.
 
-**Progress: 56%.**
+**Progress: 56%.** F0–F3 are merged in #427 and ship in app 0.4.19. **This branch tracks F4–F8
+only**; tick each batch here as it merges, and keep the completed notes below as the record.
 
 ## F0: verify
 
@@ -167,7 +168,10 @@ Not tried in a real MCP UI host; the harness is a stub.
 - [ ] Element read (WINMIR-07)
 - [ ] Element set, armed, confirmed, audited without the value
 - [ ] Element perform, armed, confirmed, audited
-- [ ] Owner decision on unknown elevation state, then code and tests
+- [ ] Owner decision: input to a window whose elevation Windows will not report — refuse it (fail
+      closed) or keep allowing it? `console/winapps.py#require_deliverable_input` allows it today, so
+      input can be dropped silently. Record the choice in
+      [PLAN-labs-followup.md](PLAN-labs-followup.md#decision-needed-before-f4) before coding.
 
 ## F5: Windows Apps windows, deep inspect, display (L10)
 

@@ -4,6 +4,10 @@ Continues [PLAN-labs-completion.md](PLAN-labs-completion.md) (#423), which close
 of C2 and C4. Tracking: [TODO-labs-followup.md](TODO-labs-followup.md). Evidence per lab:
 [LABS-FEATURE-MATRIX.md](LABS-FEATURE-MATRIX.md).
 
+**F0–F3 are merged in #427 (56%) and ship in app 0.4.19.** The batches below stay as the record of
+the whole sequence; the open work, its order and the decision it needs are in
+[Remaining](#remaining-f4f8).
+
 ## Starting point
 
 | Area | State after #423 |
@@ -116,6 +120,28 @@ setup on Linux and Windows stay unverified until tried on those hosts.
 All CI jobs green on every platform, `lat.md`, `console/capabilities.json`, prompts, skills,
 verification proofs, and a final feature matrix that says what was not tried.
 
+## Remaining (F4–F8)
+
+| Batch | Work | Weight | Gate |
+|-------|------|--------|------|
+| F4 | Windows Apps element read, set and perform | 12 | Owner decision on unknown elevation (below), then code and tests |
+| F5 | Menu bar and focused element, child windows and dialogs, deep-inspect sessions, mixed DPI and monitors, capture gaps | 10 | F4, because element ids and the input gate are shared |
+| F6 | Session and audit panels, not-ready teaser, a real `windows-latest` job, the staged-runtime check | 6 | F5's payloads are final |
+| F7 | Android, iOS, Linux and Windows browser specs; UX evidence passes; translations | 10 | After F6 stops changing the pages |
+| F8 | CI on every platform, `lat.md`, capabilities, prompts, skills, proofs, final matrix | 6 | Everything above |
+
+Order: F4 → F5 → F6 → F7 → F8. Each batch ends with light checks, a commit, a push and the TODO
+ticked. Nothing is reported as done until it has run where it needs to: a real Windows host for the
+Windows Apps input and capture work, Linux and Windows hosts for the Web Lab pages.
+
+### Decision needed before F4
+
+`console/winapps.py#require_deliverable_input` refuses input only when `elevated is True`. When
+Windows will not report the token the state is unknown and input is allowed today, so input to an
+elevated window can be dropped silently. Choose **fail closed** (refuse unknown, matching the rule
+that an unproven state is not treated as safe) or **keep allowing it** with the reason recorded.
+The choice changes the gate, its tests and the dashboard copy.
+
 ## Rules
 
 - Same console API and guards for dashboard, CLI and MCP.
@@ -129,14 +155,11 @@ verification proofs, and a final feature matrix that says what was not tried.
 - If a write guard refuses a file, do not get around it by another write method, a rename or a
   rewording. Record the file, the refusal and the needed change, report it, and continue elsewhere.
 
-## Working beside #425
+## Working beside merged pull requests
 
-#425 (Web Sec portfolio, notifications, CVE Lab) is open in parallel. It owns `web-sec/`,
-`cve-lab/`, `console/websec_*`, `console/mcp_websec.py`, `dashboard/src/views/web-sec/` and
-`lat.md/web-sec.md`. In shared files (`console/oslab.py`, `mcp_server.py`, `mcp_ui.py`,
-`mcp_verification.json`, locale catalogs, dashboard shell, `stage-runtime.mjs`, `runtime.rs`,
-`scripts/run-tests.sh`) add small lab-specific entries without reformatting. Keep both sides on a
-conflict.
+#422, #425 and #427 are merged. No file is owned by an open PR: keep shared-file additions small
+and lab-specific, do not reformat or reorder them, and merge `origin/master` at the start of each
+work phase.
 
 ## Not in scope
 
