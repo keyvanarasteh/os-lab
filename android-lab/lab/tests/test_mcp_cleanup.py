@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "cleanup-lab", "engine"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 import mcp_server  # noqa: E402
-from test_cleanup_console import catalog_cache_target, clean_jobs  # noqa: E402,F401
+from test_cleanup_console import catalog_cache_target, clean_jobs, limit_review_catalog  # noqa: E402,F401
 
 
 def rpc(name, args=None):
@@ -83,6 +83,7 @@ def test_prompts_and_verification_registry_are_advertised():
 
 def test_review_scans_suggests_and_plans_but_never_cleans(tmp_path, monkeypatch):
     target = catalog_cache_target(tmp_path, monkeypatch)
+    limit_review_catalog(monkeypatch)
     with open(os.path.join(target, "big.bin"), "wb") as handle:
         handle.write(b"x" * (2 * 1024 * 1024))
     failed, review = rpc("cleanup_review", {"entryIds": ["system.user-caches"], "timeoutSeconds": 120})  # the plan is limited to the temp tree

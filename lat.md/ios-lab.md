@@ -120,13 +120,11 @@ job cards stay compact by default — the command, effects and output collapse
 behind a header toggle and output opens by itself only when a job fails.
 
 The macOS Lab page mirrors real application windows instead. The window
-list comes from CoreGraphics through ctypes (the osascript ObjC bridge is
-unstable on current macOS), captures from `screencapture -l` (Screen
-Recording permission) and element hotspots from
+list comes from CoreGraphics through ctypes, including ordinary windows on every Space with an onScreen flag. The native AX helper captures each window through ScreenCaptureKit on macOS 14 or later (Screen Recording permission), and element hotspots from
 [[ios-lab/mac/ax-elements.applescript]] over System Events (Accessibility
 permission). `macos-app.sh click` brings the owning app forward and posts
 one CGEvent click; the mirror previews it like any action, and clicks land
-without a preview only while control mode is armed.
+without a preview only while control mode is armed. Armed MCP input accepts an optional PID delivery mode with the observed window ID. It posts to the target process while preserving focus and the pointer. Background paste uses Accessibility selected text, and the existing arm, owner, allowlist and confirmation checks apply to both delivery modes. Armed MCP input accepts an optional PID delivery mode with the observed window ID. It posts to the target process while preserving focus and the pointer. Background paste uses Accessibility selected text, and the existing arm, owner, allowlist and confirmation checks apply to both delivery modes.
 
 The app mirror roadmap (MIR-01…06, see
 [[ios-lab/PLAN-macos-mirror-roadmap.md]]) extends the same pipeline:

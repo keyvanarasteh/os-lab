@@ -112,7 +112,7 @@ TOOLS = [
     },
     {
         "name": "macos_screenshot",
-        "description": "A PNG of one visible window (read-only; needs Screen Recording permission on the console).",
+        "description": "A PNG of one window, including covered or off-Space windows (read-only; needs Screen Recording permission on the console).",
         "inputSchema": {
             "type": "object",
             "properties": {"windowId": {"type": "integer"}},
@@ -127,6 +127,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "windowId": {"type": "integer"},
+                "mode": {"type": "string", "enum": ["foreground", "pid"], "description": "pid sends input only to the target app; foreground uses system input"},
                 "x": {"type": "integer", "description": "window-relative x (with y)"},
                 "y": {"type": "integer", "description": "window-relative y (with x)"},
                 "path": {"type": "string", "description": "element path from macos_get_app_state; clicks its centre"},
@@ -143,6 +144,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "windowId": {"type": "integer"},
+                "mode": {"type": "string", "enum": ["foreground", "pid"], "description": "pid sends input only to the target app; foreground uses system input"},
                 "x": {"type": "integer"},
                 "y": {"type": "integer"},
                 "text": {"type": "string", "maxLength": 200},
@@ -158,6 +160,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "windowId": {"type": "integer"},
+                "mode": {"type": "string", "enum": ["foreground", "pid"], "description": "pid sends input only to the target app; foreground uses system input"},
                 "x": {"type": "integer"},
                 "y": {"type": "integer"},
                 "key": {"type": "string", "enum": list(oslab._MACOS_INPUT_KEYS)},
@@ -174,6 +177,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "windowId": {"type": "integer"},
+                "mode": {"type": "string", "enum": ["foreground", "pid"], "description": "pid sends input only to the target app; foreground uses system input"},
                 "x": {"type": "integer"},
                 "y": {"type": "integer"},
                 "text": {"type": "string", "maxLength": 2000},
@@ -190,6 +194,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "windowId": {"type": "integer"},
+                "mode": {"type": "string", "enum": ["foreground", "pid"], "description": "pid sends input only to the target app; foreground uses system input"},
                 "x": {"type": "integer"},
                 "y": {"type": "integer"},
                 "direction": {"type": "string", "enum": ["up", "down"]},
@@ -376,7 +381,7 @@ def _window_point(window_id: int, args: dict) -> tuple[int, int, dict]:
     otherwise the given window-relative point, resolved through the mirror's bounds."""
     window = next((w for w in oslab.macos_windows()["windows"] if w["windowId"] == int(window_id)), None)
     if window is None:
-        raise oslab.PlanError("That window is not on screen anymore; read macos_apps again",
+        raise oslab.PlanError("That window is no longer listed; read macos_apps again",
                               code="APP_QUIT", retry="reobserve")
     if args.get("path"):
         elements = oslab.macos_window_elements(REPO_ROOT, window_id).get("elements", [])
@@ -560,12 +565,12 @@ def tool_call(name: str, args: dict) -> dict:
     if name == "macos_click":
         pid, x, y, window = _window_point(args.get("windowId"), args)
         return {"content": [{"type": "text", "text": json.dumps(
-            oslab.macos_control_click(REPO_ROOT, {"pid": pid, "x": x, "y": y, "owner": args.get("owner")}))}]}
+            oslab.macos_control_click(REPO_ROOT, {"pid": pid, "x": x, "y": y, "owner": args.get("owner"), "mode": args.get("mode"), "windowId": window["windowId"]}))}]}
     if name in ("macos_type", "macos_key", "macos_paste", "macos_scroll"):
         kind = {"macos_type": "type", "macos_key": "key", "macos_paste": "paste", "macos_scroll": "scroll"}[name]
         pid, x, y, window = _window_point(args.get("windowId"), args)
         payload = {"pid": pid, "x": x, "y": y, "kind": kind, "owner": args.get("owner"),
-                   "confirm": args.get("confirm") is True}
+                   "confirm": args.get("confirm") is True, "mode": args.get("mode"), "windowId": window["windowId"]}
         if kind in ("type", "paste"):
             payload["text"] = args.get("text")
         elif kind == "key":

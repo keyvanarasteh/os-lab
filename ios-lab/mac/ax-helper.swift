@@ -13,6 +13,8 @@
 import ApplicationServices
 import CoreFoundation
 import Foundation
+import ImageIO
+import ScreenCaptureKit
 
 // ── Error codes (mirrors console/oslab.py's taxonomy) ────────────────────────
 
@@ -187,6 +189,98 @@ func arg(_ name: String) -> String? {
     return CommandLine.arguments[index + 1]
 }
 
+@available(macOS 14.0, *)
+func captureWindow(_ id: UInt32, to path: String) async {
+    guard CGPreflightScreenCaptureAccess() else { fail("PERMISSION_DENIED", "Screen Recording permission is required") }
+    do {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard let window = content.windows.first(where: { $0.windowID == id }) else {
+            fail("INVALID_ARGS", "window is unavailable or minimized; observe the window list again")
+        }
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let config = SCStreamConfiguration()
+        config.width = max(1, Int((window.frame.width * CGFloat(filter.pointPixelScale)).rounded()))
+        config.height = max(1, Int((window.frame.height * CGFloat(filter.pointPixelScale)).rounded()))
+        config.showsCursor = false
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else {
+            fail("INTERNAL", "could not open the capture output")
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { fail("INTERNAL", "could not write PNG") }
+        emit(["ok": true, "width": image.width, "height": image.height])
+    } catch {
+        fail("INTERNAL", error.localizedDescription)
+    }
+}
+
+func postInput(pid: Int32, x: Double, y: Double, kind: String, payload: String, windowID: UInt32) {
+    let app = appElement(pid)
+    let point = CGPoint(x: x, y: y)
+    let rows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] ?? []
+    guard let row = rows.first(where: { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID }),
+          (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid else {
+        fail("INVALID_ARGS", "window no longer belongs to the requested process")
+    }
+    if ["click", "double", "right", "scroll"].contains(kind) {
+        guard let bounds = row[kCGWindowBounds as String] as? [String: Any],
+              let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.contains(point) else {
+            fail("INVALID_ARGS", "point is outside the requested window")
+        }
+    }
+    guard let source = CGEventSource(stateID: .privateState) else { fail("INTERNAL", "could not create event source") }
+    func post(_ event: CGEvent?) {
+        guard let event else { fail("INTERNAL", "could not create event") }
+        event.flags = []
+        event.location = point
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(windowID))
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(windowID))
+        event.postToPid(pid)
+    }
+    switch kind {
+    case "click", "double", "right":
+        let right = kind == "right"
+        let button: CGMouseButton = right ? .right : .left
+        for count in 1...(kind == "double" ? 2 : 1) {
+            for type: CGEventType in [right ? .rightMouseDown : .leftMouseDown, right ? .rightMouseUp : .leftMouseUp] {
+                let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+                event?.setIntegerValueField(.mouseEventClickState, value: Int64(count))
+                post(event)
+            }
+        }
+    case "type":
+        guard !payload.isEmpty, payload.utf16.count <= 200, payload.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }) else {
+            fail("INVALID_ARGS", "type requires 1-200 printable ASCII characters; Return is separate")
+        }
+        let units = Array(payload.utf16)
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { fail("INTERNAL", "could not create text event") }
+            units.withUnsafeBufferPointer { event.keyboardSetUnicodeString(stringLength: $0.count, unicodeString: $0.baseAddress) }
+            post(event)
+        }
+    case "key":
+        let keys: [String: CGKeyCode] = ["tab": 48, "escape": 53, "delete": 51, "forward-delete": 117,
+            "up": 126, "down": 125, "left": 123, "right": 124, "space": 49, "enter": 36, "return": 36]
+        guard let code = keys[payload] else { fail("INVALID_ARGS", "key is not allowlisted") }
+        for down in [true, false] { post(CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)) }
+    case "scroll":
+        let parts = payload.split(separator: ":")
+        guard parts.count == 2, ["up", "down"].contains(parts[0]), let pages = Int32(parts[1]), (1...10).contains(pages) else {
+            fail("INVALID_ARGS", "scroll needs up|down and 1-10 pages")
+        }
+        post(CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: pages * (parts[0] == "up" ? 10 : -10), wheel2: 0, wheel3: 0))
+    case "paste":
+        guard !payload.isEmpty, payload.utf16.count <= 2000,
+              let focused = axAttr(app, kAXFocusedUIElementAttribute as String) else {
+            fail("NOT_SETTABLE", "no focused element for background paste")
+        }
+        let result = AXUIElementSetAttributeValue(focused as! AXUIElement, kAXSelectedTextAttribute as CFString, payload as CFString)
+        guard result == .success else { fail("NOT_SETTABLE", "focused element does not accept background paste") }
+    default: fail("INVALID_ARGS", "unknown input action")
+    }
+    emit(["ok": true, "mode": "pid", "actionSent": true])
+}
+
 // ── Commands ─────────────────────────────────────────────────────────────────
 
 let arguments = CommandLine.arguments
@@ -200,6 +294,22 @@ if arguments[1] == "trusted" {
 if arguments[1] == "request-access" {
     let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
     emit(["trusted": AXIsProcessTrustedWithOptions(options)])
+}
+
+if arguments[1] == "capture" {
+    guard let id = UInt32(arg("--window") ?? ""), let path = arg("--output") else {
+        fail("INVALID_ARGS", "capture requires --window N --output PATH")
+    }
+    if #available(macOS 14.0, *) { await captureWindow(id, to: path) }
+    fail("INTERNAL", "window capture requires macOS 14 or later")
+}
+if arguments[1] == "input" {
+    guard let pid = Int32(arg("--pid") ?? ""), pid > 0,
+          let x = Double(arg("--x") ?? ""), let y = Double(arg("--y") ?? ""), x.isFinite, y.isFinite,
+          let kind = arg("--kind"), let window = UInt32(arg("--window") ?? "") else {
+        fail("INVALID_ARGS", "input needs --pid --window --x --y --kind")
+    }
+    postInput(pid: pid, x: x, y: y, kind: kind, payload: arg("--payload") ?? "", windowID: window)
 }
 
 let pid = Int32(arg("--pid") ?? "") ?? -1

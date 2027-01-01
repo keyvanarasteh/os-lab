@@ -268,8 +268,9 @@ class ScanTests(unittest.TestCase):
         for payload in seen:
             self.assertEqual(
                 sorted(payload),
-                ["bytesSeen", "currentEntry", "currentPath", "filesSeen", "pathsDone", "pathsTotal", "phase"],
+                ["bytesSeen", "currentEntry", "currentPath", "filesSeen", "found", "pathsDone", "pathsTotal", "phase"],
             )
+        self.assertEqual(final["found"], {"system.caches": 10, "system.logs": 20})
         # the final snapshot names the entry measured last
         self.assertIn(final["currentEntry"], {"system.caches", "system.logs"})
 

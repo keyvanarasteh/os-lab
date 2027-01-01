@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import cleanup_api  # noqa: E402
 import mcp_server  # noqa: E402
 from cleanup_lab import containers, emulators, permissions, privilege, relocation, simulators, trash  # noqa: E402
-from test_cleanup_console import catalog_cache_target, clean_jobs  # noqa: E402,F401
+from test_cleanup_console import catalog_cache_target, clean_jobs, limit_review_catalog  # noqa: E402,F401
 
 REGISTRY = os.path.join(REPO_ROOT, "console", "mcp_verification.json")
 PROOF = "android-lab/lab/tests/test_mcp_cleanup_proofs.py"
@@ -89,7 +89,8 @@ def test_status_and_inventory_tools(home):
     assert "bookmarks" in ok("cleanup_app_settings")
 
 
-def test_scan_suggest_plan_review_clean_and_jobs(home):
+def test_scan_suggest_plan_review_clean_and_jobs(home, monkeypatch):
+    limit_review_catalog(monkeypatch)
     scan = finished(ok("cleanup_scan", {"entryIds": ["system.user-caches"], "timeoutSeconds": 120}))
     assert ok("cleanup_job", {"jobId": scan["id"]})["state"] == "done"
     assert ok("cleanup_job_cancel", {"jobId": scan["id"]})["id"] == scan["id"]
