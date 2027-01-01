@@ -171,3 +171,69 @@ def test_events_stream_delivers_rows_and_ends_on_panic_stop(events_server):
 def test_a_py_stand_in_runs_through_this_interpreter_so_windows_can_start_it():
     assert oslab._ax_command("/x/fake-ax-helper.py") == [sys.executable, "/x/fake-ax-helper.py"]
     assert oslab._ax_command("/x/build/ax-helper") == ["/x/build/ax-helper"]
+
+
+def test_background_input_targets_observed_window_and_passes_gate(mac, monkeypatch):
+    calls, gates = [], []
+    monkeypatch.setattr(oslab, "_macos_control_gate", lambda root, data, **kwargs: gates.append(kwargs))
+    monkeypatch.setattr(oslab, "_capture", lambda args, **kwargs: (calls.append(args) or (0, "")))
+    monkeypatch.setattr(oslab, "_macos_audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(oslab, "_ax_verify_after", lambda *args: None)
+    target = {"pid": 1, "x": 120, "y": 130, "windowId": 7, "mode": "pid"}
+    result = oslab.macos_control_click(REPO_ROOT, target)
+    assert result["mode"] == "pid"
+    assert calls[-1][-2:] == ["pid", "7"]
+    assert gates[-1]["app"] == "Demo"
+    result = oslab.macos_control_input(REPO_ROOT, {**target, "kind": "key", "key": "enter", "confirm": True})
+    assert result["mode"] == "pid"
+    assert calls[-1][-3:] == ["enter", "pid", "7"]
+    assert gates[-1]["submit_kind"] == "enter"
+    with pytest.raises(oslab.PlanError):
+        oslab.macos_control_click(REPO_ROOT, {**target, "pid": 2})
+    assert len(calls) == 2
+
+
+def test_window_capture_uses_native_helper(mac, monkeypatch):
+    monkeypatch.setattr(oslab, "_ax_call", lambda root, args, **kwargs: _fake_capture(args))
+    assert oslab.macos_window_screenshot(7) == b"\x89PNGfixture"
+
+
+def _fake_capture(args):
+    assert args[:3] == ["capture", "--window", "7"]
+    assert args[3] == "--output"
+    with open(args[4], "wb") as output:
+        output.write(b"\x89PNGfixture")
+    return {"ok": True}
+
+
+def test_background_input_targets_observed_window_and_passes_gate(mac, monkeypatch):
+    calls, gates = [], []
+    monkeypatch.setattr(oslab, "_macos_control_gate", lambda root, data, **kwargs: gates.append(kwargs))
+    monkeypatch.setattr(oslab, "_capture", lambda args, **kwargs: (calls.append(args) or (0, "")))
+    monkeypatch.setattr(oslab, "_macos_audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(oslab, "_ax_verify_after", lambda *args: None)
+    target = {"pid": 1, "x": 120, "y": 130, "windowId": 7, "mode": "pid"}
+    result = oslab.macos_control_click(REPO_ROOT, target)
+    assert result["mode"] == "pid"
+    assert calls[-1][-2:] == ["pid", "7"]
+    assert gates[-1]["app"] == "Demo"
+    result = oslab.macos_control_input(REPO_ROOT, {**target, "kind": "key", "key": "enter", "confirm": True})
+    assert result["mode"] == "pid"
+    assert calls[-1][-3:] == ["enter", "pid", "7"]
+    assert gates[-1]["submit_kind"] == "enter"
+    with pytest.raises(oslab.PlanError):
+        oslab.macos_control_click(REPO_ROOT, {**target, "pid": 2})
+    assert len(calls) == 2
+
+
+def test_window_capture_uses_native_helper(mac, monkeypatch):
+    monkeypatch.setattr(oslab, "_ax_call", lambda root, args, **kwargs: _fake_capture(args))
+    assert oslab.macos_window_screenshot(7) == b"\x89PNGfixture"
+
+
+def _fake_capture(args):
+    assert args[:3] == ["capture", "--window", "7"]
+    assert args[3] == "--output"
+    with open(args[4], "wb") as output:
+        output.write(b"\x89PNGfixture")
+    return {"ok": True}
