@@ -80,6 +80,16 @@ def catalog_cache_target(tmp_path, monkeypatch):
     return target
 
 
+def limit_review_catalog(monkeypatch):
+    """Keep a full-catalog review within the fixture's single cache entry."""
+    load = catalog_module.load
+
+    def fixture_catalog(root, env=None):
+        return [entry for entry in load(root, env) if entry["id"] == "system.user-caches"]
+
+    monkeypatch.setattr(catalog_module, "load", fixture_catalog)
+
+
 def test_a_scan_job_measures_the_catalog_paths(tmp_path, monkeypatch):
     target = catalog_cache_target(tmp_path, monkeypatch)
     with open(os.path.join(target, "one.bin"), "wb") as handle:
