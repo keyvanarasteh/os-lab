@@ -192,14 +192,16 @@ def test_no_manifest_means_nothing_is_in_scope(tmp_path, monkeypatch):
 
 # @lat: [[tooling#Scope guard#Refusal]]
 def test_a_broken_manifest_refuses_instead_of_falling_open(tmp_path, monkeypatch):
+    # This test checks parsing with the real clock, so its valid fixture must not expire.
+    expires = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
     path = tmp_path / "scope.json"
     monkeypatch.setenv(scope_guard.SCOPE_ENV, str(path))
     for text in ("", "{not json", "[]", '"hosts"', json.dumps(manifest(hosts="127.0.0.1"))):
         path.write_text(text, encoding="utf-8")
         assert not scope_guard.in_scope("host", "127.0.0.1")
-    path.write_text(json.dumps(manifest()), encoding="utf-8")
+    path.write_text(json.dumps(manifest(expires=expires)), encoding="utf-8")
     assert scope_guard.in_scope("host", "127.0.0.1")
-    path.write_bytes(b"\xef\xbb\xbf" + json.dumps(manifest()).encode())    # a Notepad BOM is fine
+    path.write_bytes(b"\xef\xbb\xbf" + json.dumps(manifest(expires=expires)).encode())    # a Notepad BOM is fine
     assert scope_guard.in_scope("host", "127.0.0.1")
     path.write_text(" " * (scope_guard.MAX_MANIFEST_BYTES + 1), encoding="utf-8")
     assert not scope_guard.in_scope("host", "127.0.0.1")
