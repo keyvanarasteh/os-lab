@@ -751,6 +751,9 @@ class _MacosWindows:
         cf.CFGetTypeID.restype = ctypes.c_ulong
         cf.CFGetTypeID.argtypes = [ctypes.c_void_p]
         cf.CFStringGetTypeID.restype = ctypes.c_ulong
+        cf.CFBooleanGetTypeID.restype = ctypes.c_ulong
+        cf.CFBooleanGetValue.restype = ctypes.c_bool
+        cf.CFBooleanGetValue.argtypes = [ctypes.c_void_p]
         cf.CFNumberGetTypeID.restype = ctypes.c_ulong
 
     def _cfstr(self, text: str) -> int:
@@ -768,6 +771,8 @@ class _MacosWindows:
         ref = self.cf.CFDictionaryGetValue(dictionary, self._cfstr(key))
         if not ref:
             return None
+        if self.cf.CFGetTypeID(ref) == self.cf.CFBooleanGetTypeID():
+            return bool(self.cf.CFBooleanGetValue(ref))
         return self._string(ref) if self.cf.CFGetTypeID(ref) == self.cf.CFStringGetTypeID() else self._number(ref)
 
     def screens(self) -> list[dict]:
@@ -794,7 +799,7 @@ class _MacosWindows:
 
     def windows(self) -> list[dict]:
         screens = self.screens()
-        arr = self.cg.CGWindowListCopyWindowInfo(1, 0)  # on-screen only
+        arr = self.cg.CGWindowListCopyWindowInfo(16, 0)  # optionAll | excludeDesktopElements
         out = []
         for i in range(self.cf.CFArrayGetCount(arr)):
             d = self.cf.CFArrayGetValueAtIndex(arr, i)
@@ -812,7 +817,8 @@ class _MacosWindows:
                           and s["x"] <= x < s["x"] + s["width"] and s["y"] <= y < s["y"] + s["height"]), 1.0)
             out.append({"windowId": self.value(d, "kCGWindowNumber"), "pid": self.value(d, "kCGWindowOwnerPID"),
                         "app": owner, "title": self.value(d, "kCGWindowName") or "",
-                        "x": x, "y": y, "width": width, "height": height, "scale": scale})
+                        "x": x, "y": y, "width": width, "height": height, "scale": scale,
+                        "onScreen": bool(self.value(d, "kCGWindowIsOnscreen"))})
         return out
 
 
@@ -827,7 +833,7 @@ def _macos_cg() -> _MacosWindows:
 
 
 def macos_windows() -> dict:
-    """Visible ordinary windows for the app mirror panel. Listing needs no permission; the
+    """Ordinary windows on every Space for the app mirror panel. Listing needs no permission; the
     screenRecording flag is a hint: titles only appear when the console holds Screen Recording."""
     if host_os() != "macos":
         return {"available": False, "reason": "The app mirror needs a Mac.", "screenRecording": False, "windows": []}
@@ -877,7 +883,7 @@ def macos_auto_request(root: str | None, pane: str) -> bool:
 
 
 def macos_window_screenshot(window_id: int) -> bytes:
-    """A PNG of one on-screen window. Raises PlanError when the id is stale or Screen Recording is missing."""
+    """A PNG of one window, including covered and off-Space windows. Raises PlanError when the id is stale or Screen Recording is missing."""
     if host_os() != "macos":
         raise PlanError("The app mirror needs a Mac")
     try:
@@ -887,10 +893,16 @@ def macos_window_screenshot(window_id: int) -> bytes:
     fd, path = tempfile.mkstemp(suffix=".png")
     try:
         os.close(fd)
-        code, output = _capture(["screencapture", "-x", "-o", f"-l{window_id}", path], timeout=15)
-        with open(path, "rb") as f:
-            png = f.read()
-        if code != 0 or not png.startswith(b"\x89PNG"):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        try:
+            _ax_call(root, ["capture", "--window", str(window_id), "--output", path], timeout=20)
+            with open(path, "rb") as f:
+                png = f.read()
+        except PlanError:
+            png = b""
+            if _screen_capture_access(request=False) is not False:
+                raise
+        if not png.startswith(b"\x89PNG"):
             if _screen_capture_access(request=False) is False:
                 macos_auto_request(None, "screen-recording")
                 raise PlanError(f"Screen Recording is needed to capture windows. macOS has asked; allow "
@@ -1371,6 +1383,22 @@ def macos_panic_stop(root: str) -> dict:
     return {"ok": True, "disarmed": True, "sessionsClosed": closed, "streamEpoch": epoch}
 
 
+def _macos_delivery(data: dict, pid: int) -> tuple[str, dict | None]:
+    mode = data.get("mode") or "foreground"
+    if mode not in ("foreground", "pid"):
+        raise PlanError("mode must be foreground or pid", code="INVALID_ARGS")
+    window_id = data.get("windowId")
+    if mode == "foreground" and window_id is None:
+        return mode, _macos_window_for_pid(pid)
+    window = next((w for w in macos_windows()["windows"]
+                   if w["windowId"] == window_id and w["pid"] == pid), None)
+    if window is None:
+        raise PlanError("Targeted input requires a current window belonging to the target process", code="INVALID_ARGS")
+    if mode == "foreground" and not window.get("onScreen", True):
+        raise PlanError("The window is on another Space; select PID mode or bring it onto this Space", code="INVALID_ARGS")
+    return mode, window
+
+
 def macos_control_click(root: str, data: dict) -> dict:
     """One immediate click while control mode is armed: bring the owning app forward, then post
     the event through macos-app.sh click — the same script the previewed flow runs."""
@@ -1383,17 +1411,20 @@ def macos_control_click(root: str, data: dict) -> dict:
         if not 0 <= value <= 100000:
             raise PlanError(f"{key} is out of range", code="INVALID_ARGS")
         values[key] = value
-    window = _macos_window_for_pid(values["pid"])
+    mode, window = _macos_delivery(data, values["pid"])
     _macos_control_gate(root, data, app=window.get("app") if window else None)
     script = _scoped(root, "ios-lab", "mac", "macos-app.sh")
-    code, output = _capture(["bash", script, "click", str(values["pid"]), str(values["x"]), str(values["y"])], timeout=30)
+    args = ["bash", script, "click", str(values["pid"]), str(values["x"]), str(values["y"])]
+    if mode == "pid":
+        args += [mode, str(window["windowId"])]
+    code, output = _capture(args, timeout=30)
     with _MACOS_CONTROL_LOCK:
         _MACOS_CONTROL["armedAt"] = time.time()  # each click slides the disarm timer
     _macos_audit(root, "click", window=window,
-                 detail={"x": values["x"], "y": values["y"], "ok": code == 0}, thumbnail=True)
+                 detail={"x": values["x"], "y": values["y"], "mode": mode, "ok": code == 0}, thumbnail=True)
     if code != 0:
         raise PlanError(output.strip()[:200] or "The click did not run", code="INTERNAL", retry="retry")
-    return {"ok": True, "actionSent": True, **values}
+    return {"ok": True, "actionSent": True, "mode": mode, **values}
 
 
 # ── macOS app mirror roadmap (MIR-01…06) ─────────────────────────────────────
@@ -1415,7 +1446,7 @@ _MACOS_AUDIT_LOCK = threading.Lock()
 
 def _macos_window_for_pid(pid: int) -> dict | None:
     """The largest visible window of one pid, for audit rows; None when it is gone."""
-    candidates = [w for w in macos_windows()["windows"] if w.get("pid") == pid]
+    candidates = [w for w in macos_windows()["windows"] if w.get("pid") == pid and w.get("onScreen", True)]
     return max(candidates, key=lambda w: w["width"] * w["height"]) if candidates else None
 
 
@@ -1426,15 +1457,16 @@ def _macos_audit_thumbnail(window_id: int) -> str | None:
     try:
         os.close(fd)
         os.close(fd2)
-        code, _ = _capture(["screencapture", "-x", "-o", f"-l{window_id}", png], timeout=15)
-        if code == 0:
+        with open(png, "wb") as captured:
+            captured.write(macos_window_screenshot(window_id))
+        if os.path.getsize(png) > 0:
             _capture(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "50", "-Z", "480", png,
                       "--out", small], timeout=15)
             with open(small, "rb") as f:
                 data = f.read()
             if data.startswith(b"\xff\xd8"):
                 return base64.b64encode(data).decode()
-    except OSError:
+    except (OSError, PlanError):
         return None
     finally:
         for path in (png, small):
@@ -1719,22 +1751,29 @@ def _validated_input(data: dict) -> dict:
 def _run_control_script(root: str, args: list[str], values: dict) -> dict:
     """One armed input action through macos-app.sh input: gated, audited with a frame
     thumbnail, and verified after the fact when the helper can read the focused element."""
-    window = _macos_window_for_pid(values["pid"])
+    mode, window = _macos_delivery(values, values["pid"])
     _macos_control_gate(root, {"owner": values.get("owner"), "confirm": values.get("confirm")},
                         app=window.get("app") if window else None,
                         submit_kind=values.get("submitKind"))
     script = _scoped(root, "ios-lab", "mac", "macos-app.sh")
+    if mode == "pid":
+        if len(args) == 5:
+            args.append("")
+        args += [mode, str(window["windowId"])]
     code, output = _capture(["bash", script] + args, timeout=30)
     with _MACOS_CONTROL_LOCK:
         _MACOS_CONTROL["armedAt"] = time.time()
     _macos_audit(root, "input-" + values["kind"], window=window,
                  detail={"x": values["x"], "y": values["y"], "key": values.get("key"),
                          "textLength": len(values.get("text", "")), "ok": code == 0,
-                         "confirmed": bool(values.get("confirm"))}, thumbnail=True)
+                         "confirmed": bool(values.get("confirm")), "mode": mode}, thumbnail=True)
     if code != 0:
         raise PlanError(output.strip()[:200] or "The action did not run", code="INTERNAL", retry="retry")
     verify = _ax_verify_after(root, values["pid"])
-    return {"ok": True, "actionSent": True, **values, "verify": verify} if verify else {"ok": True, "actionSent": True, **values}
+    result = {"ok": True, "actionSent": True, **values, "mode": mode}
+    if verify:
+        result["verify"] = verify
+    return result
 
 
 def _ax_verify_after(root: str, pid: int) -> dict | None:
@@ -1755,6 +1794,7 @@ def _ax_verify_after(root: str, pid: int) -> dict | None:
 def macos_control_input(root: str, data: dict) -> dict:
     """One immediate double-click, right-click, typed text, key press or paste while armed."""
     values = _validated_input(data)
+    values.update({"mode": data.get("mode") or "foreground", "windowId": data.get("windowId")})
     args = ["input", str(values["pid"]), str(values["x"]), str(values["y"]), values["kind"]]
     if values["kind"] in ("type", "paste", "scroll"):
         args.append(values["text"])

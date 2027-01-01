@@ -235,6 +235,10 @@ PY
     # point. Runs as a previewed lab action (macos-click) and, while control mode is armed,
     # directly from the app mirror. Needs Accessibility permission for the console.
     PID="${1:-}"; X="${2:-}"; Y="${3:-}"
+    if [ "${4:-foreground}" = pid ]; then
+      [ -x "$AX_HELPER_BIN" ] || die "build the native AX helper for background input"
+      exec "$AX_HELPER_BIN" input --pid "$PID" --x "$X" --y "$Y" --kind click --window "${5:-}"
+    fi
     case "$PID$X$Y" in ''|*[!0-9]*) die "usage: $0 click <pid> <x> <y> (integers)" ;; esac
     osascript -e "tell application \"System Events\" to set frontmost of (first application process whose unix id is $PID) to true" >/dev/null 2>&1 \
       || warn "could not bring pid $PID forward; the click may land elsewhere"
@@ -256,6 +260,10 @@ PY
     # pid, x, y, kind, payload. `type` never sends Return — newlines are refused here and
     # by the console; Enter is its own explicit `key enter` action. Needs Accessibility.
     PID="${1:-}"; X="${2:-}"; Y="${3:-}"; KIND="${4:-}"; PAYLOAD="${5:-}"
+    if [ "${6:-foreground}" = pid ]; then
+      [ -x "$AX_HELPER_BIN" ] || die "build the native AX helper for background input"
+      exec "$AX_HELPER_BIN" input --pid "$PID" --x "$X" --y "$Y" --kind "$KIND" --payload "$PAYLOAD" --window "${7:-}"
+    fi
     case "$PID$X$Y" in ''|*[!0-9]*) die "usage: $0 input <pid> <x> <y> <double|right|type|key|paste> [payload]" ;; esac
     osascript -e "tell application \"System Events\" to set frontmost of (first application process whose unix id is $PID) to true" >/dev/null 2>&1 \
       || warn "could not bring pid $PID forward; the action may land elsewhere"
